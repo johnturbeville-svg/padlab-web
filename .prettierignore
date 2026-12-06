@@ -1,0 +1,7 @@
+docs/
+assets/
+pnpm-lock.yaml
+packages/dsp/**/*.inc
+packages/dsp/**/*.hpp
+sound-library/
+.soundlib-cache/

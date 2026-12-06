@@ -1,0 +1,117 @@
+# PADLAB.Web — instructions for Claude Code
+
+PADLAB.Web is the browser version of **PADLAB by VR.FX**, a pad sequencer and lightweight DAW. It runs in
+**Chrome and Edge only** on Windows 11, Android tablets and desktops. Product owner: John.
+
+## Read first
+
+1. `docs/PADLAB_Web_Blueprint.md` — the web blueprint (decisions, module plan W00–W16, engine, storage).
+   If it is missing, ask John to export it from the Claude Doc as Markdown into `docs/`.
+2. `docs/native/PADLAB_Development_Blueprint.md` — the native blueprint. **Everything in it applies unless the
+   web blueprint says otherwise**: names, screens, look, data model, AutoMix table, shortcuts.
+3. `docs/modules/W0X_*.md` — the module you are working on.
+
+Start each session with: "Read CLAUDE.md and docs/modules/W0X_….md, then implement it step by step. Build and
+test after each step." Report the acceptance checklist results when a module is done.
+
+## Decisions (all settled — do not reopen)
+
+| #   | Decision                                                                                                                                                                                                                                                                               |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | React 18 + TypeScript (strict), Vite                                                                                                                                                                                                                                                   |
+| 2   | Chrome and Edge only. No Safari or Firefox work                                                                                                                                                                                                                                        |
+| 3   | VR.FX sound code is `vrfx_core` C++ compiled to WebAssembly and run in an AudioWorklet. **Never rewrite VR.FX DSP in TypeScript**                                                                                                                                                      |
+| 4   | Same `.padlab` format as native. A VST3 track gets a built-in stand-in on the web, and its original instrument reference + state are kept untouched in `originalInstrument` so the song returns to Windows intact                                                                      |
+| 5   | Cloudflare Pages, with one Pages Function only for the Google Drive token exchange. COOP/COEP headers in `apps/web/public/_headers`                                                                                                                                                    |
+| 6   | John uses it first; it may go public later — don't block that (privacy page, domain, Google review later)                                                                                                                                                                              |
+| 7   | VAULT: Google Drive first (`drive.file` scope only), then OneDrive, Dropbox, Box                                                                                                                                                                                                       |
+| —   | Akai Fire / MIDI (W14) is set aside. Don't build controller features unless asked                                                                                                                                                                                                      |
+| 8   | Sound must be modern and realistic: acoustic instruments are **samples** from free CC0/CC-BY libraries (built by `pnpm soundlib`, ≤ 350 MB total, downloaded on first use); electronic sounds come from the synth engine. Never add a sample source that isn't CC0/CC-BY/public domain |
+
+## Golden rules
+
+- **Names:** Pattern, BUILD, SONG, PIANO GRID, CONSOLE, FINISH, LIBRARY, BOUNCE, NOTEBOOK, VAULT, Hearted (♥),
+  Re-voice. Never FL Studio's names. (Renamed from Block → Pattern and ARRANGE → SONG; the song file keeps its field names
+  `blocks`, `blockId`, `arrange` so .padlab files stay compatible — rename UI words only.) The wordmark is always `VR.FX` with a real period.
+- **Readability ("older eyes"), non-negotiable:** body ≥ 14 px, labels 15–18 px bold, readouts 20–30 px bold,
+  text on chrome/gradients/busy colours sits on a shaded plate, contrast ≥ 4.5:1, touch targets ≥ 44 px,
+  secondary text never dimmer than `#C4C8CE`. Use the tokens in `packages/ui-kit/src/tokens.css`.
+- **Touch first:** everything must work by touch alone on the Dell Latitude 7220 (1280×720 CSS px at 150 %)
+  and the Galaxy Tab S8 Ultra.
+- **Audio thread:** inside the worklet's `process()` and the C++ `process()`: no allocation, no locks, no I/O,
+  no `postMessage` per block. Memory in the WebAssembly module never grows.
+- **Repeatable sound:** 960 PPQ; Swing and Human Feel are seeded per note exactly as on native, so playback,
+  BOUNCE and the Windows app sound the same.
+- **Song format:** never rename or drop song.json fields; unknown fields must survive a load/save round trip.
+- Every user action is undoable and saved in the song: change the song only through `store.edit(label, recipe)`
+  (labels are plain English, e.g. "Set velocity 100 on all tracks"); wrap drags in `store.begin()`/`store.commit()`.
+- Help text goes in `data-hint` (shown in the hint bar). Unit-test non-UI logic.
+- Self-host everything (fonts, scripts, wasm): the isolation headers block cross-origin assets.
+
+## Commands
+
+| Command                                 | What it does                                                                                                    |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `pnpm install`                          | Install everything (Node 22, pnpm 9)                                                                            |
+| `pnpm dev`                              | Dev server at http://localhost:5173 with isolation headers                                                      |
+| `pnpm build:dsp`                        | Build `padlab_dsp.wasm` with Emscripten → `apps/web/public/dsp/` (skips with a warning if `emcmake` is missing) |
+| `pnpm build`                            | DSP + web build → `apps/web/dist`                                                                               |
+| `pnpm preview`                          | Serve the production build at http://localhost:4173                                                             |
+| `pnpm test`                             | Vitest unit tests                                                                                               |
+| `pnpm typecheck` / `pnpm lint`          | TypeScript and ESLint                                                                                           |
+| `pnpm e2e`                              | Playwright smoke tests in Chrome and Edge (needs `pnpm build` first)                                            |
+| `pnpm --filter @padlab/dsp test:native` | C++ engine tests: timing, swing, Human Feel, LUFS, sampler, synth                                               |
+| `pnpm soundlib [id …]`                  | Build the sound library into `sound-library/` (needs git + ffmpeg); `--plan` previews                           |
+| `pnpm soundlib:audition [id …]`         | Render demo WAVs of library instruments through the engine                                                      |
+| `PADLAB_USE_VRFX_CORE=1 pnpm build:dsp` | Build with the VR.FX devices from `vendor/vrfx_core`                                                            |
+
+## Layout
+
+```
+apps/web/            Vite + React app (screens, routing; PWA added in W13)
+packages/model/      song types, SongStore + undo, .padlab read/write, autosave, chord typer, Force to Key (+ tests)
+packages/engine/     AudioWorklet processor + main-thread bridge
+packages/dsp/        CMake/Emscripten build → padlab_dsp.wasm; vrfx_dsp interface
+packages/soundlib/    sound library manifest types, sample-name / SFZ mapping
+tools/soundlib/       library build (recipes.ts = what's in it) and audition renderer
+sound-library/        built library (manifest.json, CREDITS.md, *.pack), served at /sounds/ in dev
+packages/ui-kit/     design tokens + ChromeBar, Nameplate, LcdReadout, ChromeButton, GlossPanel
+vendor/vrfx_core/    git submodule (same repo as the native app) — add in W00
+assets/              brand art, app icon, source fonts + OFL licences
+docs/                blueprints, kickoff brief, module specs
+tests/e2e/           Playwright
+```
+
+## Engine contract
+
+`padlab_dsp.wasm` is a standalone module (no JS glue, no imports). The worklet instantiates it from bytes in
+`processorOptions`, copies song snapshots into `pd_snapshot_buffer()` and calls `pd_load_snapshot(bytes)`;
+transport is `pd_play / pd_stop / pd_set_block / pd_set_loop / pd_set_metronome`; live pads use
+`pd_note_on(track, pitch, vel)`; audio comes from `pd_process(frames)` and status (playhead, meters) from
+`pd_status()` — layout in `engine.h` (StatusIndex) and `protocol.ts` (ST). The snapshot layout (v2: + audio clips, automation) is in
+packages/dsp/src/engine/snapshot.h (v3 console + inserts, v4 FINISH chain); change `snapshot.ts` and `snapshot.h` together.
+Track kinds: 20 = library sampler (program = engine slot), 21 = synth (program = GM program), 22 = 808 kit, 0–12 = test voices (still used for HALO SUBS / CONGA LINE until `vrfx_core`). Library instruments load through `pd_alloc / pd_set_sample / pd_load_instrument` (layout in `sampler.h`).
+
+## Module status
+
+| Module                                      | Status                                                                                                                                |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| W00 Project setup                           | Built — vrfx_core, Cloudflare project and device checks still open (docs/modules/W00_SETUP.md)                                        |
+| W01 Design system & UI shell                | Built — device checks pending (docs/modules/W01_SHELL.md)                                                                             |
+| W02 Song model, file format, Undo, autosave | Built (docs/modules/W02_MODEL.md)                                                                                                     |
+| W03 Audio engine & transport                | Built — desktop dropout test pending (docs/modules/W03_ENGINE.md)                                                                     |
+| W04 Instruments                             | Built — 28 library instruments (incl. timpani, Kit 3) + synth for every GM program; by-ear check pending (docs/modules/W04_SOUNDS.md) |
+| W05 BUILD                                   | Built — device checks pending (docs/modules/W05_BUILD.md)                                                                             |
+| W06 PIANO GRID                              | Built — device checks pending (docs/modules/W06_PIANO_GRID.md)                                                                        |
+| W07 SONG                                    | Built — listen check pending (docs/modules/W07_ARRANGE.md)                                                                            |
+| W08 CONSOLE                                 | Built — listen check pending (docs/modules/W08_CONSOLE.md)                                                                            |
+| W09 FINISH                                  | Built — listen check pending (docs/modules/W09_FINISH.md)                                                                             |
+| W10 BOUNCE                                  | Built — WAV + MP3 to this device (docs/modules/W10_BOUNCE.md)                                                                         |
+| W11–W13, W15                                | Not started                                                                                                                           |
+| W14 Akai Fire + MIDI                        | Set aside                                                                                                                             |
+| W16 Later features                          | Not scheduled                                                                                                                         |
+
+## Reference
+
+Prototype 0.1 (all nine screens, plain JS): https://claude.ai/artifact/C1j3kLzCfEyExwEbeeh8km — use it for layouts
+and behaviour, not as code to copy.

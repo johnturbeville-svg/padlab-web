@@ -1,0 +1,196 @@
+// Native unit tests for the PADLAB engine (native blueprint M03 acceptance).
+#include "engine/engine.h"
+#include "snapshot_writer.h"
+#include <cstdio>
+#include <fstream>
+#include <memory>
+#include <vector>
+
+using namespace padlab;
+using namespace padlab::test;
+
+static int failures = 0;
+#define CHECK(cond, ...) do { if (!(cond)) { ++failures; std::printf("FAIL %s:%d  ", __FILE__, __LINE__); std::printf(__VA_ARGS__); std::printf("\n"); } } while (0)
+
+static std::unique_ptr<Engine> makeEngine(const W& w, double sr = 48000) {
+    auto e = std::make_unique<Engine>();
+    e->prepare(sr);
+    auto b = w.bytes();
+    if (!e->loadSnapshot(b.data(), uint32_t(b.size()))) { ++failures; std::printf("FAIL snapshot rejected\n"); }
+    e->log.enabled = true;
+    return e;
+}
+static void render(Engine& e, int frames) {
+    static float L[kMaxBlockFrames], R[kMaxBlockFrames];
+    for (int done = 0; done < frames; done += 128) e.process(L, R, 128);
+}
+static W kickPattern(float bpm, float swing = 0, float human = 0) {
+    W w; w.bpm = bpm;
+    W::T t; t.kind = kKick; if (swing > 0) { t.flags |= kSwingOn; t.swing = swing; } if (human > 0) { t.flags |= kHumanOn; t.human = human; }
+    w.tracks.push_back(t);
+    W::B b; for (uint32_t i = 0; i < 16; ++i) b.ev.push_back(step(0, i)); w.blocks.push_back(b);
+    return w;
+}
+
+static void testSampleAccurate() {
+    // A 16-step kick pattern at 140 BPM is sample-accurate (M03 acceptance).
+    const double sr = 48000, spt = sr * 60.0 / (140.0 * kPPQ);
+    auto e = makeEngine(kickPattern(140));
+    e->play(PlayMode::Block, 0, 0, false);
+    render(*e, int(sr * 4));
+    CHECK(e->log.count >= 32, "expected ≥32 hits over two loops, got %d", e->log.count);
+    for (int i = 0; i < 32 && i < e->log.count; ++i) {
+        const int64_t want = std::llround(double(i) * 240.0 * spt);
+        CHECK(e->log.e[i].sample == want, "hit %d at sample %lld, want %lld", i, (long long)e->log.e[i].sample, (long long)want);
+    }
+}
+
+static void testSwing() {
+    const double sr = 48000, spt = sr * 60.0 / (120.0 * kPPQ);
+    auto e = makeEngine(kickPattern(120, 50));
+    e->play(PlayMode::Block, 0, 0, false);
+    render(*e, int(sr * 2));
+    for (int i = 0; i < 16; ++i) {
+        const double tick = i * 240.0 + ((i & 1) ? 0.5 * 240.0 * 0.5 : 0.0);   // swing 50 % → odd steps +1/4 step
+        CHECK(e->log.e[i].sample == std::llround(tick * spt), "swing hit %d at %lld want %lld", i, (long long)e->log.e[i].sample, (long long)std::llround(tick * spt));
+    }
+}
+
+static void testHumanFeel() {
+    const double sr = 48000, spt = sr * 60.0 / (120.0 * kPPQ);
+    auto a = makeEngine(kickPattern(120, 0, 100)), b = makeEngine(kickPattern(120, 0, 100));
+    a->play(PlayMode::Block, 0, 0, false); b->play(PlayMode::Block, 0, 0, false);
+    render(*a, int(sr * 4)); render(*b, int(sr * 4));
+    int moved = 0, velMoved = 0;
+    for (int i = 0; i < 32; ++i) {
+        const int64_t nominal = std::llround(i * 240.0 * spt), off = a->log.e[i].sample - nominal;
+        CHECK(std::llabs(off) <= int64_t(0.020 * sr) + 1, "human offset %lld out of ±20 ms", (long long)off);
+        const int dv = int(a->log.e[i].vel) - 100;
+        CHECK(dv >= -19 && dv <= 19, "human velocity change %d out of ±19", dv);
+        CHECK(a->log.e[i].sample == b->log.e[i].sample && a->log.e[i].vel == b->log.e[i].vel, "human feel not repeatable at hit %d", i);
+        moved += off != 0; velMoved += dv != 0;
+    }
+    CHECK(moved > 20 && velMoved > 20, "human feel barely changed anything (%d, %d)", moved, velMoved);
+    // The second pass of the loop differs from the first (variation), but is still repeatable.
+    CHECK(a->log.e[0].sample - 0 != a->log.e[16].sample - std::llround(16 * 240.0 * spt) || a->log.e[1].vel != a->log.e[17].vel, "every loop pass identical");
+}
+
+static void testChanceRatchetNudge() {
+    W w = kickPattern(120);
+    w.blocks[0].ev.clear();
+    EventInfo r = step(0, 0); r.ratchet = 3; w.blocks[0].ev.push_back(r);
+    EventInfo c = step(0, 4); c.chance = 0; w.blocks[0].ev.push_back(c);
+    EventInfo n = step(0, 8); n.nudgeMs = -10; w.blocks[0].ev.push_back(n);
+    auto e = makeEngine(w);
+    e->play(PlayMode::Block, 0, 0, false);
+    render(*e, 48000 * 2 - 4800);   // just under one loop
+    CHECK(e->log.count == 4, "ratchet 3 + chance 0 + one nudged hit → 4 hits, got %d", e->log.count);
+    const double spt = 48000 * 60.0 / (120.0 * kPPQ);
+    CHECK(e->log.e[1].sample == std::llround(80.0 * spt), "second ratchet hit at %lld", (long long)e->log.e[1].sample);
+    CHECK(e->log.e[3].sample == std::llround(8 * 240.0 * spt) - 480, "nudge −10 ms gave %lld", (long long)e->log.e[3].sample);
+}
+
+static void testSongModeAndLoop() {
+    W w = kickPattern(120);
+    w.blocks[0].ev = { step(0, 0) };                 // one hit per bar
+    w.clips.push_back({ 0, 2, 2, 0 });               // block at bars 3–4
+    const double barSamples = 48000 * 2.0;           // 120 BPM, 4/4
+    auto e = makeEngine(w);
+    e->play(PlayMode::Song, 0, 0, false);
+    render(*e, int(barSamples * 5));
+    CHECK(e->log.count == 2, "song mode: 2 hits expected, got %d", e->log.count);
+    CHECK(e->log.count > 0 && e->log.e[0].sample == std::llround(2 * barSamples), "first hit at bar 3");
+    CHECK(e->status()[kStPlaying] == 0.f, "song stops at its end when loop is off");
+
+    auto l = makeEngine(w);
+    l->setLoop(true, 2, 4);
+    l->play(PlayMode::Song, 0, 2 * 3840.0, false);   // start at bar 3, loop bars 3–4
+    render(*l, int(barSamples * 6));
+    CHECK(l->log.count == 6, "loop bars 3–4 for 6 bars → 6 hits, got %d", l->log.count);
+}
+
+static void testCountIn() {
+    auto e = makeEngine(kickPattern(120));
+    e->play(PlayMode::Block, 0, 0, true);
+    static float L[128], R[128];
+    float first = -1; bool sawOne = false;
+    for (int i = 0; i < 48000 * 2 / 128; ++i) { e->process(L, R, 128); const float c = e->status()[kStCountIn]; if (first < 0) first = c; if (c == 1.f) sawOne = true; }
+    CHECK(first == 4.f && sawOne, "count-in should run 4-3-2-1 (first %g)", first);
+    render(*e, 4800);
+    CHECK(e->log.count > 0 && e->log.e[0].sample == 96000, "first hit after one count-in bar, got %lld", e->log.count ? (long long)e->log.e[0].sample : -1LL);
+}
+
+static void testTempoChangeKeepsPosition() {
+    auto e = makeEngine(kickPattern(120));
+    e->play(PlayMode::Block, 0, 0, false);
+    render(*e, 24000);
+    const float before = e->status()[kStSongTick];
+    W faster = kickPattern(180); auto b = faster.bytes(); e->loadSnapshot(b.data(), uint32_t(b.size()));
+    render(*e, 128);
+    CHECK(std::fabs(e->status()[kStSongTick] - before) < 40, "tempo change jumped the playhead (%g → %g)", before, e->status()[kStSongTick]);
+}
+
+static void testLoudnessAndTruePeak() {
+    // 997 Hz stereo sine at amplitude A reads 20·log10(A) LUFS (EBU R128 / BS.1770 calibration).
+    const double sr = 48000; Loudness lu; lu.prepare(sr);
+    const double A = 0.1;
+    for (int i = 0; i < int(sr * 10); ++i) { const float x = float(A * std::sin(2 * kPi * 997.0 * i / sr)); lu.push(x, x); }
+    const double want = 20 * std::log10(A);
+    CHECK(std::fabs(lu.integratedLufs() - want) < 0.5, "integrated %g LUFS, want %g ±0.5", lu.integratedLufs(), want);
+    CHECK(std::fabs(lu.momentaryLufs() - want) < 0.5, "momentary %g", lu.momentaryLufs());
+    // Gating: adding silence must not pull integrated loudness down.
+    for (int i = 0; i < int(sr * 10); ++i) lu.push(0, 0);
+    CHECK(std::fabs(lu.integratedLufs() - want) < 0.5, "gated integrated %g", lu.integratedLufs());
+
+    // True peak: fs/4 sine at 45° has samples at 0.707 but a real peak of 1.0.
+    TruePeak tp; tp.prepare(sr);
+    for (int i = 0; i < 4800; ++i) { const float x = float(std::sin(kPi / 2 * i + kPi / 4)); tp.push(0, x); }
+    const double tpDb = 20 * std::log10(tp.peak);
+    CHECK(tpDb > -0.6 && tpDb < 0.6, "true peak %g dB, want ≈ 0 (sample peak is −3 dB)", tpDb);
+}
+
+static void testAudibleAndMix() {
+    W w = kickPattern(120); w.tracks[0].flags &= ~kAudible;    // muted
+    auto e = makeEngine(w);
+    e->play(PlayMode::Block, 0, 0, false);
+    render(*e, 48000);
+    CHECK(e->log.count == 0, "muted track still triggered %d hits", e->log.count);
+    auto s = makeEngine(kickPattern(120));
+    s->play(PlayMode::Block, 0, 0, false);
+    render(*s, 48000);
+    CHECK(s->status()[kStMasterPeakL] > 0.05f, "kick should be audible on the master (peak %g)", s->status()[kStMasterPeakL]);
+}
+
+static void testBadSnapshotRejected() {
+    auto ep = std::make_unique<Engine>(); Engine& e = *ep; e.prepare(48000);
+    uint8_t junk[64] = { 1, 2, 3 };
+    CHECK(!e.loadSnapshot(junk, sizeof junk), "junk snapshot accepted");
+}
+
+#include "sampler_test.hpp"
+#include "synth_test.hpp"
+#include "arrange_test.hpp"
+#include "console_test.hpp"
+
+static void testTypeScriptFixture() {
+    // The snapshot written by packages/engine/src/snapshot.ts (see snapshot.test.ts) must parse here.
+#ifdef PADLAB_FIXTURES
+    std::ifstream f(std::string(PADLAB_FIXTURES) + "/ts_default_song.snap", std::ios::binary);
+    std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(f)), {});
+    if (bytes.empty()) { std::printf("skip: fixture missing (run pnpm test first)\n"); return; }
+    auto ep = std::make_unique<Engine>(); Engine& e = *ep; e.prepare(48000); e.log.enabled = true;
+    CHECK(e.loadSnapshot(bytes.data(), uint32_t(bytes.size())), "TypeScript snapshot rejected");
+    e.play(PlayMode::Block, 0, 0, false);
+    render(e, 48000 * 2);
+    // The fixture song: kick on steps 1,5,9,13 and snare on 5,13 at 120 BPM → 6 hits per bar.
+    CHECK(e.log.count == 6, "fixture should give 6 hits in one bar, got %d", e.log.count);
+#endif
+}
+
+int main() {
+    testSampleAccurate(); testSwing(); testHumanFeel(); testChanceRatchetNudge(); testSongModeAndLoop();
+    testCountIn(); testTempoChangeKeepsPosition(); testLoudnessAndTruePeak(); testAudibleAndMix();
+    testBadSnapshotRejected(); testTypeScriptFixture(); testSampler(); testSynth(); testAudioClipsAndAutomation(); testConsole();
+    std::printf(failures ? "%d FAILED\n" : "all engine tests passed\n", failures);
+    return failures ? 1 : 0;
+}

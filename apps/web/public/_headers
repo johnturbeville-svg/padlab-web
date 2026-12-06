@@ -1,0 +1,8 @@
+# Cloudflare Pages response headers (decision 5). Keep in sync with vite.config.ts.
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+  X-Content-Type-Options: nosniff
+
+/dsp/*
+  Cache-Control: public, max-age=3600

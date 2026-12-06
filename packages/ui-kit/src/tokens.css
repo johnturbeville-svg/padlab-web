@@ -1,0 +1,65 @@
+/* PADLAB design tokens — exact values from the native blueprint's Design System chapter.
+   Readability rules are non-negotiable ("older eyes"): body >= 14px, labels 15–18px bold,
+   readouts 20–30px bold, text on chrome or busy colour sits on a shaded plate, contrast >= 4.5:1,
+   touch targets >= 44px. */
+@font-face {
+  font-family: 'Inter';
+  src: url('/fonts/Inter-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Michroma';
+  src: url('/fonts/Michroma-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  --page: #050506;
+  --text: #f3f4f6;
+  --white: #ffffff;
+  --text2: #c4c8ce;
+  --lcd-bg: #071009;
+  --lcd-label: #9fd9b8;
+  --lcd-value: #7cffb2;
+  --mute: #ffb020;
+  --solo: #3aa0ff;
+  --rec: #ff4d4d;
+  --play: #3bd989;
+  --play2: #1f9a58;
+  --hc: #ff5fa2;
+  --feel: #7cffb2;
+  --plate: rgba(5, 5, 6, 0.86);
+  --chrome: linear-gradient(
+    180deg,
+    #ffffff 0%,
+    #e4e7eb 8%,
+    #9da2aa 26%,
+    #f7f8fa 46%,
+    #ffffff 50%,
+    #b3b8bf 66%,
+    #eef0f3 86%,
+    #a9aeb6 100%
+  );
+  --chrome-btn: linear-gradient(180deg, #ffffff 0%, #dde0e4 40%, #a4a9b1 60%, #e8eaed 100%);
+  --gloss: linear-gradient(180deg, #2c2e34 0%, #131417 46%, #050506 54%, #0e0f11 100%);
+  --black-btn: linear-gradient(180deg, #3a3d44 0%, #17181b 50%, #0a0b0d 51%, #1a1b1f 100%);
+  --font-ui: 'Inter', 'Segoe UI', system-ui, sans-serif;
+  --font-brand: 'Michroma', 'Segoe UI', system-ui, sans-serif;
+  --touch: 44px;
+  /* Track colours (12 defaults) */
+  --t-bass-drum: #ff6a3d;
+  --t-snare: #ffb020;
+  --t-hats: #ffe45c;
+  --t-cymbals: #fff3b0;
+  --t-gm-perc: #ff9f6b;
+  --t-conga: #22d3a6;
+  --t-halo: #8b6cff;
+  --t-bass-gtr: #5b8cff;
+  --t-bass-syn: #b07cff;
+  --t-piano: #3aa0ff;
+  --t-pad: #7ce0ff;
+  --t-strings: #ff5fa2;
+}

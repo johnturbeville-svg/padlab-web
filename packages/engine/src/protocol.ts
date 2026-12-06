@@ -1,0 +1,61 @@
+/** Messages between the main thread (bridge) and the audio thread (worklet). */
+export type ToEngine =
+  | { type: 'snapshot'; bytes: ArrayBuffer }
+  | { type: 'play'; mode: 'block' | 'song'; block: number; startTick: number; countIn: boolean }
+  | { type: 'stop' }
+  | { type: 'block'; block: number }
+  | { type: 'loop'; on: boolean; startBar: number; endBar: number }
+  | { type: 'metronome'; on: boolean }
+  | { type: 'resetLoudness' }
+  | { type: 'noteOn'; track: number; pitch: number; velocity: number }
+  | { type: 'noteOff'; track: number; pitch: number }
+  | {
+      type: 'instrument';
+      slot: number;
+      firstSample: number;
+      /** All samples back to back (16-bit); `samples` gives each one's offset in 16-bit values. */
+      pcm: ArrayBuffer;
+      samples: { offset: number; frames: number; channels: number }[];
+      def: ArrayBuffer;
+    }
+  | { type: 'unloadInstrument'; slot: number }
+  | { type: 'ping'; id: number }
+  /** One decoded audio file for ARRANGE audio clips. */
+  | { type: 'sample'; slot: number; pcm: ArrayBuffer; frames: number; channels: number };
+
+export type FromEngine =
+  | { type: 'ready'; mode: 'wasm' | 'fallback'; version?: number; reason?: string }
+  | { type: 'status'; data: Float32Array }
+  | { type: 'instrumentLoaded'; slot: number; ok: boolean }
+  | { type: 'sampleLoaded'; slot: number; ok: boolean }
+  | { type: 'pong'; id: number }
+  | { type: 'error'; message: string };
+
+export interface ProcessorOptions {
+  wasm?: ArrayBuffer;
+  status?: SharedArrayBuffer;
+}
+
+/** Status layout — mirrors StatusIndex in packages/dsp/src/engine/engine.h. */
+export const ST = {
+  playing: 0,
+  mode: 1,
+  songTick: 2,
+  bar: 3,
+  beat: 4,
+  step: 5,
+  countIn: 6,
+  sampleRate: 7,
+  masterPeakL: 8,
+  masterPeakR: 9,
+  masterRms: 10,
+  truePeak: 11,
+  lufsM: 12,
+  lufsS: 13,
+  lufsI: 14,
+  blockIndex: 15,
+  tracks: 32,
+  /** Peaks of the drums bus, return A, return B. */
+  buses: 32 + 64 * 2,
+  size: 32 + 64 * 2 + 4,
+} as const;

@@ -1,0 +1,253 @@
+/**
+ * Song model — the shape of song.json inside a .padlab file.
+ * Mirrors "Data model and song file" in docs/native/PADLAB_Development_Blueprint.md.
+ * The SAME format is read and written by the native app (decision 4). Never rename fields.
+ */
+export type ScaleName = 'chromatic' | 'major' | 'minor' | 'pentMajor' | 'pentMinor' | 'chordTones';
+export type InstrumentType = 'gm' | 'kit' | 'vrfx' | 'sampler' | 'vst3' | 'audio';
+
+export interface Instrument {
+  type: InstrumentType;
+  id: string;
+  bank?: number;
+  program?: number;
+  state?: string;
+}
+
+export interface Track {
+  id: string;
+  name: string;
+  color: string;
+  kitId?: string;
+  kitPiece?: number;
+  instrument: Instrument;
+  /**
+   * Decision 4: when a VST3 track is opened on the web, `instrument` holds the built-in stand-in
+   * and the original VST3 reference + state are kept here untouched, so the song plays the
+   * real plugin again when it goes back to Windows.
+   */
+  originalInstrument?: Instrument;
+  pitched: boolean;
+  mute: boolean;
+  solo: boolean;
+  arm: boolean;
+  groove: { swingOn: boolean; swing: number; humanOn: boolean; human: number };
+  quickEq: { lowCutOn: boolean; lowCutHz: number; highCutOn: boolean; highCutHz: number };
+  inserts: Insert[];
+  /** Post-fader sends to Return A (reverb) and Return B (delay), 0–1. */
+  sends: { A: number; B: number };
+  /** CONSOLE strip EQ: HIGH / MID / LOW in dB (±12). Missing = flat. */
+  eq?: { low: number; mid: number; high: number };
+  /** Where the strip goes: the master, or the drums bus (kit pieces by default). */
+  route?: 'master' | 'drums';
+  fader: number;
+  pan: number;
+  automixLocked: boolean;
+}
+
+export interface Step {
+  i: number;
+  vel: number;
+  chance: number;
+  ratchet: number;
+  nudgeMs: number;
+}
+/** start and length are in beats. */
+export interface Note {
+  pitch: number;
+  start: number;
+  length: number;
+  vel: number;
+  /** Set when Force to Key moved the note (drawn with a dashed outline). */
+  forced?: boolean;
+}
+export interface Part {
+  trackId: string;
+  steps: Step[];
+  notes: Note[];
+}
+export interface ChordMark {
+  name: string;
+  start: number;
+  length: number;
+}
+
+export interface Block {
+  id: string;
+  name: string;
+  color: string;
+  lengthSteps: number;
+  stepsPerBeat: number;
+  parts: Part[];
+  chords?: ChordMark[];
+  /** Re-voice: trackId → instrument id used for this Block only. */
+  voicing: Record<string, string>;
+}
+
+export interface Song {
+  format: 'padlab';
+  version: 1;
+  meta: { title: string; artist: string; created: string; modified: string; app: string };
+  notebook: {
+    bpm: number;
+    bpmSynced: boolean;
+    key: { root: number; scale: 'major' | 'minor' };
+    timeSig: [number, number];
+    mixStyle: string;
+    progressions: { name: string; chords: string }[];
+    text: string;
+  };
+  transport: {
+    bpm: number;
+    timeSig: [number, number];
+    loop: { on: boolean; startBar: number; endBar: number };
+    metronome: boolean;
+  };
+  forceToKey: {
+    root: number;
+    scale: ScaleName;
+    allow2: boolean;
+    allow6: boolean;
+    allow7: boolean;
+    useSongKey: boolean;
+  };
+  tracks: Track[];
+  kits: { id: string; name: string; folded: boolean }[];
+  blocks: Block[];
+  arrange: {
+    lanes: ArrangeLane[];
+    clips: ArrangeClip[];
+    sections: Section[];
+    automation: AutomationLane[];
+  };
+  /** CONSOLE state. `fxBypassAll` is the DISABLE ALL FX switch (quick EQ and inserts off, sends kept). */
+  console: ConsoleState;
+  finish: FinishState;
+  bounce: { lastSettings: Record<string, unknown> };
+  hearts: string[];
+}
+
+/** An effect in a strip's insert list. Stock effects keep their knob values (0–100) in `params`. */
+export interface Insert {
+  /** Added by AutoMix (replaced or removed when AutoMix runs again or resets). */
+  auto?: boolean;
+  type: 'stock' | 'vrfx' | 'vst3';
+  /** Effect id: eq, comp, limiter, reverb, delay, ducker, atmospheric, saturator, filter (or a VST3/VR.FX id). */
+  id: string;
+  bypass: boolean;
+  /** Plugin state (VST3 / VR.FX devices from the Windows app) — kept and written back untouched. */
+  state?: string;
+  params?: Record<string, number>;
+  preset?: string;
+  /** Sidechain key: another track's id (Compressor, Sidechain Ducker). */
+  sidechain?: string;
+}
+
+export interface ReturnBus {
+  effect: string;
+  params?: Record<string, number>;
+  preset?: string;
+  level: number;
+  pan: number;
+  eqLow?: number;
+  eqHigh?: number;
+}
+export interface MixState {
+  tracks: Record<
+    string,
+    {
+      fader: number;
+      pan: number;
+      sends: { A: number; B: number };
+      eq?: Track['eq'];
+      mute: boolean;
+      solo: boolean;
+      quickEq?: Track['quickEq'];
+      inserts?: Insert[];
+    }
+  >;
+  master: { fader: number };
+}
+/** CONSOLE: returns A/B, master, drums bus, A/B mix snapshots and the DISABLE ALL FX switch. */
+export interface ConsoleState {
+  fxBypassAll?: boolean;
+  returns?: { A: ReturnBus; B: ReturnBus };
+  master?: {
+    fader: number;
+    eqLow: number;
+    eqHigh: number;
+    width: number;
+    balance: number;
+    inserts: Insert[];
+  };
+  drums?: { fader: number; inserts: Insert[] };
+  snapshots?: { A?: MixState; B?: MixState; current?: 'A' | 'B' };
+  [key: string]: unknown;
+}
+
+/** FINISH (W09): AutoMix style and the mastering chain. */
+export interface FinishState {
+  style?: string;
+  /** 0–100: how far AutoMix moves things from neutral. */
+  intensity?: number;
+  /** Which AutoMix style was last applied (shown as "Pop mix applied"). */
+  applied?: string;
+  /** The mix before the first AutoMix — RESET MIX and A/B "Original" come from here. */
+  original?: MixState;
+  /** Mastering chain on/off and its stages. */
+  master?: boolean;
+  chain?: { eq: boolean; comp: boolean; sat: boolean; width: boolean; lim: boolean };
+  target?: 'stream' | 'soundcloud' | 'apple' | 'loud';
+  /** Gain into the limiter that reaches the target (set by ANALYZE & MATCH), and what was measured. */
+  gainDb?: number;
+  measured?: { lufs: number; truePeak: number; at: string };
+  /** The applied style's flavour for the FINISH chain (scaled by Intensity). */
+  tone?: { lo: number; hi: number; glue: number; warmth: number; width: number };
+  /** A/B level match: how much quieter the original plays so the comparison is fair. */
+  matchDb?: number;
+  [key: string]: unknown;
+}
+
+export interface ArrangeLane {
+  id: string;
+  name: string;
+  type: 'block' | 'audio';
+  /** Audio lanes play through their own track (instrument type 'audio') so CONSOLE has a channel for them. */
+  trackId?: string;
+}
+
+export interface ArrangeClip {
+  laneId: string;
+  blockId?: string;
+  /** Audio clips: path of the file inside the .padlab (audio/…). */
+  audio?: string;
+  startBar: number;
+  lengthBars: number;
+  /** Block clips: start this many steps into the Block. */
+  offsetSteps?: number;
+  // Audio clip settings
+  gainDb?: number;
+  /** Fade lengths in beats. */
+  fadeIn?: number;
+  fadeOut?: number;
+  reverse?: boolean;
+  /** Trim: start this many seconds into the file. */
+  trimStart?: number;
+  /** Fit to tempo: the file's own tempo; playback speed becomes song BPM ÷ this (varispeed — pitch follows). */
+  sourceBpm?: number;
+}
+
+export interface Section {
+  name: string;
+  startBar: number;
+  lengthBars: number;
+  color: string;
+}
+
+/** Automation: target "t3.fader" | "t3.pan" | "t3.lowCut" | "t3.highCut"; points are [beat, value 0–1]. */
+export interface AutomationLane {
+  target: string;
+  points: [number, number][];
+}
+
+export const PPQ = 960;

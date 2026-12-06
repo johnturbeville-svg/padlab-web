@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "jsx": "react-jsx", "types": ["vite/client"] },
+  "include": [
+    "src",
+    "../../packages/engine/src",
+    "../../packages/ui-kit/src",
+    "../../packages/model/src",
+    "../../packages/soundlib/src"
+  ]
+}

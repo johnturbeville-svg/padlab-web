@@ -1,0 +1,177 @@
+import { useEffect, useState } from 'react';
+import { SoundLibrary, instrumentFromKey, type Engine } from '@padlab/engine';
+import type { Instrument } from '@padlab/model';
+import type { InstrumentEntry } from '@padlab/soundlib';
+import { projectFiles, store } from './state';
+
+/**
+ * The sound library on this device (W04). Instruments download the first time a song uses them, then stay in
+ * the browser's offline cache. The library address can be changed with VITE_SOUNDS_URL (e.g. a separate host).
+ */
+export const library = new SoundLibrary(
+  new URL(import.meta.env.VITE_SOUNDS_URL ?? '/sounds/', location.href).href,
+);
+
+/** What each engine has loaded (the live engine, and offline engines used for ANALYZE and BOUNCE). */
+interface EngineSounds {
+  loaded: Map<string, number>; // library id → engine slot
+  loading: Map<string, Promise<number | undefined>>;
+  audioSlots: Map<string, number>; // audio file path → engine sample slot
+  audioLoading: Set<string>;
+}
+const perEngine = new WeakMap<Engine, EngineSounds>();
+function stateOf(engine: Engine): EngineSounds {
+  let s = perEngine.get(engine);
+  if (!s)
+    perEngine.set(
+      engine,
+      (s = { loaded: new Map(), loading: new Map(), audioSlots: new Map(), audioLoading: new Set() }),
+    );
+  return s;
+}
+let liveEngine: Engine | null = null;
+/** The engine the UI plays through (isLoaded() answers for it). */
+export const setLiveEngine = (e: Engine) => {
+  liveEngine = e;
+};
+export interface LoadState {
+  id: string;
+  name: string;
+  loadedBytes: number;
+  totalBytes: number;
+  error?: string;
+}
+let progress: LoadState[] = [];
+const listeners = new Set<() => void>();
+const emit = () => listeners.forEach((l) => l());
+
+/** Engine slot for a sound, if its library instrument is loaded in that engine. */
+export const resolverFor =
+  (engine: Engine) =>
+  (inst: Instrument): number | undefined => {
+    const e = library.forInstrument(inst);
+    return e ? stateOf(engine).loaded.get(e.id) : undefined;
+  };
+
+// ---------- audio files for ARRANGE audio clips ----------
+export const audioSlotFor = (engine: Engine) => (path: string) => stateOf(engine).audioSlots.get(path);
+
+/** Decodes and hands to the engine every audio file the song's clips use (once each). */
+export async function loadSongAudio(engine: Engine, onLoaded: () => void) {
+  const { audioSlots, audioLoading } = stateOf(engine);
+  const paths = new Set(store.get().arrange.clips.flatMap((c) => (c.audio ? [c.audio] : [])));
+  for (const path of paths) {
+    if (audioSlots.has(path) || audioLoading.has(path)) continue;
+    const bytes = projectFiles.get(path);
+    if (!bytes) continue;
+    audioLoading.add(path);
+    try {
+      const buf = await engine.context.decodeAudioData(bytes.slice().buffer);
+      const ch = Math.min(2, buf.numberOfChannels),
+        frames = buf.length,
+        pcm = new Int16Array(frames * ch);
+      for (let c = 0; c < ch; c++) {
+        const src = buf.getChannelData(c);
+        for (let i = 0, j = c; i < frames; i++, j += ch) {
+          const v = src[i]!;
+          pcm[j] = v >= 1 ? 32767 : v <= -1 ? -32768 : (v * 32767) | 0;
+        }
+      }
+      audioSlots.set(path, await engine.loadAudio(pcm, frames, ch));
+      onLoaded();
+    } catch (e) {
+      progress = [
+        ...progress,
+        {
+          id: path,
+          name: path.replace(/^audio\//, ''),
+          loadedBytes: 0,
+          totalBytes: 0,
+          error: e instanceof Error ? e.message : String(e),
+        },
+      ];
+      emit();
+    } finally {
+      audioLoading.delete(path);
+    }
+  }
+}
+
+export function isLoaded(id: string) {
+  return !!liveEngine && stateOf(liveEngine).loaded.has(id);
+}
+
+export function loadInstrument(
+  engine: Engine,
+  entry: InstrumentEntry,
+  onLoaded: () => void,
+): Promise<number | undefined> {
+  const { loaded, loading } = stateOf(engine);
+  if (loaded.has(entry.id)) return Promise.resolve(loaded.get(entry.id));
+  const existing = loading.get(entry.id);
+  if (existing) return existing;
+  const state: LoadState = {
+    id: entry.id,
+    name: entry.name,
+    loadedBytes: 0,
+    totalBytes: library.downloadBytes(entry),
+  };
+  progress = [...progress, state];
+  emit();
+  const p = library
+    .decode(entry, engine.context, (got, total) => {
+      state.loadedBytes = got;
+      state.totalBytes = total;
+      progress = [...progress];
+      emit();
+    })
+    .then((d) => engine.loadInstrument(d))
+    .then((slot) => {
+      loaded.set(entry.id, slot);
+      progress = progress.filter((x) => x !== state);
+      emit();
+      onLoaded();
+      return slot;
+    })
+    .catch((err: unknown) => {
+      state.error = err instanceof Error ? err.message : String(err);
+      progress = [...progress];
+      emit();
+      return undefined;
+    })
+    .finally(() => loading.delete(entry.id));
+  loading.set(entry.id, p);
+  return p;
+}
+
+/** Downloads every library instrument the current song uses, one at a time. */
+export async function loadSongInstruments(engine: Engine, onLoaded: () => void) {
+  if (!(await library.loadManifest())) return;
+  const wanted = new Map<string, InstrumentEntry>();
+  const song = store.get();
+  const insts = [
+    ...song.tracks.map((t) => t.instrument),
+    // Re-voiced Blocks play their own sounds too.
+    ...song.blocks.flatMap((b) =>
+      Object.entries(b.voicing ?? {}).map(([tid, key]) =>
+        instrumentFromKey(key, song.tracks.find((t) => t.id === tid)?.kitPiece),
+      ),
+    ),
+  ];
+  for (const inst of insts) {
+    const e = library.forInstrument(inst);
+    if (e && !stateOf(engine).loaded.has(e.id)) wanted.set(e.id, e);
+  }
+  for (const e of wanted.values()) await loadInstrument(engine, e, onLoaded);
+}
+
+/** Download progress for the UI. */
+export function useLibraryProgress(): LoadState[] {
+  const [, bump] = useState(0);
+  useEffect(() => {
+    const l = () => bump((n) => n + 1);
+    listeners.add(l);
+    return () => void listeners.delete(l);
+  }, []);
+  return progress;
+}
