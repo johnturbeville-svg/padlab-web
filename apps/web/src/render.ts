@@ -19,6 +19,8 @@ export interface RenderOptions {
   onProgress?: (fraction: number) => void;
   /** Checked as rendering goes; returning true stops the render (the promise rejects with "Cancelled"). */
   cancelled?: () => boolean;
+  /** Render exactly this many seconds (before the tail) — LIBRARY previews. */
+  seconds?: number;
 }
 
 export async function renderOffline(song: Song, opts: RenderOptions = {}): Promise<AudioBuffer> {
@@ -28,11 +30,11 @@ export async function renderOffline(song: Song, opts: RenderOptions = {}): Promi
   const bi = Math.min(opts.pattern ?? 0, song.blocks.length - 1);
   const loop = song.transport.loop;
   const useLoop = opts.range === 'loop' && loop.endBar > loop.startBar;
-  const seconds = useLoop
+  const seconds = opts.seconds ?? (useLoop
     ? (loop.endBar - loop.startBar) * barSecs
     : hasSong
       ? songLength(song) * barSecs
-      : Math.max(8, 2 * blockBars(song, song.blocks[bi]!) * barSecs);
+      : Math.max(8, 2 * blockBars(song, song.blocks[bi]!) * barSecs));
   const total = seconds + (opts.tail ?? 2);
   const ctx = new OfflineAudioContext(2, Math.ceil(total * sr), sr);
   const e = await createEngine(undefined, ctx);

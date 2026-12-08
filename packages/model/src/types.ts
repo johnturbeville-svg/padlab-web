@@ -87,7 +87,17 @@ export interface Block {
 export interface Song {
   format: 'padlab';
   version: 1;
-  meta: { title: string; artist: string; created: string; modified: string; app: string };
+  meta: {
+    title: string;
+    artist: string;
+    created: string;
+    modified: string;
+    app: string;
+    /** Device that last saved the song (shown on START's recent tiles and in VAULT). */
+    device?: string;
+    /** START template the song came from, e.g. "style:Pop", "mood:Late Night", "1989". */
+    template?: string;
+  };
   notebook: {
     bpm: number;
     bpmSynced: boolean;

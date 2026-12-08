@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>PADLAB · Google sign-in</title>
+    <style>
+      body { margin: 0; display: grid; place-items: center; height: 100vh; background: #0b0c0e; color: #fff;
+        font: 700 18px/1.4 system-ui, sans-serif; text-align: center; }
+      p { background: #1b1d21; padding: 20px 28px; border-radius: 12px; border: 1px solid #3a3e45; }
+    </style>
+  </head>
+  <body>
+    <p id="msg">Finishing sign-in…</p>
+    <script>
+      // Hands Google's answer back to PADLAB (same origin) and closes this window.
+      const q = new URLSearchParams(location.search);
+      const ch = new BroadcastChannel('padlab-oauth');
+      ch.postMessage({ provider: 'google', code: q.get('code'), state: q.get('state'), error: q.get('error') });
+      ch.close();
+      document.getElementById('msg').textContent = q.get('error')
+        ? 'Sign-in was cancelled. You can close this window.'
+        : 'Signed in. You can close this window and go back to PADLAB.';
+      setTimeout(() => window.close(), 400);
+    </script>
+  </body>
+</html>

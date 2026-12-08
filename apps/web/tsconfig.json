@@ -3,6 +3,8 @@
   "compilerOptions": { "jsx": "react-jsx", "types": ["vite/client"] },
   "include": [
     "src",
+    "server/google-oauth.ts",
+    "functions",
     "../../packages/engine/src",
     "../../packages/ui-kit/src",
     "../../packages/model/src",

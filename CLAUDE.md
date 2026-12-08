@@ -61,6 +61,7 @@ test after each step." Report the acceptance checklist results when a module is 
 | `pnpm typecheck` / `pnpm lint`          | TypeScript and ESLint                                                                                           |
 | `pnpm e2e`                              | Playwright smoke tests in Chrome and Edge (needs `pnpm build` first)                                            |
 | `pnpm --filter @padlab/dsp test:native` | C++ engine tests: timing, swing, Human Feel, LUFS, sampler, synth                                               |
+| `pnpm --filter @padlab/web test`        | Tests for the Google sign-in Pages Function                                                                     |
 | `pnpm soundlib [id …]`                  | Build the sound library into `sound-library/` (needs git + ffmpeg); `--plan` previews                           |
 | `pnpm soundlib:audition [id …]`         | Render demo WAVs of library instruments through the engine                                                      |
 | `PADLAB_USE_VRFX_CORE=1 pnpm build:dsp` | Build with the VR.FX devices from `vendor/vrfx_core`                                                            |
@@ -68,7 +69,7 @@ test after each step." Report the acceptance checklist results when a module is 
 ## Layout
 
 ```
-apps/web/            Vite + React app (screens, routing; PWA added in W13)
+apps/web/            Vite + React app (screens, PWA); server/ + functions/ = the Google sign-in Pages Function
 packages/model/      song types, SongStore + undo, .padlab read/write, autosave, chord typer, Force to Key (+ tests)
 packages/engine/     AudioWorklet processor + main-thread bridge
 packages/dsp/        CMake/Emscripten build → padlab_dsp.wasm; vrfx_dsp interface
@@ -107,7 +108,10 @@ Track kinds: 20 = library sampler (program = engine slot), 21 = synth (program =
 | W08 CONSOLE                                 | Built — listen check pending (docs/modules/W08_CONSOLE.md)                                                                            |
 | W09 FINISH                                  | Built — listen check pending (docs/modules/W09_FINISH.md)                                                                             |
 | W10 BOUNCE                                  | Built — WAV + MP3 to this device (docs/modules/W10_BOUNCE.md)                                                                         |
-| W11–W13, W15                                | Not started                                                                                                                           |
+| W11 VAULT                                   | Built — Google Drive needs John's client ID; device checks pending (docs/modules/W11_VAULT.md)                                        |
+| W12 NOTEBOOK + song key                     | Built (docs/modules/W12_NOTEBOOK.md)                                                                                                  |
+| W13 START + install                         | Built — install/offline device check pending (docs/modules/W13_START.md)                                                              |
+| W15 LIBRARY + hearts                        | Built (docs/modules/W15_LIBRARY.md)                                                                                                   |
 | W14 Akai Fire + MIDI                        | Set aside                                                                                                                             |
 | W16 Later features                          | Not scheduled                                                                                                                         |
 

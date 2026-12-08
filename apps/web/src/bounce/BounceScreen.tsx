@@ -4,6 +4,8 @@ import { NOTE_NAMES, TARGETS, barBeats, songLength, type FinishState, type Song 
 import { encodeMp3, encodeWav, type Tags } from '@padlab/engine';
 import { projectFiles, store, useSong } from '../state';
 import { matchLoudness, renderOffline } from '../render';
+import { googleConnected } from '../vault/google';
+import { exportToGoogle } from '../vault/session';
 
 /** v1 formats (native M10). The rest of the mockup's list arrives in W16. */
 interface Fmt {
@@ -47,6 +49,7 @@ export function BounceScreen({ blockIndex }: { blockIndex: number }) {
   const [busy, setBusy] = useState('');
   const [progress, setProgress] = useState(0);
   const [done, setDone] = useState<Done[]>([]);
+  const [cloudMsg, setCloudMsg] = useState('');
   const [err, setErr] = useState('');
   const cancel = useRef(false);
 
@@ -102,7 +105,12 @@ export function BounceScreen({ blockIndex }: { blockIndex: number }) {
       else if (s.finish.target !== S.target || s.finish.gainDb === undefined || !s.finish.master) {
         setBusy('Matching loudness…');
         const tmp: Song = { ...s, finish: { ...s.finish, master: true, target: S.target } };
-        const r = await matchLoudness(tmp, blockIndex, (m) => setBusy(m), () => cancel.current);
+        const r = await matchLoudness(
+          tmp,
+          blockIndex,
+          (m) => setBusy(m),
+          () => cancel.current,
+        );
         s = { ...tmp, finish: { ...tmp.finish, gainDb: r.gainDb } };
       }
       const rates = [...new Set(outputs.map((o) => (o.k === 'mp3' ? S.F.mp3.sr : S.F.wav.sr)))];
@@ -387,7 +395,8 @@ export function BounceScreen({ blockIndex }: { blockIndex: number }) {
               >
                 <span style={{ width: `${Math.round(progress * 100)}%` }} />
                 <b>
-                  {busy}{progress > 0 ? ` ${Math.round(progress * 100)}%` : ''}
+                  {busy}
+                  {progress > 0 ? ` ${Math.round(progress * 100)}%` : ''}
                 </b>
               </div>
               <ChromeButton
@@ -423,6 +432,34 @@ export function BounceScreen({ blockIndex }: { blockIndex: number }) {
                   {d.name} · {mb(d.bytes)}
                 </a>
               ))}
+              {googleConnected() && (
+                <ChromeButton
+                  onClick={() => {
+                    const folder = song.finish.master ? 'Masters' : 'Mixes';
+                    setCloudMsg('Uploading to Google Drive…');
+                    void Promise.all(
+                      done.map(async (d) =>
+                        exportToGoogle(
+                          folder,
+                          d.name,
+                          new Uint8Array(await (await fetch(d.url)).arrayBuffer()),
+                          d.name.endsWith('.mp3') ? 'audio/mpeg' : 'audio/wav',
+                        ),
+                      ),
+                    ).then(
+                      (fs) =>
+                        setCloudMsg(
+                          `Saved ${fs.map((f) => f.name).join(' and ')} to PADLAB/${folder} in Google Drive.`,
+                        ),
+                      () => setCloudMsg('Could not reach Google Drive. The files are still on this device.'),
+                    );
+                  }}
+                  data-hint="Put these files in PADLAB/Mixes (or Masters, when FINISH mastering is on) in Google Drive."
+                >
+                  SAVE TO GOOGLE DRIVE
+                </ChromeButton>
+              )}
+              {cloudMsg && <p className="hint">{cloudMsg}</p>}
             </div>
           )}
         </GlossPanel>

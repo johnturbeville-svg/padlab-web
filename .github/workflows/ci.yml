@@ -26,6 +26,9 @@ jobs:
       - run: pnpm test
       - run: pnpm --filter @padlab/dsp test:native # engine timing, swing, Human Feel, LUFS
       - run: pnpm build # builds padlab_dsp.wasm, then the web app
+        env:
+          # W11: Google Drive sign-in (a public client ID; the secret lives only in Cloudflare Pages settings).
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
       - run: pnpm exec playwright install --with-deps chromium msedge
       - run: pnpm e2e
         env:
@@ -43,14 +46,17 @@ jobs:
     env:
       CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
     steps:
+      # The checkout brings apps/web/functions (the Google sign-in Pages Function) and the code it imports.
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: web-dist
-          path: dist
+          path: apps/web/dist
       - name: Deploy to Cloudflare Pages
         if: ${{ env.CF_TOKEN != '' }}
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: apps/web
           command: pages deploy dist --project-name=padlab-web

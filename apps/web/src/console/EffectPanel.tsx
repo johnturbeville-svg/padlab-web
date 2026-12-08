@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { ChromeButton, ChromeKnob, HeartButton } from '@padlab/ui-kit';
+import { setHeart, useHearts } from '../library/hearts';
 import { defaultReturns, ensureConsole, type Insert, type ReturnBus, type Song } from '@padlab/model';
 import { EFFECTS, knobValues, presetKnobs, type EffectId } from '@padlab/engine';
 import { store } from '../state';
@@ -35,6 +36,7 @@ export function EffectPanel({
 }) {
   const found = fxAt(song, target);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const hearts = useHearts();
   const id = (found ? ('effect' in found.fx ? found.fx.effect : found.fx.id) : 'eq') as EffectId;
   const def = EFFECTS[id];
   const k = knobValues(
@@ -74,7 +76,7 @@ export function EffectPanel({
       f.params = presetKnobs(id, n);
     });
   const heartKey = `preset:${id}:${fx.preset ?? names[0]}`;
-  const hearted = song.hearts.includes(heartKey);
+  const hearted = hearts.has(heartKey);
   const bypassed = !isReturn && (fx as Insert).bypass;
 
   return (
@@ -132,7 +134,7 @@ export function EffectPanel({
             >
               {names.map((n) => (
                 <option key={n} value={n}>
-                  {song.hearts.includes(`preset:${id}:${n}`) ? '♥ ' : ''}
+                  {hearts.has(`preset:${id}:${n}`) ? '♥ ' : ''}
                   {n}
                 </option>
               ))}
@@ -149,11 +151,7 @@ export function EffectPanel({
             <HeartButton
               on={hearted}
               what={fx.preset ?? names[0]!}
-              onToggle={() =>
-                store.edit(hearted ? 'Unheart preset' : 'Heart preset', (d) => {
-                  d.hearts = hearted ? d.hearts.filter((h) => h !== heartKey) : [...d.hearts, heartKey];
-                })
-              }
+              onToggle={() => setHeart(heartKey, !hearted, `${def.name} preset ${fx.preset ?? names[0]}`)}
             />
           </div>
           <canvas className="fx-display" ref={canvas} width={720} height={170} aria-hidden="true" />

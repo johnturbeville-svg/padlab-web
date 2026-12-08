@@ -14,9 +14,13 @@ import {
 } from '@padlab/ui-kit';
 import { NOTE_NAMES, findRecovery, newSong, requestPersistentStorage } from '@padlab/model';
 import { SCREENS, type ScreenId } from './screens';
-import { autosaveStorage, autosaver, projectFiles, store, useRevision, useSong } from './state';
+import { NotebookScreen } from './notebook/NotebookScreen';
+import { LibraryScreen } from './library/LibraryScreen';
+import { CommandPalette } from './library/CommandPalette';
+import { PowerUp, StartScreen, startAtLaunch } from './start/StartScreen';
+import { applyUpdate, onLaunchFile, usePwa } from './start/pwa';
+import { autosaveStorage, autosaver, store, useRevision, useSong } from './state';
 import { useTouchMode, useZoom, type TouchSetting } from './prefs';
-import { AudioStatus } from './AudioStatus';
 import { BuildScreen } from './build/BuildScreen';
 import { PianoGrid } from './piano/PianoGrid';
 import { ArrangeScreen } from './arrange/ArrangeScreen';
@@ -24,8 +28,17 @@ import { ConsoleScreen } from './console/ConsoleScreen';
 import { FinishScreen } from './finish/FinishScreen';
 import { BounceScreen } from './bounce/BounceScreen';
 import { ScreenActionsContext } from './actions';
-import { SoundCheck } from './SoundCheck';
-import { Credits } from './Credits';
+import { VaultScreen } from './vault/VaultScreen';
+import {
+  describeOpenError,
+  loadSong,
+  newSongLoaded,
+  openBytes,
+  openFromDevice,
+  quickSave,
+  restoreCurrentFile,
+  saveToDevice,
+} from './vault/session';
 import { ensureEngine, getEngine, readCountIn, useEngineStatus, writeCountIn } from './transport';
 
 export function App() {
@@ -39,7 +52,11 @@ export function App() {
 type Recovery = Awaited<ReturnType<typeof findRecovery>>;
 
 function Shell() {
-  const [screen, setScreen] = useState<ScreenId>('build');
+  const [screen, setScreen] = useState<ScreenId | 'start'>(() => (startAtLaunch() ? 'start' : 'build'));
+  const [powerUp, setPowerUp] = useState(() => startAtLaunch());
+  const [palette, setPalette] = useState(false);
+  const pwa = usePwa();
+  const template = useSong((s) => s.meta.template);
   const { zoom, setZoom } = useZoom();
   const touch = useTouchMode();
   const { say } = useHint();
@@ -49,7 +66,6 @@ function Shell() {
   useRevision();
   const bpm = useSong((s) => s.transport.bpm);
   const key = useSong((s) => s.notebook.key);
-  const title = useSong((s) => s.meta.title);
   const blocks = useSong((s) => s.blocks);
   const metronome = useSong((s) => s.transport.metronome);
   const [blockIndex, setBlockIndex] = useState(0);
@@ -99,7 +115,23 @@ function Shell() {
     };
   }, []);
 
-  const go = useCallback((id: ScreenId) => {
+  // The installed app opened with a .padlab file ("Open with PADLAB").
+  useEffect(() => {
+    onLaunchFile((name, bytes) => {
+      try {
+        const r = openBytes(name, bytes);
+        setScreen('build');
+        say(`Opened “${r.title}”.`);
+      } catch (e) {
+        say(describeOpenError(e));
+      }
+    });
+  }, [say]);
+  useEffect(() => {
+    document.documentElement.classList.toggle('mode-1989', template === '1989');
+  }, [template]);
+
+  const go = useCallback((id: ScreenId | 'start') => {
     setScreen(id);
     void autosaver.onScreenChange();
   }, []);
@@ -139,6 +171,31 @@ function Shell() {
         setZoom(100);
         return;
       }
+      if (ctrl && k === 'k') {
+        e.preventDefault();
+        setPalette(true);
+        return;
+      }
+      if (ctrl && k === 's') {
+        e.preventDefault();
+        void (
+          e.shiftKey ? saveToDevice(true).then((n) => (n ? `Saved “${n}”.` : 'Save cancelled.')) : quickSave()
+        )
+          .then(say)
+          .catch((err: unknown) => say(describeOpenError(err)));
+        return;
+      }
+      if (ctrl && k === 'o') {
+        e.preventDefault();
+        void openFromDevice()
+          .then((r) =>
+            say(
+              r ? `Opened “${r.title}”.${r.notes.length ? ' ' + r.notes.join(' ') : ''}` : 'Open cancelled.',
+            ),
+          )
+          .catch((err: unknown) => say(describeOpenError(err)));
+        return;
+      }
       if (typing) return;
       if (ctrl && e.altKey && k === 'm') {
         e.preventDefault();
@@ -175,15 +232,21 @@ function Shell() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [go, undo, redo, zoom, setZoom, togglePlay]);
+  }, [go, undo, redo, zoom, setZoom, togglePlay, say]);
 
-  const current = SCREENS.find((s) => s.id === screen)!;
   const nextTouch: Record<TouchSetting, TouchSetting> = { auto: 'on', on: 'off', off: 'auto' };
 
   return (
     <div className="app">
       <ChromeBar>
-        <Nameplate />
+        <button
+          className="home"
+          onClick={() => go('start')}
+          data-hint="START: new song, templates, open, recent songs."
+          aria-label="START screen"
+        >
+          <Nameplate />
+        </button>
         <VrfxBadge size={touch.on ? 52 : 70} />
         <div className="transport">
           <PlayButton onPlay={() => void play()} />
@@ -227,7 +290,7 @@ function Shell() {
             value={`${NOTE_NAMES[key.root]} ${key.scale === 'major' ? 'MAJ' : 'MIN'}`}
           />
           <div className="pl-lcd" data-hint="The Pattern that PATTERN mode loops.">
-            <span className="pl-lcd-l">PATTERN</span>
+            <span className="pl-lcd-l">{template === '1989' ? 'PART' : 'PATTERN'}</span>
             <select
               className="lcd-select"
               value={bi}
@@ -259,7 +322,19 @@ function Shell() {
       </nav>
 
       <main>
-        {recovery && (
+        {pwa.updateReady && (
+          <div className="update-bar" role="status">
+            <b>A new version of PADLAB is ready.</b>
+            <ChromeButton
+              className="go"
+              onClick={() => void autosaver.saveNow('update').then(applyUpdate)}
+              data-hint="Saves your song, then restarts PADLAB with the new version."
+            >
+              UPDATE NOW
+            </ChromeButton>
+          </div>
+        )}
+        {recovery && screen !== 'start' && (
           <GlossPanel title="PICK UP WHERE YOU LEFT OFF?">
             <p className="hint" style={{ marginTop: 0 }}>
               “{recovery.title}” was autosaved
@@ -272,10 +347,8 @@ function Shell() {
               <ChromeButton
                 className="go big"
                 onClick={() => {
-                  projectFiles.clear();
-                  for (const [k, v] of Object.entries(recovery.files)) projectFiles.set(k, v);
-                  store.load(recovery.song);
-                  autosaver.markClean();
+                  loadSong(recovery, { fileName: '', where: 'new' });
+                  void restoreCurrentFile();
                   setRecovery(null);
                   say(`Opened “${recovery.title}”.`);
                 }}
@@ -285,8 +358,7 @@ function Shell() {
               <ChromeButton
                 className="big"
                 onClick={() => {
-                  projectFiles.clear();
-                  store.load(newSong());
+                  newSongLoaded(newSong());
                   setRecovery(null);
                   say('Started a new song. The old autosave stays in version history.');
                 }}
@@ -297,33 +369,59 @@ function Shell() {
           </GlossPanel>
         )}
 
-        {screen === 'build' ||
-        screen === 'piano' ||
-        screen === 'arrange' ||
-        screen === 'console' ||
-        screen === 'finish' ||
-        screen === 'bounce' ? (
-          <ScreenActionsContext.Provider value={setScreenActions}>
-            {screen === 'build' && <BuildScreen blockIndex={bi} touch={touch.on} />}
-            {screen === 'piano' && <PianoGrid blockIndex={bi} touch={touch.on} />}
-            {screen === 'arrange' && (
-              <ArrangeScreen blockIndex={bi} setBlockIndex={setBlockIndex} touch={touch.on} />
-            )}
-            {screen === 'console' && <ConsoleScreen />}
-            {screen === 'finish' && <FinishScreen blockIndex={bi} />}
-            {screen === 'bounce' && <BounceScreen blockIndex={bi} />}
-          </ScreenActionsContext.Provider>
-        ) : (
-          <GlossPanel title={current.name}>
-            <p className="hint" style={{ marginTop: 0 }}>
-              “{title}” · this screen is built in module {current.module}.
-            </p>
-          </GlossPanel>
-        )}
-        {screen === 'library' && <SoundCheck />}
-        {screen === 'vault' && <AudioStatus />}
-        {screen === 'vault' && <Credits />}
+        <ScreenActionsContext.Provider value={setScreenActions}>
+          {screen === 'start' && (
+            <StartScreen
+              recovery={recovery}
+              onDone={(to) => {
+                setRecovery(null);
+                setBlockIndex(0);
+                go(to);
+              }}
+            />
+          )}
+          {screen === 'build' && <BuildScreen blockIndex={bi} touch={touch.on} />}
+          {screen === 'piano' && <PianoGrid blockIndex={bi} touch={touch.on} />}
+          {screen === 'arrange' && (
+            <ArrangeScreen blockIndex={bi} setBlockIndex={setBlockIndex} touch={touch.on} />
+          )}
+          {screen === 'console' && <ConsoleScreen />}
+          {screen === 'finish' && <FinishScreen blockIndex={bi} />}
+          {screen === 'bounce' && <BounceScreen blockIndex={bi} />}
+          {screen === 'library' && <LibraryScreen />}
+          {screen === 'notebook' && <NotebookScreen blockIndex={bi} onGo={go} />}
+          {screen === 'vault' && <VaultScreen onOpened={() => setBlockIndex(0)} />}
+        </ScreenActionsContext.Provider>
       </main>
+
+      {palette && (
+        <CommandPalette
+          onClose={() => setPalette(false)}
+          onGo={go}
+          commands={[
+            {
+              label: 'Save',
+              sub: 'Ctrl+S',
+              run: () =>
+                void quickSave()
+                  .then(say)
+                  .catch((e: unknown) => say(describeOpenError(e))),
+            },
+            {
+              label: 'Open a song…',
+              sub: 'Ctrl+O',
+              run: () =>
+                void openFromDevice()
+                  .then((r) => r && say(`Opened “${r.title}”.`))
+                  .catch((e: unknown) => say(describeOpenError(e))),
+            },
+            { label: 'New song (START)', sub: 'Templates, demo, recent songs', run: () => go('start') },
+            { label: 'Undo', sub: 'Ctrl+Z', run: undo },
+            { label: 'Redo', sub: 'Ctrl+Y', run: redo },
+          ]}
+        />
+      )}
+      {powerUp && <PowerUp onDone={() => setPowerUp(false)} />}
 
       <footer className="foot">
         {touch.on ? (

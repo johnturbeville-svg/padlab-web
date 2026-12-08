@@ -10,3 +10,8 @@ export * from './pianoGrid';
 export * from './arrange';
 export * from './console';
 export * from './automix';
+export * from './vault';
+export * from './notebook';
+export * from './templates';
+export * from './midi';
+export * from './catalog';

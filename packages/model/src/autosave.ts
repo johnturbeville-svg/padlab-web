@@ -60,22 +60,31 @@ export class Autosaver {
     this.lastSavedRevision = this.store.revision;
   }
 
-  /** Saves if anything changed since the last save. Saves never overlap. */
+  /**
+   * Saves if anything changed since the last save. Saves never overlap. The song is captured right now
+   * (not when the write runs), so calling this just before opening another song keeps the old one.
+   */
   saveNow(reason: string): Promise<void> {
+    if (this.store.revision === this.lastSavedRevision) return this.busy;
+    const rev = this.store.revision;
+    const song = this.store.get();
+    const files = this.files();
+    this.lastSavedRevision = rev;
     this.busy = this.busy.then(async () => {
-      if (this.store.revision === this.lastSavedRevision) return;
       this.lastReason = reason;
-      const rev = this.store.revision;
-      const song = this.store.get();
-      const bytes = writePadlab(song, this.files());
+      const bytes = writePadlab(song, files);
       const savedAt = new Date().toISOString();
-      // Write the version first, then the current copy, then the state file: a crash at any point
-      // still leaves a readable song.
-      await this.storage.write(`v-${savedAt.replace(/[:.]/g, '-')}.padlab`, bytes);
-      await this.storage.write(CURRENT, bytes);
-      await this.storage.write(STATE, enc.encode(JSON.stringify({ savedAt, title: song.meta.title })));
-      await this.prune();
-      this.lastSavedRevision = rev;
+      try {
+        // Write the version first, then the current copy, then the state file: a crash at any point
+        // still leaves a readable song.
+        await this.storage.write(`v-${savedAt.replace(/[:.]/g, '-')}.padlab`, bytes);
+        await this.storage.write(CURRENT, bytes);
+        await this.storage.write(STATE, enc.encode(JSON.stringify({ savedAt, title: song.meta.title })));
+        await this.prune();
+      } catch (e) {
+        if (this.lastSavedRevision === rev) this.lastSavedRevision = -1; // try again next time
+        throw e;
+      }
     });
     return this.busy;
   }
