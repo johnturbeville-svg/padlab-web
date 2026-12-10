@@ -5,8 +5,13 @@
  * Scope is drive.file only: PADLAB sees just the files it created, in /PADLAB/<folder>.
  */
 import { SYNC_FOLDERS, type CloudDrive, type CloudFile, type SyncFolder } from '@padlab/model';
+import { isAndroidApp } from '../platform';
 
-export const GOOGLE_CLIENT_ID: string = import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '';
+/**
+ * W17: Google blocks its sign-in page inside app WebViews, and the token exchange needs the hosted Pages
+ * Function, so the Android app has no Google Drive until it signs in through Chrome (W17 "Later").
+ */
+export const GOOGLE_CLIENT_ID: string = isAndroidApp() ? '' : (import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '');
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const API = 'https://www.googleapis.com/drive/v3';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';

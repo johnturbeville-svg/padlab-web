@@ -1,0 +1,105 @@
+name: Android
+
+# W17: builds PADLAB for Android (apps/android) — the web app, the C++ engine as WebAssembly and the sound
+# library bundled into one APK — and publishes it as a GitHub release you can install from the tablet.
+
+on:
+  push:
+    branches: [main, 'android/**']
+  pull_request:
+    paths: ['apps/android/**', '.github/workflows/android.yml']
+
+permissions:
+  contents: write # to publish the release
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      VERSION_NAME: 1.0.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 3.1.64
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build the engine and the web app
+        run: pnpm build
+
+      # The sound library (~60 MB of Opus packs from free CC0/CC-BY sources) takes a while to build: keep it
+      # until its recipes change.
+      - name: Restore the sound library
+        id: soundlib
+        uses: actions/cache@v4
+        with:
+          path: |
+            sound-library/*.pack
+            sound-library/manifest.json
+            sound-library/CREDITS.md
+          key: soundlib-${{ hashFiles('tools/soundlib/**', 'packages/soundlib/src/**') }}
+      - name: Build the sound library
+        if: steps.soundlib.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          pnpm soundlib
+      - name: Check the bundle
+        run: |
+          test -f apps/web/dist/index.html
+          test -f apps/web/dist/dsp/padlab_dsp.wasm
+          ls sound-library/*.pack | wc -l
+          du -sh apps/web/dist sound-library
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Build the APK
+        working-directory: apps/android
+        env:
+          PADLAB_VERSION_CODE: ${{ github.run_number }}
+          PADLAB_VERSION_NAME: ${{ env.VERSION_NAME }}
+        run: |
+          gradle --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/PADLAB-$VERSION_NAME.apk"
+          ls -la "$GITHUB_WORKSPACE"/PADLAB-*.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PADLAB-${{ env.VERSION_NAME }}
+          path: PADLAB-*.apk
+
+      - name: Publish the release
+        if: github.event_name == 'push'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-v${{ env.VERSION_NAME }}
+          target_commitish: ${{ github.sha }}
+          name: PADLAB for Android ${{ env.VERSION_NAME }}
+          prerelease: ${{ github.ref != 'refs/heads/main' }}
+          make_latest: ${{ github.ref == 'refs/heads/main' }}
+          files: PADLAB-*.apk
+          body: |
+            **PADLAB by VR.FX for Android** — built from `${{ github.ref_name }}` (${{ github.sha }}).
+
+            Install on the Galaxy Tab S8 Ultra: open this page in Chrome on the tablet, tap **PADLAB-${{ env.VERSION_NAME }}.apk**,
+            then **Open**. The first time, Android asks to allow installs from Chrome — allow it, then go back and tap Install.
+            Newer versions install over this one and keep your songs.

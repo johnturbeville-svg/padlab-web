@@ -15,6 +15,7 @@ import {
 import { store, useSong } from '../state';
 import { ensureEngine, getEngine } from '../transport';
 import { download, exportToGoogle } from '../vault/session';
+import { printHtml } from '../platform';
 import { googleConnected } from '../vault/google';
 
 const TIME_SIGS: [number, number][] = [
@@ -196,12 +197,13 @@ export function NotebookScreen({
   const fileBase = `${song.meta.title || 'Untitled Song'} notes`.replace(/[<>:"/\\|?*]/g, ' ');
 
   const printPdf = () => {
+    const esc = (t: string) => t.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!);
+    const html = `<!doctype html><title>${esc(fileBase)}</title><style>body{font:16px/1.6 system-ui,sans-serif;margin:40px;color:#000}h1{font-size:28px;margin:0 0 4px}pre{white-space:pre-wrap;font:inherit}</style><h1>${esc(song.meta.title)}</h1><pre>${esc(notesText().split('\n').slice(1).join('\n'))}</pre>`;
+    // W17: the Android app prints through Android's own print dialog (which also saves a PDF).
+    if (printHtml(fileBase, html)) return;
     const w = window.open('', '_blank', 'width=800,height=900');
     if (!w) return say('Allow pop-ups for PADLAB to print or save a PDF.');
-    const esc = (t: string) => t.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!);
-    w.document.write(
-      `<!doctype html><title>${esc(fileBase)}</title><style>body{font:16px/1.6 system-ui,sans-serif;margin:40px;color:#000}h1{font-size:28px;margin:0 0 4px}pre{white-space:pre-wrap;font:inherit}</style><h1>${esc(song.meta.title)}</h1><pre>${esc(notesText().split('\n').slice(1).join('\n'))}</pre>`,
-    );
+    w.document.write(html);
     w.document.close();
     w.focus();
     w.print();
