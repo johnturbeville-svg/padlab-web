@@ -3,6 +3,7 @@
  * install offer, and opening .padlab files the installed app was launched with.
  */
 import { useSyncExternalStore } from 'react';
+import { isAndroidApp, onAndroidLaunchFile } from '../platform';
 
 interface InstallPrompt extends Event {
   prompt(): Promise<void>;
@@ -33,6 +34,11 @@ export function usePwa() {
 let waiting: ServiceWorker | null = null;
 
 export function registerPwa() {
+  // W17: the Android app is already installed and serves the app from inside the APK — no service worker.
+  if (isAndroidApp()) {
+    state.installed = true;
+    return;
+  }
   state.installed = window.matchMedia('(display-mode: standalone)').matches;
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
@@ -90,8 +96,12 @@ export async function installApp() {
   return outcome === 'accepted';
 }
 
-/** When the installed app is opened from a .padlab file (Windows "Open with PADLAB"). */
-export function onLaunchFile(open: (name: string, bytes: Uint8Array) => void) {
+/**
+ * When the installed app is opened from a .padlab file (Windows "Open with PADLAB", or Android's Files app in
+ * the PADLAB Android app). Returns a function that stops listening.
+ */
+export function onLaunchFile(open: (name: string, bytes: Uint8Array) => void): () => void {
+  if (isAndroidApp()) return onAndroidLaunchFile(open);
   const lq = (
     window as unknown as {
       launchQueue?: { setConsumer(cb: (p: { files: FileSystemFileHandle[] }) => void): void };
@@ -101,4 +111,5 @@ export function onLaunchFile(open: (name: string, bytes: Uint8Array) => void) {
     const h = p.files[0];
     if (h) void h.getFile().then(async (f) => open(f.name, new Uint8Array(await f.arrayBuffer())));
   });
+  return () => undefined;
 }

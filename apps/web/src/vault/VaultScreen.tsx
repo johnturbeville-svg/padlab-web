@@ -16,6 +16,7 @@ import {
   resumeGoogle,
   signInGoogle,
 } from './google';
+import { isAndroidApp } from '../platform';
 import {
   describeOpenError,
   deviceName,
@@ -268,7 +269,9 @@ export function VaultScreen({ onOpened }: { onOpened?: () => void }) {
             <div className="cloud-name">Google Drive</div>
             {!g.configured ? (
               <p className="hint" style={{ margin: 0 }}>
-                Not set up yet: this copy of PADLAB needs a Google client ID (see docs/modules/W11_VAULT.md).
+                {isAndroidApp()
+                  ? 'Not in the Android app yet. Save songs with SAVE (Android asks where), or use PADLAB.Web in Chrome for Google Drive.'
+                  : 'Not set up yet: this copy of PADLAB needs a Google client ID (see docs/modules/W11_VAULT.md).'}
               </p>
             ) : g.connected ? (
               <>

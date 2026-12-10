@@ -21,6 +21,7 @@ import {
 import { autosaver, projectFiles, store } from '../state';
 import { listQueue, listRecent, dropQueued, queueUpload, rememberRecent, type RecentSong } from './db';
 import { GoogleError, googleConnected, googleDrive } from './google';
+import { isAndroidApp } from '../platform';
 
 // ---------------- device name and default save location (per device) ----------------
 
@@ -183,8 +184,9 @@ export function openBytes(name: string, bytes: Uint8Array, file: Partial<Current
   return { title: c.song.meta.title, notes: c.standIns };
 }
 
-export const hasFilePicker = () => typeof window.showOpenFilePicker === 'function';
-export const hasSavePicker = () => typeof window.showSaveFilePicker === 'function';
+// W17: the Android app always uses Android's own Open and Save to… pickers (through platform.ts).
+export const hasFilePicker = () => !isAndroidApp() && typeof window.showOpenFilePicker === 'function';
+export const hasSavePicker = () => !isAndroidApp() && typeof window.showSaveFilePicker === 'function';
 
 const PICKER_TYPES = [
   {

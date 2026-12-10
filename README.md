@@ -36,6 +36,12 @@ Unzip `padlab-sound-library.zip` into this folder (it creates `sound-library/`),
 `pnpm soundlib` (needs git and ffmpeg: `winget install Gyan.FFmpeg`). The dev server serves it at `/sounds/`.
 For the live site, upload `sound-library/` to its own Cloudflare Pages project (or R2) and set `VITE_SOUNDS_URL`.
 
+## Android app
+
+PADLAB for Android is the same app bundled into an APK (`apps/android`, docs/modules/W17_ANDROID.md). Every push to
+`main` builds one: on the tablet, open this repository's **Releases** page in Chrome and install the newest
+`PADLAB-….apk`.
+
 ## Working with Claude Code
 
 Open this folder in Claude Code and start with:

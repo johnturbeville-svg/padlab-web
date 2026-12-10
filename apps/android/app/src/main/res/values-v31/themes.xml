@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Padlab" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/padlab_black</item>
+        <item name="android:colorBackground">@color/padlab_black</item>
+        <item name="android:statusBarColor">@color/padlab_black</item>
+        <item name="android:navigationBarColor">@color/padlab_black</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">default</item>
+        <item name="android:windowSplashScreenBackground">@color/padlab_black</item>
+    </style>
+</resources>

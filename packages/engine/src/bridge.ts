@@ -82,7 +82,20 @@ export async function createEngine(
 ): Promise<Engine> {
   const context: BaseAudioContext = offline ?? new AudioContext({ latencyHint: 'interactive' });
   if (!offline) await (context as AudioContext).resume();
-  await context.audioWorklet.addModule(processorUrl);
+  try {
+    await context.audioWorklet.addModule(processorUrl);
+  } catch (e) {
+    // W17: some Android WebViews don't route worklet module loads through the app's file server; load the
+    // same script text through fetch (which they do route) and hand it over as a blob instead.
+    const res = await fetch(processorUrl).catch(() => null);
+    if (!res?.ok) throw e;
+    const blobUrl = URL.createObjectURL(new Blob([await res.text()], { type: 'text/javascript' }));
+    try {
+      await context.audioWorklet.addModule(blobUrl);
+    } finally {
+      URL.revokeObjectURL(blobUrl);
+    }
+  }
 
   let wasm: ArrayBuffer | undefined;
   try {

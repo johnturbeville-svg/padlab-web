@@ -117,7 +117,7 @@ function Shell() {
 
   // The installed app opened with a .padlab file ("Open with PADLAB").
   useEffect(() => {
-    onLaunchFile((name, bytes) => {
+    return onLaunchFile((name, bytes) => {
       try {
         const r = openBytes(name, bytes);
         setScreen('build');
