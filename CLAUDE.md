@@ -47,29 +47,33 @@ test after each step." Report the acceptance checklist results when a module is 
   (labels are plain English, e.g. "Set velocity 100 on all tracks"); wrap drags in `store.begin()`/`store.commit()`.
 - Help text goes in `data-hint` (shown in the hint bar). Unit-test non-UI logic.
 - Self-host everything (fonts, scripts, wasm): the isolation headers block cross-origin assets.
+- Android app (W17): talk to Android only through `apps/web/src/platform.ts`; downloads must be `<a download>` blob
+  links or `download()` so the APK can turn them into Save to… (a WebView can't download blobs).
 
 ## Commands
 
-| Command                                 | What it does                                                                                                    |
-| --------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `pnpm install`                          | Install everything (Node 22, pnpm 9)                                                                            |
-| `pnpm dev`                              | Dev server at http://localhost:5173 with isolation headers                                                      |
-| `pnpm build:dsp`                        | Build `padlab_dsp.wasm` with Emscripten → `apps/web/public/dsp/` (skips with a warning if `emcmake` is missing) |
-| `pnpm build`                            | DSP + web build → `apps/web/dist`                                                                               |
-| `pnpm preview`                          | Serve the production build at http://localhost:4173                                                             |
-| `pnpm test`                             | Vitest unit tests                                                                                               |
-| `pnpm typecheck` / `pnpm lint`          | TypeScript and ESLint                                                                                           |
-| `pnpm e2e`                              | Playwright smoke tests in Chrome and Edge (needs `pnpm build` first)                                            |
-| `pnpm --filter @padlab/dsp test:native` | C++ engine tests: timing, swing, Human Feel, LUFS, sampler, synth                                               |
-| `pnpm --filter @padlab/web test`        | Tests for the Google sign-in Pages Function                                                                     |
-| `pnpm soundlib [id …]`                  | Build the sound library into `sound-library/` (needs git + ffmpeg); `--plan` previews                           |
-| `pnpm soundlib:audition [id …]`         | Render demo WAVs of library instruments through the engine                                                      |
-| `PADLAB_USE_VRFX_CORE=1 pnpm build:dsp` | Build with the VR.FX devices from `vendor/vrfx_core`                                                            |
+| Command                                     | What it does                                                                                                    |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `pnpm install`                              | Install everything (Node 22, pnpm 9)                                                                            |
+| `pnpm dev`                                  | Dev server at http://localhost:5173 with isolation headers                                                      |
+| `pnpm build:dsp`                            | Build `padlab_dsp.wasm` with Emscripten → `apps/web/public/dsp/` (skips with a warning if `emcmake` is missing) |
+| `pnpm build`                                | DSP + web build → `apps/web/dist`                                                                               |
+| `pnpm preview`                              | Serve the production build at http://localhost:4173                                                             |
+| `pnpm test`                                 | Vitest unit tests                                                                                               |
+| `pnpm typecheck` / `pnpm lint`              | TypeScript and ESLint                                                                                           |
+| `pnpm e2e`                                  | Playwright smoke tests in Chrome and Edge (needs `pnpm build` first)                                            |
+| `pnpm --filter @padlab/dsp test:native`     | C++ engine tests: timing, swing, Human Feel, LUFS, sampler, synth                                               |
+| `pnpm --filter @padlab/web test`            | Tests for the Google sign-in Pages Function                                                                     |
+| `pnpm soundlib [id …]`                      | Build the sound library into `sound-library/` (needs git + ffmpeg); `--plan` previews                           |
+| `pnpm soundlib:audition [id …]`             | Render demo WAVs of library instruments through the engine                                                      |
+| `PADLAB_USE_VRFX_CORE=1 pnpm build:dsp`     | Build with the VR.FX devices from `vendor/vrfx_core`                                                            |
+| `cd apps/android && gradle assembleRelease` | W17 APK (after `pnpm build` and `pnpm soundlib`; CI's Android workflow does this and publishes a release)       |
 
 ## Layout
 
 ```
 apps/web/            Vite + React app (screens, PWA); server/ + functions/ = the Google sign-in Pages Function
+apps/android/        W17 Android app: Kotlin WebView shell that bundles apps/web/dist + sound-library into an APK
 packages/model/      song types, SongStore + undo, .padlab read/write, autosave, chord typer, Force to Key (+ tests)
 packages/engine/     AudioWorklet processor + main-thread bridge
 packages/dsp/        CMake/Emscripten build → padlab_dsp.wasm; vrfx_dsp interface
@@ -112,6 +116,7 @@ Track kinds: 20 = library sampler (program = engine slot), 21 = synth (program =
 | W12 NOTEBOOK + song key                     | Built (docs/modules/W12_NOTEBOOK.md)                                                                                                  |
 | W13 START + install                         | Built — install/offline device check pending (docs/modules/W13_START.md)                                                              |
 | W15 LIBRARY + hearts                        | Built (docs/modules/W15_LIBRARY.md)                                                                                                   |
+| W17 PADLAB for Android (APK)                | Built — APK from CI releases; tablet checks pending (docs/modules/W17_ANDROID.md)                                                     |
 | W14 Akai Fire + MIDI                        | Set aside                                                                                                                             |
 | W16 Later features                          | Not scheduled                                                                                                                         |
 
