@@ -40,7 +40,8 @@ match Windows.
 ## Build order (batches, each tested and published)
 1. Names + layout ✅, BEAT GRID ✅, PIANO GRID ✅ (2026-12-11, see below)
 2. SONG ✅ (2026-12-11, see below)
-3. MIXER
+2b. FL Studio additions to the finished screens (below: items 3–8, 10a)
+3. MIXER (+ FL items 1, 10b)
 4. LIVE PADS + keyboard / MIDI + recording
 5. Sounds + starter song
 6. Files / projects
@@ -92,3 +93,26 @@ plays: each loop pass becomes a take (Windows TakeEdits port), PUNCH keeps the l
 Engine snapshot v5: clips in ticks (beat-snapped clips play), automation of sends and the master.
 Known differences: audio fades and automation points are stored in beats on the web (bars / seconds on Windows);
 no input-latency calibration beyond what the browser reports.
+
+## FL Studio adoptions (John, 2026-12-11, one question at a time after he shared three FL tutorials)
+Keep the PADLAB DNA and names; these FL habits come in:
+1. **MIXER:** drag an effect slot onto another channel = a copy with its settings (touch: long-press + drag). → batch 3
+2. **CUT ITSELF** in the track ⋮ menu: a new note stops the previous one's tail; on by default for 808 / sub / bass
+   tracks, off elsewhere. → batch 5 (engine)
+3. **BEAT GRID** track ⋮ menu: FILL EACH 2 / 4 / 8 STEPS and CLEAR ROW, one undo step each. → 2b
+4. **Right-click:** a click still opens the menu; right-click + drag erases along that one row only (BEAT GRID steps,
+   PIANO GRID notes on that pitch, SONG clips on that row). Touch: long-press is still the menu. → 2b
+5. **PIANO GRID:** Shift+drag duplicates the selection (touch: SHIFT latch); RANDOMIZE VELOCITY button + Alt+R (a
+   one-time change to the selected notes, unlike HUMAN FEEL); SLICE with the right button also removes the shorter
+   piece. → 2b
+6. **SONG** clip menu: SPLIT BY TRACK (each track in the Pattern becomes its own Pattern on its own row, same spot)
+   and MAKE UNIQUE (+ Ctrl+G: the selected clips become a new Pattern "Pattern 1 b"). → 2b
+7. **POSITION LCD** shows both: BAR.BEAT.STEP, with MIN:SEC in small text under it. → 2b
+8. **Hints:** every hint ends with its shortcut key, e.g. "… (Ctrl+B)", from one shared list of keys. → 2b, then each batch
+9. **PC keyboard playing** uses PADLAB for Windows' own key map (not FL's). → batch 4
+10. **Side by side:** (a) double-tap a clip on SONG opens its notes in a PIANO GRID panel under the timeline → 2b;
+    (b) a pop-out MIXER window for a second monitor that follows the song live → batch 3. Otherwise one screen at a time.
+Already in PADLAB (no change): Pattern / Song play switch, tap again to delete, Ctrl/Shift+arrows, Ctrl+B, ghost notes,
+scale highlight, velocity lane, track volume / pan, per-track MIXER channels (no routing step needed), WAV / MP3 export.
+Not taken: FL's "typing keyboard" layout, the song-building category guide (John declined guidance extras earlier).
+
