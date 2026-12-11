@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  clearRange,
   copyBlock,
   moveSection,
   newSong,
@@ -75,13 +74,6 @@ describe('ARRANGE (native M07)', () => {
     s.arrange.clips.push({ laneId: 'L1', blockId: 'b1', startBar: 0, lengthBars: 4 });
     expect(sliceClip(s, 0, 1)).toBe(true);
     expect(s.arrange.clips[1]).toMatchObject({ startBar: 1, lengthBars: 3, offsetSteps: 16 });
-  });
-
-  it('clearRange trims audio clips and moves their trim point', () => {
-    const s = song();
-    s.arrange.clips.push({ laneId: 'A1', audio: 'audio/x.wav', startBar: 0, lengthBars: 4 });
-    clearRange(s, 'A1', 0, 1);
-    expect(s.arrange.clips[0]).toMatchObject({ startBar: 1, lengthBars: 3, trimStart: 2 }); // 1 bar at 120 BPM = 2 s
   });
 
   it('moving a section moves every clip and automation point inside it', () => {

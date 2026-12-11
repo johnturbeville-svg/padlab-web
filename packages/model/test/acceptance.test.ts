@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { newSong, parseChord, splitChords, noteName, forcePitch, forceTrackPitch } from '../src';
+import { newSong, parseChord, splitChords, noteName, forcePitch, isDrumTrack } from '../src';
 
 const names = (ps: number[]) => ps.map((p) => noteName(p).replace(/\d+$/, '')).join(' ');
 
@@ -28,7 +28,7 @@ describe('Force to Key (native M06 acceptance)', () => {
   });
   it('never forces drum tracks', () => {
     const kick = song.tracks[0]!;
-    expect(forceTrackPitch(song, block, kick, 61, 0)).toBe(61);
+    expect(isDrumTrack(kick)).toBe(true); // applyForceToKey skips drum tracks (pianoGridWin.test.ts)
   });
   it('chromatic leaves every note alone', () => {
     const s = newSong();

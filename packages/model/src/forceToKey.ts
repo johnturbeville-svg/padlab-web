@@ -1,4 +1,4 @@
-import type { Song, Block, Track } from './types';
+import type { Song, Block } from './types';
 import { CHORD_TYPES, parseChord } from './chords';
 
 export const SCALES: Record<Exclude<Song['forceToKey']['scale'], 'chordTones'>, number[]> = {
@@ -41,7 +41,3 @@ export function forcePitch(song: Song, block: Block, pitch: number, beat: number
   return pitch;
 }
 
-/** Drums are never forced (native M06). */
-export function forceTrackPitch(song: Song, block: Block, track: Track, pitch: number, beat: number): number {
-  return track.pitched ? forcePitch(song, block, pitch, beat) : pitch;
-}

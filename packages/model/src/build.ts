@@ -31,7 +31,13 @@ export function partOf(b: Block, trackId: string): Part {
   }
   return p;
 }
-const newStep = (i: number, vel: number): Step => ({ i, vel: clamp(vel, 1, 127), chance: 100, ratchet: 1, nudgeMs: 0 });
+const newStep = (i: number, vel: number): Step => ({
+  i,
+  vel: clamp(vel, 1, 127),
+  chance: 100,
+  ratchet: 1,
+  nudgeMs: 0,
+});
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 /** Turns a step on (with `vel`) or off. */
@@ -102,7 +108,10 @@ export function setResolution(song: Song, bi: number, spb: number): number {
 
 /** A new empty one-bar Pattern at the end of the list. Returns its index. */
 export function newPattern(song: Song): number {
-  const id = uniqueId('b', song.blocks.map((b) => b.id));
+  const id = uniqueId(
+    'b',
+    song.blocks.map((b) => b.id),
+  );
   song.blocks.push({
     id,
     name: `Pattern ${song.blocks.length + 1}`,
@@ -119,7 +128,10 @@ export function newPattern(song: Song): number {
 export function copyPattern(song: Song, bi: number, name?: string): number {
   const src = song.blocks[bi]!;
   const copy: Block = JSON.parse(JSON.stringify(src)) as Block;
-  copy.id = uniqueId('b', song.blocks.map((b) => b.id));
+  copy.id = uniqueId(
+    'b',
+    song.blocks.map((b) => b.id),
+  );
   copy.name = name ?? `${src.name} copy`;
   song.blocks.splice(bi + 1, 0, copy);
   return bi + 1;
@@ -136,16 +148,29 @@ export interface StepClip {
   tracks: string[];
 }
 
-export function copyRange(song: Song, bi: number, from: number, to: number, onlyTracks: string[] = []): StepClip {
+export function copyRange(
+  song: Song,
+  bi: number,
+  from: number,
+  to: number,
+  onlyTracks: string[] = [],
+): StepClip {
   const b = song.blocks[bi]!;
   const spb = spbOf(b);
   const fromBeat = from / spb,
     toBeat = to / spb;
   const want = (id: string) => !onlyTracks.length || onlyTracks.includes(id);
-  const clip: StepClip = { lengthSteps: to - from, stepsPerBeat: spb, steps: [], notes: [], tracks: [...onlyTracks] };
+  const clip: StepClip = {
+    lengthSteps: to - from,
+    stepsPerBeat: spb,
+    steps: [],
+    notes: [],
+    tracks: [...onlyTracks],
+  };
   for (const p of b.parts) {
     if (!want(p.trackId)) continue;
-    for (const s of p.steps) if (s.i >= from && s.i < to) clip.steps.push({ trackId: p.trackId, step: { ...s, i: s.i - from } });
+    for (const s of p.steps)
+      if (s.i >= from && s.i < to) clip.steps.push({ trackId: p.trackId, step: { ...s, i: s.i - from } });
     for (const n of p.notes)
       if (n.start >= fromBeat - 1e-9 && n.start < toBeat - 1e-9)
         clip.notes.push({ trackId: p.trackId, note: { ...n, start: n.start - fromBeat } });
@@ -209,7 +234,8 @@ export function removeTrack(song: Song, trackId: string): string | null {
     delete b.voicing[trackId];
   }
   song.arrange.automation = song.arrange.automation.filter((a) => !a.target.startsWith(`${trackId}.`));
-  if (t.kitId && !song.tracks.some((x) => x.kitId === t.kitId)) song.kits = song.kits.filter((k) => k.id !== t.kitId);
+  if (t.kitId && !song.tracks.some((x) => x.kitId === t.kitId))
+    song.kits = song.kits.filter((k) => k.id !== t.kitId);
   return null;
 }
 
@@ -242,7 +268,15 @@ export const EUCLID_PRESETS: { name: string; hits: number; steps: number; rotate
 ];
 
 /** Replaces the track's steps with the pattern, repeated along the whole Pattern; each repeat's first hit louder. */
-export function applyEuclid(song: Song, bi: number, trackId: string, hits: number, steps: number, rotate: number, vel: number) {
+export function applyEuclid(
+  song: Song,
+  bi: number,
+  trackId: string,
+  hits: number,
+  steps: number,
+  rotate: number,
+  vel: number,
+) {
   steps = clamp(steps, 2, 64);
   const pat = euclid(hits, steps, rotate);
   const first = pat.indexOf(true);
@@ -268,7 +302,12 @@ export function drumRole(t: Track): Role {
   if (p === 42 || p === 44 || /hat|hh/.test(n)) return 'hat';
   if ([49, 51, 52, 53, 55, 57, 59].includes(p) || /crash|cymbal|ride|china|splash/.test(n)) return 'crash';
   if (TOMS.includes(p) || /tom/.test(n)) return 'tom';
-  if (t.kitId || t.instrument.type === 'kit' || t.instrument.id === 'gm-perc' || /perc|conga|bongo|shaker|cowbell/.test(n))
+  if (
+    t.kitId ||
+    t.instrument.type === 'kit' ||
+    t.instrument.id === 'gm-perc' ||
+    /perc|conga|bongo|shaker|cowbell/.test(n)
+  )
     return 'perc';
   return 'none';
 }
@@ -308,7 +347,8 @@ export function makeFill(song: Song, bi: number): number {
   const toms = song.tracks.filter((t) => drumRole(t) === 'tom');
   const snareTo = toms.length ? len - beat : len;
   const every = beat >= 8 ? 2 : 1;
-  const clearPart = (p: Part, from: number, to: number) => (p.steps = p.steps.filter((s) => s.i < from || s.i >= to));
+  const clearPart = (p: Part, from: number, to: number) =>
+    (p.steps = p.steps.filter((s) => s.i < from || s.i >= to));
   for (const t of song.tracks) {
     const role = drumRole(t);
     if (role === 'none' || role === 'tom') continue;
@@ -318,7 +358,10 @@ export function makeFill(song: Song, bi: number): number {
     else if (role === 'snare') {
       clearPart(part, rollFrom, len);
       const n = Math.max(1, Math.floor((snareTo - rollFrom) / every));
-      for (let k = 0; k < n; k++) part.steps.push(newStep(rollFrom + k * every, 55 + Math.round(((120 - 55) * k) / Math.max(1, n - 1))));
+      for (let k = 0; k < n; k++)
+        part.steps.push(
+          newStep(rollFrom + k * every, 55 + Math.round(((120 - 55) * k) / Math.max(1, n - 1))),
+        );
     } else if (role === 'crash' && !has(part, 0)) part.steps.push(newStep(0, 115));
   }
   if (toms.length) {
@@ -415,7 +458,14 @@ export function mutateDrums(song: Song, bi: number, amount: MutateAmount, seed: 
 export const ARP_MODES = ['UP', 'DOWN', 'UP-DOWN', 'DOWN-UP', 'RANDOM', 'AS PLAYED', 'CHORD'] as const;
 export const ARP_RATES = ['1/4', '1/8', '1/16', '1/32', '1/4 T', '1/8 T', '1/16 T'] as const;
 const ARP_RATE_TICKS = [960, 480, 240, 120, 640, 320, 160];
-export const defaultArp = (): ArpSettings => ({ on: false, mode: 0, rate: 2, octaves: 1, gate: 80, latch: false });
+export const defaultArp = (): ArpSettings => ({
+  on: false,
+  mode: 0,
+  rate: 2,
+  octaves: 1,
+  gate: 80,
+  latch: false,
+});
 export function arpOf(t: Track): ArpSettings {
   const a = { ...defaultArp(), ...(t.arp ?? {}) };
   return {
@@ -457,7 +507,8 @@ export function arpRender(held: ArpHeld[], s: ArpSettings, loopTicks: number, se
   const rate = ARP_RATE_TICKS[clamp(s.rate, 0, 6)]!;
   held = [...held].sort((a, z) => a.start - z.start || a.order - z.order);
   const chordStarts: number[] = [];
-  for (const h of held) if (!chordStarts.length || h.start - chordStarts[chordStarts.length - 1]! > 10) chordStarts.push(h.start);
+  for (const h of held)
+    if (!chordStarts.length || h.start - chordStarts[chordStarts.length - 1]! > 10) chordStarts.push(h.start);
   let last: ArpHeld[] = [];
   let position = 0;
   for (let t = 0; t < loopTicks - 0.5; t += rate) {
@@ -473,9 +524,12 @@ export function arpRender(held: ArpHeld[], s: ArpSettings, loopTicks: number, se
     }
     if (now.length !== last.length || now.some((h, i) => h !== last[i])) position = 0;
     last = now;
-    const base = [...now].sort(s.mode === 5 ? (a, z) => a.start - z.start || a.order - z.order : (a, z) => a.pitch - z.pitch);
+    const base = [...now].sort(
+      s.mode === 5 ? (a, z) => a.start - z.start || a.order - z.order : (a, z) => a.pitch - z.pitch,
+    );
     const notes: { pitch: number; vel: number }[] = [];
-    for (let o = 0; o < s.octaves; o++) for (const h of base) if (h.pitch + 12 * o <= 127) notes.push({ pitch: h.pitch + 12 * o, vel: h.vel });
+    for (let o = 0; o < s.octaves; o++)
+      for (const h of base) if (h.pitch + 12 * o <= 127) notes.push({ pitch: h.pitch + 12 * o, vel: h.vel });
     const n = notes.length;
     const len = Math.max(1, (rate * s.gate) / 100);
     if (s.mode === 6) {
@@ -498,19 +552,16 @@ export function arpRender(held: ArpHeld[], s: ArpSettings, loopTicks: number, se
   return out;
 }
 
-/** A stable number from text (seeds per track and Pattern). */
-export function hashSeed(text: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
-  return h >>> 0;
-}
-
 // ---------------- panels (Windows BuildEdits): Quick EQ steps, Human Feel text, FREEZE files ----------------
 
 export const LOW_CUT = { min: 50, max: 400, step: 25 } as const;
 export const HIGH_CUTS = [16000, 12000, 10000, 8000, 6000, 5000, 4000, 3000, 2000] as const;
 export function nextLowCut(hz: number, dir: number): number {
-  const snapped = clamp(LOW_CUT.min + Math.round((hz - LOW_CUT.min) / LOW_CUT.step) * LOW_CUT.step, LOW_CUT.min, LOW_CUT.max);
+  const snapped = clamp(
+    LOW_CUT.min + Math.round((hz - LOW_CUT.min) / LOW_CUT.step) * LOW_CUT.step,
+    LOW_CUT.min,
+    LOW_CUT.max,
+  );
   return clamp(snapped + dir * LOW_CUT.step, LOW_CUT.min, LOW_CUT.max);
 }
 /** dir +1 = a lower cut-off (darker). */
@@ -521,12 +572,12 @@ export function nextHighCut(hz: number, dir: number): number {
   });
   return HIGH_CUTS[clamp(idx + dir, 0, HIGH_CUTS.length - 1)]!;
 }
-export const humanFeelRange = (h: number) => `±${Math.round(h * 0.2)} ms, ±${Math.round((h * 0.15 * 127) / 100)} velocity`;
+export const humanFeelRange = (h: number) =>
+  `±${Math.round(h * 0.2)} ms, ±${Math.round((h * 0.15 * 127) / 100)} velocity`;
 
 /** Step values as Windows clamps them. */
 export const STEP_LIMITS = { vel: [1, 127], chance: [1, 100], ratchet: [1, 8], nudgeMs: [-50, 50] } as const;
 
-export const isFrozen = (t: Track) => !!t.freeze;
 /** FREEZE renders per Pattern id. */
 export function frozenBlockFiles(t: Track): Map<string, string> {
   const out = new Map<string, string>();
@@ -560,6 +611,8 @@ export function soloCopy(song: Song, trackId: string, how: 'freeze' | 'bounceInP
     me.quickEq = { ...me.quickEq, lowCutOn: false, highCutOn: false };
     s.arrange.automation = s.arrange.automation.filter((a) => !a.target.startsWith(`${trackId}.`));
   }
+  // the master stays at 0 dB for the whole render (no master automation baked in)
+  s.arrange.automation = s.arrange.automation.filter((a) => !a.target.startsWith('master.'));
   delete me.freeze; // render the live sound
   return s;
 }

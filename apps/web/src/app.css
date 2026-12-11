@@ -60,18 +60,6 @@ main {
   gap: 8px;
   align-items: center;
 }
-.check-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 18px;
-  align-items: flex-start;
-  margin-bottom: 14px;
-}
-.check-col {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
 .pads {
   display: grid;
   grid-template-columns: repeat(16, var(--pad, 52px));
@@ -174,35 +162,6 @@ code {
 }
 .lcd-select option {
   background: var(--lcd-bg);
-}
-.tgrid {
-  overflow-x: auto;
-  padding-bottom: 4px;
-}
-.trow {
-  display: grid;
-  grid-template-columns: 220px repeat(16, var(--pad, 52px));
-  gap: 3px;
-  margin-bottom: 3px;
-  align-items: stretch;
-}
-.tname {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 4px 8px;
-  border-radius: 8px;
-  background: linear-gradient(180deg, #1b1d22, #0b0c0e);
-  border: 1px solid #2a2c31;
-  border-left: 8px solid;
-  font-weight: 800;
-  font-size: 16px;
-}
-.tname .pl-btn {
-  min-width: 40px;
-  min-height: 40px;
-  padding: 0;
 }
 .input-inline {
   margin-left: 8px;
@@ -1250,14 +1209,6 @@ main:has(.bg) {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-}
-.pl-lcd.inline {
-  flex-direction: row;
-  min-width: 0;
-  padding: 4px 12px;
-}
-.pl-lcd.inline .pl-lcd-v {
-  font-size: 20px;
 }
 .playline {
   position: absolute;

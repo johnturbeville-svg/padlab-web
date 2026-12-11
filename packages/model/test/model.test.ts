@@ -209,4 +209,19 @@ describe('Autosave (native M02 acceptance)', () => {
     const rec = await findRecovery(storage);
     expect(rec?.song.transport.bpm).toBe(124);
   });
+
+  it('keeps autosaving after a failed write (storage full)', async () => {
+    const store = new SongStore(newSong()),
+      storage = new MemoryStorage(),
+      saver = new Autosaver(store, storage);
+    const write = storage.write.bind(storage);
+    storage.write = () => Promise.reject(new Error('QuotaExceededError'));
+    store.edit('Tempo', (d) => {
+      d.transport.bpm = 99;
+    });
+    await expect(saver.saveNow('timer')).rejects.toThrow('Quota');
+    storage.write = write; // space freed
+    await saver.saveNow('timer');
+    expect((await findRecovery(storage))?.song.transport.bpm).toBe(99);
+  });
 });

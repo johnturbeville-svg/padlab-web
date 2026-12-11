@@ -107,32 +107,6 @@ export function placeChords(
   return res;
 }
 
-/** Transposes notes: one track, or every pitched track in the Block (drums never move); chord names follow when all move. */
-export function transposeBlock(
-  song: Song,
-  block: Block,
-  semis: number,
-  scope: { trackId: string } | 'allPitched',
-  only?: Set<number>,
-): number {
-  let moved = 0;
-  for (const p of block.parts) {
-    const t = song.tracks.find((x) => x.id === p.trackId);
-    if (!t || !t.pitched) continue;
-    if (scope !== 'allPitched' && p.trackId !== scope.trackId) continue;
-    p.notes.forEach((n, i) => {
-      if (only && scope !== 'allPitched' && !only.has(i)) return;
-      n.pitch = Math.max(0, Math.min(127, n.pitch + semis));
-      moved++;
-    });
-  }
-  if (scope === 'allPitched')
-    (block.chords ?? []).forEach((c) => {
-      c.name = transposeChordName(c.name, semis);
-    });
-  return moved;
-}
-
 // ---------------- Windows PIANO GRID edits (GridEdits.cpp) ----------------
 
 /** ZOOM: how many bars fit across (index 0–4); ROWS: row heights in px (index 0–4). */

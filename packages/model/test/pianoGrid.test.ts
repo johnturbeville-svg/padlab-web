@@ -6,9 +6,7 @@ import {
   quantizeTime,
   snapBeats,
   SNAP_VALUES,
-  transposeBlock,
   transposeChordName,
-  forceTrackPitch,
 } from '../src';
 
 describe('snap and quantize (native M06 acceptance)', () => {
@@ -71,26 +69,8 @@ describe('PLACE chords', () => {
 });
 
 describe('transpose', () => {
-  it('Transpose All moves pitched tracks and chord names, never drums', () => {
-    const s = newSong();
-    placeChords(s, 0, 't10', 'Am', 4, 0, 100);
-    s.blocks[0]!.parts.push({
-      trackId: 't1',
-      steps: [],
-      notes: [{ pitch: 36, start: 0, length: 0.25, vel: 100 }],
-    });
-    transposeBlock(s, s.blocks[0]!, 2, 'allPitched');
-    expect(s.blocks[0]!.chords![0]!.name).toBe('Bm');
-    expect(s.blocks[0]!.parts.find((p) => p.trackId === 't1')!.notes[0]!.pitch).toBe(36);
-  });
   it('chord names keep their type and slash bass', () => {
     expect(transposeChordName('Am7/C', 3)).toBe('Cm7/D#');
     expect(transposeChordName('Hello', 3)).toBe('Hello');
-  });
-  it('Force to Key never moves drum tracks', () => {
-    const s = newSong();
-    s.forceToKey.scale = 'minor';
-    expect(forceTrackPitch(s, s.blocks[0]!, s.tracks[0]!, 61, 0)).toBe(61);
-    expect(forceTrackPitch(s, s.blocks[0]!, s.tracks[9]!, 61, 0)).toBe(60);
   });
 });

@@ -71,7 +71,6 @@ export interface Engine {
 
 const toDb = (x: number) => (x > 1e-6 ? 20 * Math.log10(x) : -120);
 
-/** Must be called from a user gesture (tap or click) so the browser lets audio start. */
 /**
  * Starts the engine in an AudioWorklet. Pass an OfflineAudioContext to render faster than real time
  * (FINISH analysis, BOUNCE): load the song, play, then call context.startRendering().

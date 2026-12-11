@@ -273,6 +273,12 @@ describe('MIDI import (W13)', () => {
   ];
   const file = smf([tempo, piano, drums]);
 
+  it('a damaged time signature (0 beats per bar) keeps 4/4 instead of hanging', () => {
+    const bad = smf([[...tempo, 0, 0xff, 0x58, 4, 0, 2, 24, 8], piano, drums]);
+    const { song } = midiToSong(bad, 'Bad');
+    expect(song.transport.timeSig).toEqual([4, 4]);
+    expect(song.arrange.clips.map((c) => c.startBar)).toEqual([0, 4]);
+  });
   it('parses notes, tempo and programs', () => {
     const m = parseMidi(file);
     expect(m.bpm).toBe(120);

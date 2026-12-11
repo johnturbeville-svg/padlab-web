@@ -20,9 +20,11 @@ import {
   setResolution,
   toggleStep,
   type Song,
+  soloCopy,
 } from '../src';
 
-const steps = (s: Song, bi: number, id: string) => s.blocks[bi]!.parts.find((p) => p.trackId === id)?.steps.map((x) => x.i) ?? [];
+const steps = (s: Song, bi: number, id: string) =>
+  s.blocks[bi]!.parts.find((p) => p.trackId === id)?.steps.map((x) => x.i) ?? [];
 
 describe('BEAT GRID edits', () => {
   it('Pattern length in bars: 1..16, what lies past the end goes', () => {
@@ -45,14 +47,23 @@ describe('BEAT GRID edits', () => {
     const s = newSong();
     s.blocks[0]!.lengthSteps = 16;
     s.blocks[0]!.stepsPerBeat = 4;
-    for (const [i, v] of [[0, 100], [1, 50], [2, 90], [4, 100]] as const) {
+    for (const [i, v] of [
+      [0, 100],
+      [1, 50],
+      [2, 90],
+      [4, 100],
+    ] as const) {
       toggleStep(s, 0, 't3', i, 100);
       s.blocks[0]!.parts[0]!.steps.at(-1)!.vel = v;
     }
     const moved = setResolution(s, 0, 2); // 1/16 → 1/8
     expect(moved).toBe(1);
     expect(s.blocks[0]!.lengthSteps).toBe(8);
-    expect(s.blocks[0]!.parts[0]!.steps.map((x) => [x.i, x.vel])).toEqual([[0, 100], [1, 90], [2, 100]]);
+    expect(s.blocks[0]!.parts[0]!.steps.map((x) => [x.i, x.vel])).toEqual([
+      [0, 100],
+      [1, 90],
+      [2, 100],
+    ]);
     expect(setResolution(s, 0, 6)).toBe(0); // 1/8 → 1/16T: every hit fits
     expect(s.blocks[0]!.parts[0]!.steps.map((x) => x.i)).toEqual([0, 3, 6]);
     expect(resolutionName(6)).toBe('1/16T');
@@ -161,13 +172,33 @@ describe('ARP (same rules as Windows)', () => {
     expect(out[0]!.length).toBe(192); // gate 80 %
   });
   it('DOWN, UP-DOWN over two octaves, CHORD and LATCH', () => {
-    expect(arpRender(chord, { ...defaultArp(), mode: 1 }, 960, 1).map((o) => o.pitch)).toEqual([67, 64, 60, 67]);
-    expect(arpRender(chord, { ...defaultArp(), mode: 2, octaves: 2 }, 240 * 8, 1).map((o) => o.pitch)).toEqual([
-      60, 64, 67, 72, 76, 79, 76, 72,
+    expect(arpRender(chord, { ...defaultArp(), mode: 1 }, 960, 1).map((o) => o.pitch)).toEqual([
+      67, 64, 60, 67,
     ]);
+    expect(
+      arpRender(chord, { ...defaultArp(), mode: 2, octaves: 2 }, 240 * 8, 1).map((o) => o.pitch),
+    ).toEqual([60, 64, 67, 72, 76, 79, 76, 72]);
     expect(arpRender(chord, { ...defaultArp(), mode: 6, rate: 0 }, 1920, 1).length).toBe(6);
     const short = chord.map((h) => ({ ...h, length: 240 }));
     expect(arpRender(short, { ...defaultArp() }, 960, 1).length).toBe(1);
     expect(arpRender(short, { ...defaultArp(), latch: true }, 960, 1).length).toBe(4);
+  });
+});
+
+describe('FREEZE / BOUNCE IN PLACE render copy', () => {
+  it('only the track sounds, at the master level, without master automation', () => {
+    const s = newSong();
+    s.arrange.automation.push(
+      { target: 'master.fader', points: [[0, 0]] },
+      { target: 't10.fader', points: [[0, 0.2]] },
+      { target: 't11.pan', points: [[0, 0]] },
+    );
+    const c = soloCopy(s, 't10', 'freeze');
+    expect(c.tracks.filter((t) => !t.mute).map((t) => t.id)).toEqual(['t10']);
+    expect(c.arrange.automation.map((a) => a.target)).toEqual(['t11.pan']);
+    expect(soloCopy(s, 't10', 'bounceInPlace').arrange.automation.map((a) => a.target)).toEqual([
+      't10.fader',
+      't11.pan',
+    ]);
   });
 });

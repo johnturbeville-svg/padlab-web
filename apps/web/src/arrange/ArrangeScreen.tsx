@@ -17,6 +17,7 @@ import {
   rowName,
   secondsPerBar,
   sliceClip,
+  songLength,
   timelineBars,
   trimClipStart,
   uniqueId,
@@ -76,12 +77,16 @@ const TOOL_HINTS: Record<Tool, string> = {
 /** Kept while you visit other screens, as the Windows screen keeps them. */
 const session = { tool: 'draw' as Tool, snap: 'bar' as Snap, zoom: 2, scroll: 0 };
 
-/** Peaks of an audio file for waveform drawing (computed once per file). */
-const peakCache = new Map<string, { peaks: Float32Array; secs: number }>();
+/** Peaks of an audio file for waveform drawing (once per file's bytes: another song may reuse the name). */
+const peakCache = new WeakMap<Uint8Array, { peaks: Float32Array; secs: number }>();
+const peaksFor = (path: string) => {
+  const b = projectFiles.get(path);
+  return b ? peakCache.get(b) : undefined;
+};
 async function peaksOf(path: string): Promise<{ peaks: Float32Array; secs: number } | null> {
-  if (peakCache.has(path)) return peakCache.get(path)!;
   const bytes = projectFiles.get(path);
   if (!bytes) return null;
+  if (peakCache.has(bytes)) return peakCache.get(bytes)!;
   const ctx = new OfflineAudioContext(1, 1, 48000);
   const buf = await ctx.decodeAudioData(bytes.slice().buffer);
   const n = 1200,
@@ -94,7 +99,7 @@ async function peaksOf(path: string): Promise<{ peaks: Float32Array; secs: numbe
     peaks[i] = m;
   }
   const out = { peaks, secs: buf.duration };
-  peakCache.set(path, out);
+  peakCache.set(bytes, out);
   return out;
 }
 
@@ -258,7 +263,7 @@ export function ArrangeScreen({
     for (const c of song.arrange.clips) if (c.audio) files.add(c.audio);
     for (const l of song.arrange.lanes) for (const t of l.takes ?? []) files.add(t.audio);
     for (const f of files)
-      if (!peakCache.has(f))
+      if (!peaksFor(f))
         void peaksOf(f)
           .then(() => setPeaksTick((n) => n + 1))
           .catch(() => {});
@@ -591,7 +596,7 @@ export function ArrangeScreen({
               ...d.transport.loop,
               on: true,
               startBar: 0,
-              endBar: Math.max(1, Math.ceil(songEnd(song))),
+              endBar: Math.max(1, Math.ceil(songLength(song))),
             };
           }),
       },
@@ -1792,8 +1797,6 @@ export function ArrangeScreen({
   }
 }
 
-const songEnd = (s: Song) => s.arrange.clips.reduce((m, c) => Math.max(m, c.startBar + c.lengthBars), 0);
-
 /** The Pattern's steps and notes drawn inside its clip, repeated as it loops (John: clips show their notes). */
 function PatternPreview({
   song,
@@ -1873,7 +1876,7 @@ function Waveform({
   color: string;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const info = peakCache.get(path);
+  const info = peaksFor(path);
   useLayoutEffect(() => {
     const cv = ref.current;
     if (!cv || !info) return;

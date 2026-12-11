@@ -85,7 +85,7 @@ export function newSong(now = new Date()): Song {
       },
     ],
     arrange: {
-      lanes: [{ id: 'L1', name: 'Lane 1', type: 'block' }],
+      lanes: [{ id: 'L1', name: '', type: 'block' }], // shown as ROW 1
       clips: [],
       sections: [],
       automation: [],

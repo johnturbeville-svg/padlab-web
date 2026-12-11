@@ -25,13 +25,6 @@ export function uniqueId(prefix: string, taken: Iterable<string>): string {
   for (let n = 1; ; n++) if (!set.has(`${prefix}${n}`)) return `${prefix}${n}`;
 }
 
-/** The clip on a lane covering a bar, or -1. */
-export function clipIndexAt(song: Song, laneId: string, bar: number): number {
-  return song.arrange.clips.findIndex(
-    (c) => c.laneId === laneId && bar >= c.startBar && bar < c.startBar + c.lengthBars,
-  );
-}
-
 /** Steps in one bar of a Block clip (for offsets when trimming or slicing). */
 function stepsPerBar(song: Song, c: ArrangeClip): number {
   const b = c.blockId ? song.blocks.find((x) => x.id === c.blockId) : undefined;
@@ -45,25 +38,6 @@ function trimLeft(song: Song, c: ArrangeClip, bars: number) {
   c.lengthBars -= bars;
   if (c.blockId) c.offsetSteps = (c.offsetSteps ?? 0) + bars * stepsPerBar(song, c);
   if (c.audio) c.trimStart = (c.trimStart ?? 0) + bars * secondsPerBar(song);
-}
-
-/** Empties bars [from, to) on a lane: clips inside go, clips across the edges are trimmed or split. */
-export function clearRange(song: Song, laneId: string, from: number, to: number) {
-  const out: ArrangeClip[] = [];
-  for (const c of song.arrange.clips) {
-    const end = c.startBar + c.lengthBars;
-    if (c.laneId !== laneId || end <= from || c.startBar >= to) {
-      out.push(c);
-      continue;
-    }
-    if (c.startBar < from) out.push({ ...c, lengthBars: from - c.startBar });
-    if (end > to) {
-      const right = { ...c };
-      trimLeft(song, right, to - c.startBar);
-      out.push(right);
-    }
-  }
-  song.arrange.clips = out;
 }
 
 /** True when bars [start, start + len) on a lane hold no clip (other than clip `except`). */

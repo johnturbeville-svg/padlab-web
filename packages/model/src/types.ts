@@ -303,7 +303,7 @@ export interface Section {
   color: string;
 }
 
-/** Automation: target "t3.fader" | "t3.pan" | "t3.lowCut" | "t3.highCut"; points are [beat, value 0–1]. */
+/** Automation: target "<trackId>.fader|pan|sendA|sendB|lowCut|highCut" or "master.fader"; points are [beat, value 0–1]. */
 export interface AutomationLane {
   target: string;
   points: [number, number][];

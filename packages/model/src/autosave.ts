@@ -7,12 +7,6 @@ import type { Song } from './types';
 import { readPadlab, writePadlab } from './file';
 import type { SongStore } from './store';
 
-export interface VersionInfo {
-  name: string;
-  savedAt: string;
-  title: string;
-}
-
 export interface AutosaveStorage {
   write(name: string, data: Uint8Array): Promise<void>;
   read(name: string): Promise<Uint8Array | null>;
@@ -42,7 +36,7 @@ export class Autosaver {
 
   start(intervalMs = AUTOSAVE_INTERVAL_MS): void {
     this.stop();
-    this.timer = setInterval(() => void this.saveNow('timer'), intervalMs);
+    this.timer = setInterval(() => void this.saveNow('timer').catch(() => undefined), intervalMs);
   }
 
   stop(): void {
@@ -70,22 +64,25 @@ export class Autosaver {
     const song = this.store.get();
     const files = this.files();
     this.lastSavedRevision = rev;
-    this.busy = this.busy.then(async () => {
-      this.lastReason = reason;
-      const bytes = writePadlab(song, files);
-      const savedAt = new Date().toISOString();
-      try {
-        // Write the version first, then the current copy, then the state file: a crash at any point
-        // still leaves a readable song.
-        await this.storage.write(`v-${savedAt.replace(/[:.]/g, '-')}.padlab`, bytes);
-        await this.storage.write(CURRENT, bytes);
-        await this.storage.write(STATE, enc.encode(JSON.stringify({ savedAt, title: song.meta.title })));
-        await this.prune();
-      } catch (e) {
-        if (this.lastSavedRevision === rev) this.lastSavedRevision = -1; // try again next time
-        throw e;
-      }
-    });
+    // A failed save (storage full) must not block every later one: chain on from success or failure.
+    this.busy = this.busy
+      .catch(() => undefined)
+      .then(async () => {
+        this.lastReason = reason;
+        const bytes = writePadlab(song, files);
+        const savedAt = new Date().toISOString();
+        try {
+          // Write the version first, then the current copy, then the state file: a crash at any point
+          // still leaves a readable song.
+          await this.storage.write(`v-${savedAt.replace(/[:.]/g, '-')}.padlab`, bytes);
+          await this.storage.write(CURRENT, bytes);
+          await this.storage.write(STATE, enc.encode(JSON.stringify({ savedAt, title: song.meta.title })));
+          await this.prune();
+        } catch (e) {
+          if (this.lastSavedRevision === rev) this.lastSavedRevision = -1; // try again next time
+          throw e;
+        }
+      });
     return this.busy;
   }
 

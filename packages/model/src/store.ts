@@ -123,6 +123,3 @@ export class SongStore {
     this.listeners.forEach((l) => l());
   }
 }
-
-/** Song key service: one source of truth (NOTEBOOK key) that other modules read. */
-export const songKey = (song: Song) => song.notebook.key;

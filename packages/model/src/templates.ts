@@ -98,7 +98,6 @@ export const MODE_1989: Template = {
 };
 
 export const TEMPLATES: Template[] = [...STYLE_TEMPLATES, ...MOOD_TEMPLATES, MODE_1989];
-export const templateById = (id: string) => TEMPLATES.find((t) => t.id === id);
 
 const step = (i: number, vel = 100): Step => ({ i, vel, chance: 100, ratchet: 1, nudgeMs: 0 });
 
@@ -216,7 +215,7 @@ export function demoSong(now = new Date()): Song {
   const bass = { trackId: 't8', steps: [] as Step[], notes: [] as Song['blocks'][0]['parts'][0]['notes'] };
   splitChords(prog).forEach((c, i) => {
     const root = parseChord(c)!.root;
-    const pitch = 36 + ((root + 12 - 0) % 12);
+    const pitch = 36 + root;
     bass.notes.push(
       { pitch, start: i * 4, length: 1.5, vel: 100 },
       { pitch, start: i * 4 + 2.5, length: 1, vel: 88 },

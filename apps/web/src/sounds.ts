@@ -16,7 +16,8 @@ export const library = new SoundLibrary(
 interface EngineSounds {
   loaded: Map<string, number>; // library id → engine slot
   loading: Map<string, Promise<number | undefined>>;
-  audioSlots: Map<string, number>; // audio file path → engine sample slot
+  /** Audio file path → engine sample slot, for those exact bytes (another song may reuse the name). */
+  audioSlots: Map<string, { bytes: Uint8Array; slot: number }>;
   audioLoading: Set<string>;
 }
 const perEngine = new WeakMap<Engine, EngineSounds>();
@@ -54,7 +55,10 @@ export const resolverFor =
   };
 
 // ---------- audio files for ARRANGE audio clips ----------
-export const audioSlotFor = (engine: Engine) => (path: string) => stateOf(engine).audioSlots.get(path);
+export const audioSlotFor = (engine: Engine) => (path: string) => {
+  const a = stateOf(engine).audioSlots.get(path);
+  return a && a.bytes === projectFiles.get(path) ? a.slot : undefined;
+};
 
 /** Decodes and hands to the engine every audio file the song's clips use (once each). */
 export async function loadSongAudio(engine: Engine, onLoaded: () => void) {
@@ -65,9 +69,8 @@ export async function loadSongAudio(engine: Engine, onLoaded: () => void) {
     ...song.tracks.flatMap((t) => [...frozenBlockFiles(t).values()]), // FREEZE renders
   ]);
   for (const path of paths) {
-    if (audioSlots.has(path) || audioLoading.has(path)) continue;
     const bytes = projectFiles.get(path);
-    if (!bytes) continue;
+    if (!bytes || audioSlots.get(path)?.bytes === bytes || audioLoading.has(path)) continue;
     audioLoading.add(path);
     try {
       const buf = await engine.context.decodeAudioData(bytes.slice().buffer);
@@ -81,7 +84,7 @@ export async function loadSongAudio(engine: Engine, onLoaded: () => void) {
           pcm[j] = v >= 1 ? 32767 : v <= -1 ? -32768 : (v * 32767) | 0;
         }
       }
-      audioSlots.set(path, await engine.loadAudio(pcm, frames, ch));
+      audioSlots.set(path, { bytes, slot: await engine.loadAudio(pcm, frames, ch) });
       onLoaded();
     } catch (e) {
       progress = [

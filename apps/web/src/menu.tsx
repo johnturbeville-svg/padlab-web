@@ -22,7 +22,6 @@ export function openMenu(anchor: Element | { x: number; y: number }, items: Menu
   const r = anchor instanceof Element ? anchor.getBoundingClientRect() : { left: anchor.x, top: anchor.y, bottom: anchor.y };
   show?.({ items, x: r.left, y: r.top, below: r.bottom });
 }
-export const closeMenu = () => show?.(null);
 
 /** Mount once (App): draws the open menu. */
 export function MenuHost() {

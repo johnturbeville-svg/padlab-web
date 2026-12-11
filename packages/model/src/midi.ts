@@ -81,7 +81,10 @@ export function parseMidi(bytes: Uint8Array): MidiData {
           bpm = 60000000 / ((bytes[p]! << 16) | (bytes[p + 1]! << 8) | bytes[p + 2]!);
           tempoSet = true;
         } else if (type === 0x58 && l >= 2 && !sigSet) {
-          timeSig = [bytes[p]!, 2 ** bytes[p + 1]!];
+          const num = bytes[p] ?? 0,
+            den = 2 ** (bytes[p + 1] ?? 9);
+          // A damaged signature (0 beats, 1/512 notes) would make zero-length bars: keep 4/4.
+          if (num >= 1 && num <= 32 && den >= 1 && den <= 64) timeSig = [num, den];
           sigSet = true;
         } else if (type === 0x03) trackName = new TextDecoder().decode(bytes.subarray(p, p + l)).trim();
         p += l;
@@ -223,7 +226,7 @@ export function midiToSong(bytes: Uint8Array, title: string, now = new Date()): 
   const barBeats = m.timeSig[0] * (4 / m.timeSig[1]);
   const chunkBeats = barBeats * 4;
   const stepsPerChunk = Math.round(chunkBeats * 4);
-  const lastBeat = Math.max(...m.notes.map((n) => n.start + n.length));
+  const lastBeat = m.notes.reduce((e, n) => Math.max(e, n.start + n.length), 0); // no spread: big files
   const chunks = Math.max(1, Math.ceil((lastBeat - 1e-6) / chunkBeats));
   const blocks: Block[] = [];
   const byKey = new Map<string, Block>();

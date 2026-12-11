@@ -35,7 +35,6 @@ function snapshot(): Set<string> {
 
 /** Every hearted key (song + this browser). */
 export const useHearts = (): Set<string> => useSyncExternalStore(subscribe, snapshot);
-export const isHearted = (key: string) => snapshot().has(key);
 
 /** Heart or unheart anything: "gm:34", "sampler:violins", "kit:2", "preset:reverb:Vocal Plate"… */
 export function setHeart(key: string, on: boolean, what: string) {

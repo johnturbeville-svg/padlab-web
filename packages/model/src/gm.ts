@@ -149,7 +149,3 @@ export const GM_FAMILIES: readonly string[] = [
   'Percussive',
   'Sound Effects',
 ];
-
-export const gmName = (program: number) => GM_PROGRAMS[Math.min(128, Math.max(1, program)) - 1]!;
-export const gmFamily = (program: number) =>
-  GM_FAMILIES[Math.floor((Math.min(128, Math.max(1, program)) - 1) / 8)]!;
