@@ -1930,6 +1930,22 @@ button.tl-name::before {
 .arrange .playline {
   z-index: 6;
 }
+.arr-panel {
+  margin-top: 6px;
+  padding: 6px 8px 8px;
+  border-radius: 10px;
+  background: #0d0e11;
+  border: 1px solid #3a3d44;
+}
+.arr-panel-t {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+  font: 800 15px var(--font-ui);
+  letter-spacing: 0.06em;
+  color: #fff;
+}
 .arr-foot {
   grid-area: foot;
   display: flex;
@@ -3524,4 +3540,12 @@ main:has(.library) {
 }
 .pgr.touch .pgr-next button {
   min-width: 64px;
+}
+
+/* POSITION: the time under the bars */
+.pl-lcd-sub {
+  font: 700 14px var(--font-ui);
+  color: #c4c8ce;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
 }

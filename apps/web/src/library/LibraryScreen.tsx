@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChromeButton, GlossPanel, HeartButton, useHint } from '@padlab/ui-kit';
+import { ChromeButton, GlossPanel, HeartButton, useHint, withKey } from '@padlab/ui-kit';
 import {
   CATEGORY_LABEL,
   ensureConsole,
@@ -176,7 +176,7 @@ export function LibraryScreen() {
           placeholder="Search sounds, effects, presets… (try “bass”)"
           aria-label="Search the library"
           onChange={(e) => setQuery(e.target.value)}
-          data-hint="Search as you type. Ctrl+K searches from any screen."
+          data-hint={withKey('Search as you type, here or from any screen.', 'commands')}
         />
         <div className="lib-list" role="list" aria-label="Library results">
           {results.slice(0, limit).map((i) => (

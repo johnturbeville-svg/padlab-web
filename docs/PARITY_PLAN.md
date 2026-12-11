@@ -40,7 +40,7 @@ match Windows.
 ## Build order (batches, each tested and published)
 1. Names + layout ✅, BEAT GRID ✅, PIANO GRID ✅ (2026-12-11, see below)
 2. SONG ✅ (2026-12-11, see below)
-2b. FL Studio additions to the finished screens (below: items 3–8, 10a)
+2b. FL Studio additions to the finished screens ✅ (2026-12-11, items 3–8, 10a, see below)
 3. MIXER (+ FL items 1, 10b)
 4. LIVE PADS + keyboard / MIDI + recording
 5. Sounds + starter song
@@ -93,6 +93,15 @@ plays: each loop pass becomes a take (Windows TakeEdits port), PUNCH keeps the l
 Engine snapshot v5: clips in ticks (beat-snapped clips play), automation of sends and the master.
 Known differences: audio fades and automation points are stored in beats on the web (bars / seconds on Windows);
 no input-latency calibration beyond what the browser reports.
+
+## Batch 2b done (2026-12-11)
+FL items 3–8 and 10a. Model: `fillEach` / `clearRow` (build.ts), `sliceNoteTrim` / `randomizeVelocity` (pianoGrid.ts,
+seeded so it repeats), `makeUnique` / `splitByTrack` (arrange.ts), tests in `packages/model/test/fl.test.ts`.
+Keys: one list in `packages/ui-kit/src/keys.ts` (`KEYS`, `withKey`); hints on the transport, BEAT GRID, PIANO GRID,
+SONG, CLOUD and SOUNDS end with their key. Right-drag erases along one row on all three grids; the menu opens only
+for a right-click that didn't move (Chrome on Linux / Mac sends it on press, so SONG waits for the release). The
+SONG PIANO GRID panel shows NOTES ONLY, centred on the notes, with the Pattern's first track that has notes. Tests:
+`tests/e2e/fl.spec.ts`. Known limit: on 1280 × 720 the panel needs a page scroll to see the whole timeline.
 
 ## FL Studio adoptions (John, 2026-12-11, one question at a time after he shared three FL tutorials)
 Keep the PADLAB DNA and names; these FL habits come in:

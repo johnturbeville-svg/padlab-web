@@ -11,8 +11,9 @@ import {
   Nameplate,
   VrfxBadge,
   useHint,
+  withKey,
 } from '@padlab/ui-kit';
-import { NOTE_NAMES, findRecovery, newSong, requestPersistentStorage } from '@padlab/model';
+import { NOTE_NAMES, barBeats, findRecovery, newSong, requestPersistentStorage } from '@padlab/model';
 import { SCREENS, type ScreenId } from './screens';
 import { NotebookScreen } from './notebook/NotebookScreen';
 import { LibraryScreen } from './library/LibraryScreen';
@@ -274,7 +275,7 @@ function Shell() {
         <VrfxBadge size={touch.on ? 52 : 70} />
         <div className="transport">
           <PlayButton onPlay={() => void play()} />
-          <ChromeButton onClick={stop} data-testid="stop" data-hint="Stop.">
+          <ChromeButton onClick={stop} data-testid="stop" data-hint={withKey('STOP.', 'play')}>
             ■ STOP
           </ChromeButton>
           <ChromeButton
@@ -282,7 +283,10 @@ function Shell() {
             className={rec ? 'rec on' : 'rec'}
             onClick={toggleRec}
             data-testid="rec"
-            data-hint="● REC (R): arm an audio row (●) on SONG, then PLAY. With LOOP on, every pass becomes a take."
+            data-hint={withKey(
+              '● REC: arm an audio row (●) on SONG, then PLAY. With LOOP on, every pass becomes a take.',
+              'record',
+            )}
           >
             ● REC
           </ChromeButton>
@@ -479,18 +483,20 @@ function Shell() {
             <ChromeButton
               onClick={undo}
               disabled={!store.canUndo()}
-              data-hint={
-                store.nextUndoLabel() ? `Undo: ${store.nextUndoLabel()} (Ctrl+Z)` : 'Nothing to undo.'
-              }
+              data-hint={withKey(
+                store.nextUndoLabel() ? `Undo: ${store.nextUndoLabel()}` : 'Nothing to undo.',
+                'undo',
+              )}
             >
               ↶ UNDO
             </ChromeButton>
             <ChromeButton
               onClick={redo}
               disabled={!store.canRedo()}
-              data-hint={
-                store.nextRedoLabel() ? `Redo: ${store.nextRedoLabel()} (Ctrl+Y)` : 'Nothing to redo.'
-              }
+              data-hint={withKey(
+                store.nextRedoLabel() ? `Redo: ${store.nextRedoLabel()}` : 'Nothing to redo.',
+                'redo',
+              )}
             >
               ↷ REDO
             </ChromeButton>
@@ -508,7 +514,7 @@ function Shell() {
           </ChromeButton>
           <span
             className="zoom"
-            data-hint="UI zoom, saved on this device. Ctrl + mouse wheel, Ctrl+= and Ctrl+− work too."
+            data-hint={withKey('UI zoom, saved on this device. Ctrl + mouse wheel works too.', 'uiZoom')}
           >
             ZOOM
             <ChromeButton onClick={() => setZoom(zoom - 10)} aria-label="Zoom out">
@@ -537,20 +543,28 @@ function PlayButton({ onPlay }: { onPlay: () => void }) {
       on={playing}
       onClick={onPlay}
       data-testid="play"
-      data-hint="Play from the start (Space plays and stops)."
+      data-hint={withKey('PLAY from the start; press again to stop.', 'play')}
     >
       ▶ PLAY
     </ChromeButton>
   );
 }
 
+/** POSITION: BAR.BEAT.STEP, with the time (MIN:SEC) under it (John, from FL Studio). */
 function PositionLcd() {
   const st = useEngineStatus();
+  const bpm = useSong((s) => s.transport.bpm),
+    beats = useSong((s) => barBeats(s));
+  const secs = st?.playing ? (((st.bar - 1) * beats + (st.beat - 1) + (st.step - 1) / 4) * 60) / bpm : 0;
   return (
-    <LcdReadout
-      label="POSITION"
-      testId="position"
-      value={st?.countIn ? `COUNT ${st.countIn}` : st?.playing ? `${st.bar}.${st.beat}.${st.step}` : '1.1.1'}
-    />
+    <div className="pl-lcd">
+      <span className="pl-lcd-l">POSITION</span>
+      <span className="pl-lcd-v" data-testid="position">
+        {st?.countIn ? `COUNT ${st.countIn}` : st?.playing ? `${st.bar}.${st.beat}.${st.step}` : '1.1.1'}
+      </span>
+      <span className="pl-lcd-sub" data-testid="position-time">
+        {Math.floor(secs / 60)}:{String(Math.floor(secs % 60)).padStart(2, '0')}
+      </span>
+    </div>
   );
 }

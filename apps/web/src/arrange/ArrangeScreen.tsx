@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { ChromeButton } from '@padlab/ui-kit';
+import { ChromeButton, withKey } from '@padlab/ui-kit';
 import {
   automationNow,
   barBeats,
@@ -9,6 +9,8 @@ import {
   deleteTake,
   ensureRow,
   isFree,
+  makeUnique,
+  splitByTrack,
   makeTrack,
   moveSection,
   placeBlock,
@@ -33,10 +35,11 @@ import { projectFiles, store, useSong } from '../state';
 import { ensureEngine, getEngine, songCursor } from '../transport';
 import { library } from '../sounds';
 import { choiceKey, instrumentFromChoice, instrumentLabel } from '../instruments';
-import { shiftLatch, useScreenActions } from '../actions';
+import { setPianoTrack, shiftLatch, usePianoTrack, useScreenActions } from '../actions';
 import { openMenu, type MenuItem } from '../menu';
 import { usePref } from '../prefs';
 import { openInput, updateMonitor } from './recorder';
+import { PianoGrid } from '../piano/PianoGrid';
 
 // SONG (Windows ArrangeScreen, Nov 21 + Dec 4 notes): Pattern rows (ROW n, spare rows up to 8), audio rows with
 // takes, Markers, automation. Positions are bars (fractional with BEAT / OFF snap).
@@ -68,10 +71,16 @@ const AUTO_WHAT: Record<string, string> = {
   highCut: 'HIGH CUT',
 };
 const TOOL_HINTS: Record<Tool, string> = {
-  draw: 'DRAW (P): tap an empty spot to place the picked Pattern. Drag clips to move, their edge to lengthen.',
-  select: 'SELECT (E): tap a clip to select it, drag to move (Ctrl+drag or SHIFT copies). Delete removes it.',
-  erase: 'ERASE (D): tap clips (or automation points) to remove them.',
-  slice: 'SLICE (C): tap a clip to cut it in two at the snap line.',
+  draw: withKey(
+    'DRAW: tap an empty spot to place the picked Pattern. Drag clips to move, their edge to lengthen. Right-drag erases along a row.',
+    'draw',
+  ),
+  select: withKey(
+    'SELECT: tap a clip to select it, drag to move (Ctrl+drag or SHIFT copies). Delete removes it; Ctrl+G makes it unique.',
+    'select',
+  ),
+  erase: withKey('ERASE: tap clips (or automation points) to remove them.', 'erase'),
+  slice: withKey('SLICE: tap a clip to cut it in two at the snap line.', 'slice'),
 };
 
 /** Kept while you visit other screens, as the Windows screen keeps them. */
@@ -170,6 +179,8 @@ export function ArrangeScreen({
     null,
   );
   const [renaming, setRenaming] = useState<Renaming>(null);
+  const [panel, setPanel] = useState(false);
+  const pianoTrack = usePianoTrack();
   const renameRef = useRef<Renaming>(null);
   renameRef.current = renaming;
   const [preview, setPreview] = useState<{
@@ -186,7 +197,10 @@ export function ArrangeScreen({
     playRef = useRef<HTMLDivElement>(null),
     fileRef = useRef<HTMLInputElement>(null),
     fileTarget = useRef<{ lane?: string; bar?: number }>({}),
-    drag = useRef<Drag | null>(null);
+    drag = useRef<Drag | null>(null),
+    pendingMenu = useRef<(() => void) | null>(null),
+    rdrag = useRef<{ lane: string; x0: number; moved: boolean } | null>(null),
+    noMenu = useRef(false);
   useEffect(() => {
     void library.loadManifest().then(setManifest);
   }, []);
@@ -228,8 +242,14 @@ export function ArrangeScreen({
     const fit = () => {
       const z = Number(document.body.style.zoom || 1),
         foot = document.querySelector('.foot')?.getBoundingClientRect().height ?? 120,
-        own = document.querySelector('.arr-foot')?.getBoundingClientRect().height ?? 50;
-      setBoxH(Math.max(260, (window.innerHeight - el.getBoundingClientRect().top - foot - own - 24) / z));
+        own = document.querySelector('.arr-foot')?.getBoundingClientRect().height ?? 50,
+        pg = document.querySelector('.arr-panel')?.getBoundingClientRect().height ?? 0; // PIANO GRID panel under it
+      setBoxH(
+        Math.max(
+          pg ? 150 : 260,
+          (window.innerHeight - el.getBoundingClientRect().top - foot - own - pg - 24) / z,
+        ),
+      );
       setTimeW(Math.max(200, el.clientWidth - NAME_W));
     };
     fit();
@@ -242,7 +262,7 @@ export function ArrangeScreen({
       ro.disconnect();
       window.removeEventListener('resize', fit);
     };
-  }, [touch, folded, NAME_W]);
+  }, [touch, folded, NAME_W, panel]);
   // Keep the same first bar on screen across zoom changes and visits.
   const firstBar = useRef(session.scroll);
   useLayoutEffect(() => {
@@ -325,7 +345,15 @@ export function ArrangeScreen({
 
   // ---------- timeline rows: clips, takes, automation ----------
   const onRowDown = (e: React.PointerEvent<HTMLElement>, row: Row) => {
-    if (e.button === 2) return; // right-click: onContextMenu
+    if (e.button === 2) {
+      // Right-click = the menu (onContextMenu); right-click + drag erases clips along this row (FL).
+      const lid = laneIdOf(row);
+      if (lid && (row.kind === 'block' || row.kind === 'audio')) {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        rdrag.current = { lane: lid, x0: e.clientX, moved: false };
+      }
+      return;
+    }
     const el = e.currentTarget,
       { bar, px } = at(e, el);
     if (row.kind === 'auto') return autoDown(e, row.ai);
@@ -406,6 +434,25 @@ export function ArrangeScreen({
   };
 
   const onRowMove = (e: React.PointerEvent<HTMLElement>) => {
+    const rd = rdrag.current;
+    if (rd) {
+      if (!rd.moved && Math.abs(e.clientX - rd.x0) < 5) return;
+      if (!rd.moved) store.begin('Erase clips');
+      rd.moved = true;
+      const { bar } = at(e, e.currentTarget);
+      const ci = store
+        .get()
+        .arrange.clips.findIndex(
+          (c) => c.laneId === rd.lane && !c.takeId && bar >= c.startBar && bar < c.startBar + c.lengthBars,
+        );
+      if (ci >= 0) {
+        store.edit('Erase clips', (s) => {
+          s.arrange.clips.splice(ci, 1);
+        });
+        setSel(-1);
+      }
+      return;
+    }
     const d = drag.current;
     if (!d) return;
     const { bar } = at(e, e.currentTarget);
@@ -448,6 +495,16 @@ export function ArrangeScreen({
   };
 
   const onUp = () => {
+    const rd = rdrag.current;
+    rdrag.current = null;
+    const menu = pendingMenu.current;
+    pendingMenu.current = null;
+    if (rd && !rd.moved) menu?.(); // a plain right-click after all: the menu
+    if (rd?.moved) {
+      store.commit();
+      noMenu.current = true; // Windows sends the context menu after the button comes up
+      setTimeout(() => (noMenu.current = false), 400);
+    }
     const d = drag.current;
     drag.current = null;
     if (!d) return;
@@ -664,6 +721,29 @@ export function ArrangeScreen({
     setPreview({ marker: Math.max(0, Math.round(d.start + bar - d.down)) });
   };
 
+  /** Right-click (or long-press) on a timeline row: take, automation point or clip menu. */
+  const rowContext = (row: Row, target: Element, bar: number, pos: { x: number; y: number }) => {
+    if (row.kind === 'take') return takeMenu(pos, row.lane, row.take);
+    if (row.kind === 'auto') {
+      const pts = song.arrange.automation[row.ai]!.points;
+      const near = pts.findIndex(([b]) => Math.abs(b / bb - bar) * barW < 14);
+      if (near >= 0 && pts.length > 1)
+        store.edit('Remove automation point', (d) => {
+          d.arrange.automation[row.ai]!.points.splice(near, 1);
+        });
+      else rowMenu(target, row);
+      return;
+    }
+    const lid = laneIdOf(row);
+    const ci = song.arrange.clips.findIndex(
+      (x) => x.laneId === lid && bar >= x.startBar && bar < x.startBar + x.lengthBars,
+    );
+    if (ci >= 0) {
+      setSel(ci);
+      clipMenu(pos, ci);
+    }
+  };
+
   // ---------- menus ----------
   const clipMenu = (pos: { x: number; y: number }, ci: number) => {
     const c = song.arrange.clips[ci]!;
@@ -721,6 +801,22 @@ export function ArrangeScreen({
     } else {
       items.push(
         { label: 'EDIT IN BEAT GRID', action: () => editBlock(c.blockId) },
+        { label: 'MAKE UNIQUE (its own copy of the Pattern)', action: () => unique(ci) },
+        {
+          label: 'SPLIT BY TRACK (one row per track)',
+          action: () => {
+            let n = 0;
+            store.edit(`Split ${name} by track`, (d) => {
+              n = splitByTrack(d as Song, ci);
+            });
+            setSel(-1);
+            setStatus(
+              n > 1
+                ? `${name} is now ${n} Patterns, one per track, on their own rows.`
+                : `${name} has only one track playing: nothing to split.`,
+            );
+          },
+        },
         {
           label: 'DUPLICATE AFTER',
           action: () => {
@@ -950,16 +1046,31 @@ export function ArrangeScreen({
   };
   useEffect(() => setRevoice(null), [block.id]);
 
-  // Keys: P / E / D / C tools, Delete removes the selected clip (Windows).
+  const unique = (ci: number) => {
+    const c = song.arrange.clips[ci];
+    if (!c?.blockId) return setStatus('Tap a Pattern clip first.');
+    let id: string | null = null;
+    store.edit(`Make ${clipName(song, c)} unique`, (d) => {
+      id = makeUnique(d as Song, [ci]);
+    });
+    const i = store.get().blocks.findIndex((b) => b.id === id);
+    if (i >= 0) {
+      setBlockIndex(i);
+      setStatus(
+        `This clip now plays "${store.get().blocks[i]!.name}": change it without changing the other copies.`,
+      );
+    }
+  };
+
+  // Keys: P / E / D / C tools, Delete removes the selected clip (Windows); Ctrl+G = MAKE UNIQUE (FL).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (
-        /INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement).tagName) ||
-        e.ctrlKey ||
-        e.metaKey ||
-        e.altKey
-      )
-        return;
+      if (/INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement).tagName) || panel) return; // the panel has the keys
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'g') {
+        e.preventDefault();
+        return unique(sel);
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       const t = ({ p: 'draw', e: 'select', d: 'erase', c: 'slice' } as Record<string, Tool>)[
         e.key.toLowerCase()
       ];
@@ -1099,7 +1210,7 @@ export function ArrangeScreen({
               disabled={zoom >= ZOOM_BARS.length - 1}
               onClick={() => setZoom(zoom + 1)}
               aria-label="Show more bars"
-              data-hint="ZOOM out: more bars on screen (Ctrl+wheel works too)."
+              data-hint={withKey('ZOOM out: more bars on screen.', 'zoomWheel')}
             >
               {MINUS}
             </ChromeButton>
@@ -1477,31 +1588,27 @@ export function ArrangeScreen({
                       const c = song.arrange.clips.find(
                         (x) => x.laneId === lid && bar >= x.startBar && bar < x.startBar + x.lengthBars,
                       );
-                      if (c?.blockId) editBlock(c.blockId);
+                      if (!c?.blockId) return;
+                      // its notes open in a PIANO GRID panel under the timeline (John, from FL Studio)
+                      selectBlockOf(c);
+                      const b = song.blocks.find((x) => x.id === c.blockId);
+                      const withNotes = b?.parts.find((p) => p.notes.length)?.trackId;
+                      if (withNotes && !b!.parts.some((p) => p.trackId === pianoTrack && p.notes.length))
+                        setPianoTrack(withNotes);
+                      setPanel(true);
                     }}
                     onContextMenu={(e) => {
                       e.preventDefault();
-                      const { bar } = at(e, e.currentTarget);
+                      if (noMenu.current) return; // that right-click was an erase drag (Windows: menu after release)
+                      const target = e.currentTarget;
+                      const { bar } = at(e, target);
                       const pos = { x: e.clientX, y: e.clientY };
-                      if (row.kind === 'take') return takeMenu(pos, row.lane, row.take);
-                      if (row.kind === 'auto') {
-                        const pts = song.arrange.automation[row.ai]!.points;
-                        const near = pts.findIndex(([b]) => Math.abs(b / bb - bar) * barW < 14);
-                        if (near >= 0 && pts.length > 1)
-                          store.edit('Remove automation point', (d) => {
-                            d.arrange.automation[row.ai]!.points.splice(near, 1);
-                          });
-                        else rowMenu(e.currentTarget, row);
+                      // Chrome on Linux / Mac sends the menu on press: wait to see whether it becomes an erase drag
+                      if (rdrag.current) {
+                        pendingMenu.current = () => rowContext(row, target, bar, pos);
                         return;
                       }
-                      const lid = laneIdOf(row);
-                      const ci = song.arrange.clips.findIndex(
-                        (x) => x.laneId === lid && bar >= x.startBar && bar < x.startBar + x.lengthBars,
-                      );
-                      if (ci >= 0) {
-                        setSel(ci);
-                        clipMenu(pos, ci);
-                      }
+                      rowContext(row, target, bar, pos);
                     }}
                     data-hint={
                       row.kind === 'take'
@@ -1518,6 +1625,29 @@ export function ArrangeScreen({
             })}
           </div>
         </div>
+        {panel && (
+          <div
+            className="arr-panel"
+            role="region"
+            aria-label="PIANO GRID panel"
+            ref={(el) => el?.scrollIntoView({ block: 'nearest' })} // small screens: bring the notes into view
+          >
+            <div className="arr-panel-t">
+              <span>
+                PIANO GRID · {block.name} ·{' '}
+                {song.tracks.find((t) => t.id === pianoTrack)?.name ?? 'first track'}
+              </span>
+              <ChromeButton
+                className="small"
+                onClick={() => setPanel(false)}
+                aria-label="Close the PIANO GRID panel"
+              >
+                ✕
+              </ChromeButton>
+            </div>
+            <PianoGrid blockIndex={blockIndex} touch={touch} panel />
+          </div>
+        )}
       </div>
 
       <div className="arr-foot">

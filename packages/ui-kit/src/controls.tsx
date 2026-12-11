@@ -1,3 +1,4 @@
+import { withKey } from './keys';
 import { useRef, useState, type CSSProperties, type PointerEvent as RPE } from 'react';
 
 const RING = 2 * Math.PI * 26;
@@ -312,20 +313,26 @@ export function ActionBar({
   shift: boolean;
   onShift: () => void;
 }) {
-  const items: Array<[keyof ActionBarHandlers, string]> = [
-    ['undo', '↶ UNDO'],
-    ['redo', '↷ REDO'],
-    ['copy', 'COPY'],
-    ['paste', 'PASTE'],
-    ['duplicate', 'DUPLICATE'],
-    ['delete', 'DELETE'],
-    ['quantize', 'QUANTIZE'],
-    ['selectAll', 'SELECT ALL'],
+  const items: Array<[keyof ActionBarHandlers, string, string]> = [
+    ['undo', '↶ UNDO', 'Undo the last change.'],
+    ['redo', '↷ REDO', 'Redo what was undone.'],
+    ['copy', 'COPY', 'Copy the selection.'],
+    ['paste', 'PASTE', 'Paste at the cursor.'],
+    ['duplicate', 'DUPLICATE', 'A copy of the selection right after it.'],
+    ['delete', 'DELETE', 'Delete the selection.'],
+    ['quantize', 'QUANTIZE', 'Snap the selected notes to the grid.'],
+    ['selectAll', 'SELECT ALL', 'Select everything.'],
   ];
   return (
     <div className="pl-actionbar" role="toolbar" aria-label="Touch actions">
-      {items.map(([k, label]) => (
-        <button key={k} className="pl-btn" disabled={!handlers[k]} onClick={handlers[k]}>
+      {items.map(([k, label, hint]) => (
+        <button
+          key={k}
+          className="pl-btn"
+          disabled={!handlers[k]}
+          onClick={handlers[k]}
+          data-hint={withKey(hint, k)}
+        >
           {label}
         </button>
       ))}

@@ -4,8 +4,15 @@
  * the tools row and the panels below. Sizes follow the Windows maths: pads are a 1/16 square tall and
  * as wide as the time they last.
  */
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as RPE } from 'react';
-import { ChromeButton, useHint } from '@padlab/ui-kit';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent as RPE,
+} from 'react';
+import { ChromeButton, useHint, withKey } from '@padlab/ui-kit';
 import {
   MAX_PATTERN_BARS,
   RESOLUTIONS,
@@ -50,11 +57,31 @@ import { openSoundPicker } from './SoundPicker';
 import { TrackButtons, VolKnob, openTrackMenu, soundActionsFor } from './trackStrip';
 
 export type PadColors = 'track' | 'random' | 'velocity';
-export const VIEWS = ['FULL', 'PADS ONLY', 'PADS + STEP', 'GROOVE', 'MIX', 'BIG PADS', 'OVERVIEW', 'PERFORM'] as const;
+export const VIEWS = [
+  'FULL',
+  'PADS ONLY',
+  'PADS + STEP',
+  'GROOVE',
+  'MIX',
+  'BIG PADS',
+  'OVERVIEW',
+  'PERFORM',
+] as const;
 const PAD_GAP = 3,
   ROW_GAP = 4,
   RULER = 30;
-const NEW_COLORS = ['#3AA0FF', '#22D3A6', '#FFB020', '#FF5FA2', '#8B6CFF', '#7CE0FF', '#FF6A3D', '#B07CFF', '#5B8CFF', '#FFE45C'];
+const NEW_COLORS = [
+  '#3AA0FF',
+  '#22D3A6',
+  '#FFB020',
+  '#FF5FA2',
+  '#8B6CFF',
+  '#7CE0FF',
+  '#FF6A3D',
+  '#B07CFF',
+  '#5B8CFF',
+  '#FFE45C',
+];
 
 /** One clipboard for the session (Ctrl+C on BEAT GRID). */
 let clipboard: StepClip | null = null;
@@ -66,7 +93,8 @@ function randomColor(trackId: string, i: number) {
 }
 const zoomOf = () => Number(document.body.style.zoom || 1);
 
-type Row = { kind: 'kit'; kitId: string; name: string; folded: boolean } | { kind: 'track'; t: Track; inKit: boolean };
+type Row =
+  { kind: 'kit'; kitId: string; name: string; folded: boolean } | { kind: 'track'; t: Track; inKit: boolean };
 
 export function BuildScreen({
   blockIndex,
@@ -162,11 +190,17 @@ export function BuildScreen({
       ? lim(touch ? 48 : 40, touch ? 84 : 78, s)
       : overview
         ? lim(touch ? 44 : 14, touch ? 56 : 46, s)
-        : lim(zoomedOut ? (touch ? 44 : 14) : touch ? 44 : 30, 160, lim(zoomedOut ? (touch ? 44 : 14) : touch ? 48 : 40, 92, s));
+        : lim(
+            zoomedOut ? (touch ? 44 : 14) : touch ? 44 : 30,
+            160,
+            lim(zoomedOut ? (touch ? 44 : 14) : touch ? 48 : 40, 92, s),
+          );
   const pitch = Math.max((sq + PAD_GAP) * padWidthInSquares(spb), (touch ? 24 : 10) + PAD_GAP);
   const padX = (c: number) => Math.round(c * pitch);
   const padsW = Math.max(0, padX(cols) - PAD_GAP);
-  const stripW = perform ? baseStrip : baseStrip + lim(0, 220, width - (baseStrip + 14 + padsW + PAD_GAP) - 8);
+  const stripW = perform
+    ? baseStrip
+    : baseStrip + lim(0, 220, width - (baseStrip + 14 + padsW + PAD_GAP) - 8);
   const rowH = overview || (zoomedOut && !big) ? Math.max(sq, touch ? 44 : 30) : sq;
   const visibleRows = big ? 6 : folded ? 12 : 8;
   const compact = rowH < 44;
@@ -181,7 +215,10 @@ export function BuildScreen({
     nz = lim(0, maxZoom, nz);
     if (nz === padZoom) return;
     setPadZoomPref(nz);
-    const nc = Math.max(1, Math.min(cap, nz <= 0 ? spBar / 2 : spBar * (1 << (nz - 1)), Math.max(len, spBar / 2)));
+    const nc = Math.max(
+      1,
+      Math.min(cap, nz <= 0 ? spBar / 2 : spBar * (1 << (nz - 1)), Math.max(len, spBar / 2)),
+    );
     setPage(Math.floor(first / nc)); // keep the same bars in view
   };
   const setCursor = (st: number) => setCursorState(lim(0, MAX_PATTERN_BARS * spBar, st));
@@ -216,7 +253,11 @@ export function BuildScreen({
   const draw = useRef<{ t: Track; on: boolean; last: number; el: HTMLElement } | null>(null);
   const justDrew = useRef(false);
   const colAt = (el: HTMLElement, clientX: number) =>
-    lim(0, cols - 1, Math.floor(((clientX - el.getBoundingClientRect().left) / zoomOf() + PAD_GAP / 2) / pitch));
+    lim(
+      0,
+      cols - 1,
+      Math.floor(((clientX - el.getBoundingClientRect().left) / zoomOf() + PAD_GAP / 2) / pitch),
+    );
   const stroke = (col: number) => {
     const d = draw.current!;
     const from = Math.min(d.last < 0 ? col : d.last, col),
@@ -227,11 +268,13 @@ export function BuildScreen({
     d.last = col;
   };
   const padsDown = (t: Track) => (e: RPE<HTMLDivElement>) => {
-    if (!(e.shiftKey || shiftLatch.on) || e.button !== 0) return;
+    // SHIFT + drag draws a run; right-click + drag erases along the row (FL).
+    const erase = e.button === 2;
+    if (!erase && (!(e.shiftKey || shiftLatch.on) || e.button !== 0)) return;
     e.preventDefault();
     const el = e.currentTarget;
     const col = colAt(el, e.clientX);
-    const on = !block.parts.find((p) => p.trackId === t.id)?.steps.some((x) => x.i === first + col);
+    const on = !erase && !block.parts.find((p) => p.trackId === t.id)?.steps.some((x) => x.i === first + col);
     store.begin(`${on ? 'Draw' : 'Erase'} ${t.name} steps`);
     draw.current = { t, on, last: -1, el };
     el.setPointerCapture(e.pointerId);
@@ -283,7 +326,9 @@ export function BuildScreen({
     ruler.current = null;
     setSel((x) => {
       if (x.to > x.from)
-        say(`Bars ${barText(x.from)} to ${barText(x.to - 1)} selected: Ctrl+C copies them, Delete clears them. Tap the ruler to set where Ctrl+V pastes.`);
+        say(
+          `Bars ${barText(x.from)} to ${barText(x.to - 1)} selected: Ctrl+C copies them, Delete clears them. Tap the ruler to set where Ctrl+V pastes.`,
+        );
       return x;
     });
   };
@@ -300,16 +345,22 @@ export function BuildScreen({
       return false;
     }
     clipboard = copyRange(song, bi, sel.from, sel.to, selTracks);
-    say(`Copied bars ${barText(sel.from)} to ${barText(sel.to - 1)}. Tap the ruler where they should go (the end is fine), then Ctrl+V.`);
+    say(
+      `Copied bars ${barText(sel.from)} to ${barText(sel.to - 1)}. Tap the ruler where they should go (the end is fine), then Ctrl+V.`,
+    );
     return true;
   };
   const cut = () => {
     if (!copy()) return;
     setGhosts(new Set(clipboard!.steps.map((x) => `${x.trackId}:${sel.from + x.step.i}`)));
-    store.edit(`Cut bars ${barText(sel.from)} to ${barText(sel.to - 1)}`, (d) => clearStepRange(d as Song, bi, sel.from, sel.to, selTracks));
+    store.edit(`Cut bars ${barText(sel.from)} to ${barText(sel.to - 1)}`, (d) =>
+      clearStepRange(d as Song, bi, sel.from, sel.to, selTracks),
+    );
     setSel({ from: 0, to: 0 });
     setSelTracks([]);
-    say('Cut. The ghosts show where they were: tap the ruler where they should go and Ctrl+V. Esc forgets the ghosts.');
+    say(
+      'Cut. The ghosts show where they were: tap the ruler where they should go and Ctrl+V. Esc forgets the ghosts.',
+    );
   };
   const paste = () => {
     if (!clipboard) return say('Nothing copied yet: select (Ctrl+A or drag the ruler) and Ctrl+C first.');
@@ -324,11 +375,15 @@ export function BuildScreen({
     setCursorState(end);
     if (end >= first + cols) setPage(Math.floor(end / cols) - (end % cols === 0 ? 1 : 0));
     const b = store.get().blocks[bi]!;
-    say(`Pasted. The Pattern is ${b.lengthSteps / spBar} bars now; the cursor moved to the end, so Ctrl+V again repeats it.`);
+    say(
+      `Pasted. The Pattern is ${b.lengthSteps / spBar} bars now; the cursor moved to the end, so Ctrl+V again repeats it.`,
+    );
   };
   const clearSel = () => {
     if (!hasSel) return false;
-    store.edit(`Clear bars ${barText(sel.from)} to ${barText(sel.to - 1)}`, (d) => clearStepRange(d as Song, bi, sel.from, sel.to, selTracks));
+    store.edit(`Clear bars ${barText(sel.from)} to ${barText(sel.to - 1)}`, (d) =>
+      clearStepRange(d as Song, bi, sel.from, sel.to, selTracks),
+    );
     setSel({ from: 0, to: 0 });
     setSelTracks([]);
     return true;
@@ -397,11 +452,13 @@ export function BuildScreen({
     const tick = () => {
       const st = getEngine()?.status();
       let step = -1;
-      if (st?.playing && st.mode === 'block' && st.songTick >= 0) step = Math.floor(st.songTick / (960 / spb)) % len;
+      if (st?.playing && st.mode === 'block' && st.songTick >= 0)
+        step = Math.floor(st.songTick / (960 / spb)) % len;
       if (step !== last && rootRef.current) {
         rootRef.current.querySelectorAll('.ph').forEach((x) => x.classList.remove('ph'));
         const col = step - first;
-        if (step >= 0 && col >= 0 && col < cols) rootRef.current.querySelectorAll(`[data-c="${col}"]`).forEach((x) => x.classList.add('ph'));
+        if (step >= 0 && col >= 0 && col < cols)
+          rootRef.current.querySelectorAll(`[data-c="${col}"]`).forEach((x) => x.classList.add('ph'));
         const mk = rootRef.current.querySelector<HTMLElement>('.bg-posbar .play');
         if (mk) {
           mk.style.display = step >= 0 ? '' : 'none';
@@ -419,7 +476,9 @@ export function BuildScreen({
   const setBars = (b: number) => {
     b = lim(1, MAX_PATTERN_BARS, b);
     if (b === bars) return;
-    store.edit(`Set ${block.name} to ${b} ${b === 1 ? 'bar' : 'bars'}`, (d) => setPatternBars(d as Song, bi, b));
+    store.edit(`Set ${block.name} to ${b} ${b === 1 ? 'bar' : 'bars'}`, (d) =>
+      setPatternBars(d as Song, bi, b),
+    );
     setPage((p) => Math.min(p, Math.ceil((b * spBar) / cols) - 1));
     say(`${block.name} is now ${b} ${b === 1 ? 'bar' : 'bars'} long.`);
   };
@@ -429,15 +488,26 @@ export function BuildScreen({
       items.push({
         label: `${st} STEPS`,
         checked: len === (st * spb) / 4,
-        action: () => store.edit(`Set ${block.name} to ${st} steps`, (d) => setPatternSteps(d as Song, bi, (st * spb) / 4)),
+        action: () =>
+          store.edit(`Set ${block.name} to ${st} steps`, (d) =>
+            setPatternSteps(d as Song, bi, (st * spb) / 4),
+          ),
       });
     for (const add of [16, 32, 64])
       items.push({
         label: `+${add} STEPS (empty room)`,
-        action: () => store.edit(`Add ${add} steps to ${block.name}`, (d) => setPatternSteps(d as Song, bi, len + (add * spb) / 4)),
+        action: () =>
+          store.edit(`Add ${add} steps to ${block.name}`, (d) =>
+            setPatternSteps(d as Song, bi, len + (add * spb) / 4),
+          ),
       });
     items.push({ header: 'BARS' });
-    for (const b of [1, 2, 3, 4, 6, 8, 12, 16]) items.push({ label: `${b} ${b === 1 ? 'BAR' : 'BARS'}`, checked: b === bars, action: () => setBars(b) });
+    for (const b of [1, 2, 3, 4, 6, 8, 12, 16])
+      items.push({
+        label: `${b} ${b === 1 ? 'BAR' : 'BARS'}`,
+        checked: b === bars,
+        action: () => setBars(b),
+      });
     openMenu(el, items);
   };
   const resMenu = (el: Element) => {
@@ -455,21 +525,39 @@ export function BuildScreen({
         );
       },
     });
-    openMenu(el, [{ header: 'STRAIGHT' }, ...RESOLUTIONS.filter((r) => [1, 2, 4, 8].includes(r)).map(item), { header: 'TRIPLETS' }, ...[3, 6, 12].map(item)]);
+    openMenu(el, [
+      { header: 'STRAIGHT' },
+      ...RESOLUTIONS.filter((r) => [1, 2, 4, 8].includes(r)).map(item),
+      { header: 'TRIPLETS' },
+      ...[3, 6, 12].map(item),
+    ]);
   };
 
   // ---------- track strip actions (shared with PIANO GRID) ----------
   const soundActions = (t: Track) => soundActionsFor(t, say);
-  const trackMenu = (t: Track, el: Element) => openTrackMenu(t, el, say);
+  const trackMenu = (t: Track, el: Element) => openTrackMenu(t, el, say, { bi, vel: velPreset });
   const addTrack = () => {
     const n = song.tracks.length + 1;
     let id = '';
     store.edit(`Add Track ${n}`, (d) => {
-      id = uniqueId('t', d.tracks.map((t) => t.id));
-      d.tracks.push(makeTrack(id, `Track ${n}`, NEW_COLORS[n % NEW_COLORS.length]!, { type: 'gm', id: 'gm', program: 1 }, true));
+      id = uniqueId(
+        't',
+        d.tracks.map((t) => t.id),
+      );
+      d.tracks.push(
+        makeTrack(
+          id,
+          `Track ${n}`,
+          NEW_COLORS[n % NEW_COLORS.length]!,
+          { type: 'gm', id: 'gm', program: 1 },
+          true,
+        ),
+      );
     });
     selectTrack(id);
-    requestAnimationFrame(() => gridRef.current?.scrollTo({ top: gridRef.current.scrollHeight, behavior: 'smooth' }));
+    requestAnimationFrame(() =>
+      gridRef.current?.scrollTo({ top: gridRef.current.scrollHeight, behavior: 'smooth' }),
+    );
     openSoundPicker(id);
   };
   const toggleRowSel = (t: Track) => {
@@ -492,12 +580,22 @@ export function BuildScreen({
 
   // ---------- render ----------
   return (
-    <div ref={rootRef} className={`bg${touch ? ' touch' : ''}${compact ? ' compact' : ''}`} style={{ '--strip': `${stripW}px` } as CSSProperties}>
+    <div
+      ref={rootRef}
+      className={`bg${touch ? ' touch' : ''}${compact ? ' compact' : ''}`}
+      style={{ '--strip': `${stripW}px` } as CSSProperties}
+    >
       {/* VIEW row, then PAGE / PAD ZOOM / LENGTH / RES */}
       <div className="bg-top">
         <div className="bg-views" role="radiogroup" aria-label="View">
           {VIEWS.map((v, i) => (
-            <ChromeButton key={v} className="view" on={view === i} onClick={() => setView(i)} data-hint={`VIEW ${i + 1} (Alt+${i + 1}): ${v}.`}>
+            <ChromeButton
+              key={v}
+              className="view"
+              on={view === i}
+              onClick={() => setView(i)}
+              data-hint={`VIEW ${i + 1}: ${v}. (Alt+${i + 1})`}
+            >
               {i + 1} {v}
             </ChromeButton>
           ))}
@@ -505,7 +603,12 @@ export function BuildScreen({
         {!perform && (
           <div className="bg-ctl">
             <span className="bg-stepper" data-hint="Which bars of the Pattern the pads show.">
-              <ChromeButton className="small" aria-label="Previous page" disabled={pg <= 0} onClick={() => setPage(pg - 1)}>
+              <ChromeButton
+                className="small"
+                aria-label="Previous page"
+                disabled={pg <= 0}
+                onClick={() => setPage(pg - 1)}
+              >
                 ◀
               </ChromeButton>
               <Lcd
@@ -517,7 +620,12 @@ export function BuildScreen({
                   return `${fb === lb ? `BAR ${fb}` : `BARS ${fb}-${lb}`} / ${Math.ceil(bars)}`;
                 })()}
               />
-              <ChromeButton className="small" aria-label="Next page" disabled={pg >= pageCount - 1} onClick={() => setPage(pg + 1)}>
+              <ChromeButton
+                className="small"
+                aria-label="Next page"
+                disabled={pg >= pageCount - 1}
+                onClick={() => setPage(pg + 1)}
+              >
                 ▶
               </ChromeButton>
             </span>
@@ -530,26 +638,59 @@ export function BuildScreen({
               >
                 −
               </ChromeButton>
-              <Lcd label="PAD ZOOM" size={17} value={cols / spBar < 1 ? '½ BAR' : `${cols / spBar} ${cols / spBar === 1 ? 'BAR' : 'BARS'}`} />
-              <ChromeButton className="small" aria-label="Show fewer bars" disabled={overview || big || padZoom <= 0} onClick={() => setPadZoom(padZoom - 1)}>
+              <Lcd
+                label="PAD ZOOM"
+                size={17}
+                value={cols / spBar < 1 ? '½ BAR' : `${cols / spBar} ${cols / spBar === 1 ? 'BAR' : 'BARS'}`}
+              />
+              <ChromeButton
+                className="small"
+                aria-label="Show fewer bars"
+                disabled={overview || big || padZoom <= 0}
+                onClick={() => setPadZoom(padZoom - 1)}
+              >
                 +
               </ChromeButton>
             </span>
             <span className="bg-stepper">
-              <ChromeButton className="small" aria-label="Pattern one bar shorter" data-hint="Pattern one bar shorter." disabled={bars <= 1} onClick={() => setBars(Math.ceil(bars) - 1)}>
+              <ChromeButton
+                className="small"
+                aria-label="Pattern one bar shorter"
+                data-hint="Pattern one bar shorter."
+                disabled={bars <= 1}
+                onClick={() => setBars(Math.ceil(bars) - 1)}
+              >
                 −
               </ChromeButton>
-              <button className="pl-lcd bg-lcd lcd-btn" onClick={(e) => lengthMenu(e.currentTarget)} data-hint="Pattern length in bars. Tap to pick 1 to 16 bars." aria-label="Pattern length">
+              <button
+                className="pl-lcd bg-lcd lcd-btn"
+                onClick={(e) => lengthMenu(e.currentTarget)}
+                data-hint="Pattern length in bars. Tap to pick 1 to 16 bars."
+                aria-label="Pattern length"
+              >
                 <span className="pl-lcd-l">LENGTH ▾</span>
                 <span className="pl-lcd-v" style={{ fontSize: 17 }}>
-                  {len % spBar === 0 ? `${bars} ${bars === 1 ? 'BAR' : 'BARS'}` : `${(len * 16) / spBar} STEPS`}
+                  {len % spBar === 0
+                    ? `${bars} ${bars === 1 ? 'BAR' : 'BARS'}`
+                    : `${(len * 16) / spBar} STEPS`}
                 </span>
               </button>
-              <ChromeButton className="small" aria-label="Pattern one bar longer" data-hint="Pattern one bar longer (up to 16 bars)." disabled={bars >= MAX_PATTERN_BARS} onClick={() => setBars(Math.floor(bars) + 1)}>
+              <ChromeButton
+                className="small"
+                aria-label="Pattern one bar longer"
+                data-hint="Pattern one bar longer (up to 16 bars)."
+                disabled={bars >= MAX_PATTERN_BARS}
+                onClick={() => setBars(Math.floor(bars) + 1)}
+              >
                 +
               </ChromeButton>
             </span>
-            <button className="pl-lcd bg-lcd lcd-btn res" onClick={(e) => resMenu(e.currentTarget)} data-hint="RES: how long each pad is (1/4 to 1/32, and triplets)." aria-label="Step size">
+            <button
+              className="pl-lcd bg-lcd lcd-btn res"
+              onClick={(e) => resMenu(e.currentTarget)}
+              data-hint="RES: how long each pad is (1/4 to 1/32, and triplets)."
+              aria-label="Step size"
+            >
               <span className="pl-lcd-l">RES ▾</span>
               <span className="pl-lcd-v" style={{ fontSize: 17 }}>
                 {resolutionName(spb)}
@@ -569,7 +710,12 @@ export function BuildScreen({
             value={block.name}
             aria-label="Pattern name"
             data-hint="PATTERN NAME: tap and type a name (Verse, Chorus...), Enter keeps it."
-            onChange={(e) => store.edit(`Rename Pattern to ${e.target.value}`, (d) => void (d.blocks[bi]!.name = e.target.value))}
+            onChange={(e) =>
+              store.edit(
+                `Rename Pattern to ${e.target.value}`,
+                (d) => void (d.blocks[bi]!.name = e.target.value),
+              )
+            }
             onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
           />
         </label>
@@ -611,7 +757,8 @@ export function BuildScreen({
               data-hint="Slide left and right through the Pattern."
               onPointerDown={(e) => {
                 const r = e.currentTarget.getBoundingClientRect();
-                const go = (x: number) => setPage(lim(0, pageCount - 1, Math.floor((((x - r.left) / r.width) * pillW) / cols)));
+                const go = (x: number) =>
+                  setPage(lim(0, pageCount - 1, Math.floor((((x - r.left) / r.width) * pillW) / cols)));
                 go(e.clientX);
                 e.currentTarget.setPointerCapture(e.pointerId);
                 e.currentTarget.onpointermove = (m) => go(m.clientX);
@@ -620,7 +767,13 @@ export function BuildScreen({
                 };
               }}
             >
-              <span className="pill" style={{ left: `${(first / pillW) * 100}%`, width: `${(Math.min(cols, len - first) / pillW) * 100}%` }} />
+              <span
+                className="pill"
+                style={{
+                  left: `${(first / pillW) * 100}%`,
+                  width: `${(Math.min(cols, len - first) / pillW) * 100}%`,
+                }}
+              />
               <span className="cur" style={{ left: `${(Math.min(cursor, pillW) / pillW) * 100}%` }} />
               <span className="play" style={{ display: 'none' }} />
             </div>
@@ -630,7 +783,7 @@ export function BuildScreen({
             ref={gridRef}
             className="bg-grid"
             style={{ maxHeight: RULER + visibleRows * (rowH + ROW_GAP) + 4 }}
-            data-hint="Tap a pad to turn the step on (it uses the velocity preset). Hold SHIFT and drag along the row to draw a run."
+            data-hint="Tap a pad to turn the step on (it uses the velocity preset). Hold SHIFT and drag along the row to draw a run; right-drag erases along the row."
           >
             {/* step ruler: tap = cursor, drag = select */}
             <div className="bg-rulerrow" style={{ height: RULER }}>
@@ -647,14 +800,18 @@ export function BuildScreen({
                 {hasSel && sel.to > first && sel.from < first + cols && (
                   <span
                     className={`sel${selTracks.length ? ' rows' : ''}`}
-                    style={{ left: padX(Math.max(0, sel.from - first)), width: padX(Math.min(cols, sel.to - first)) - padX(Math.max(0, sel.from - first)) - PAD_GAP }}
+                    style={{
+                      left: padX(Math.max(0, sel.from - first)),
+                      width:
+                        padX(Math.min(cols, sel.to - first)) - padX(Math.max(0, sel.from - first)) - PAD_GAP,
+                    }}
                   />
                 )}
                 {Array.from({ length: cols }, (_, c) => {
                   const st = first + c;
                   const label = narrow
                     ? st % spb === 0
-                      ? `${Math.floor(st / spBar) + 1}.${Math.floor(st / spb) % 4 + 1}`
+                      ? `${Math.floor(st / spBar) + 1}.${(Math.floor(st / spb) % 4) + 1}`
                       : ''
                     : cols <= 16 || st % 2 === 0
                       ? String(st + 1)
@@ -670,14 +827,20 @@ export function BuildScreen({
                     </span>
                   );
                 })}
-                {cursor >= first && cursor <= first + cols && <i className="cursor" style={{ left: padX(cursor - first) - PAD_GAP / 2 }} />}
+                {cursor >= first && cursor <= first + cols && (
+                  <i className="cursor" style={{ left: padX(cursor - first) - PAD_GAP / 2 }} />
+                )}
               </div>
             </div>
 
             {rows.map((r) => {
               if (r.kind === 'kit')
                 return (
-                  <div key={`kit-${r.kitId}`} className="bg-row" style={{ height: rowH, marginBottom: ROW_GAP }}>
+                  <div
+                    key={`kit-${r.kitId}`}
+                    className="bg-row"
+                    style={{ height: rowH, marginBottom: ROW_GAP }}
+                  >
                     <button
                       className="bg-kit"
                       style={{ width: stripW, height: Math.min(rowH, 46) }}
@@ -698,7 +861,11 @@ export function BuildScreen({
               const silenced = anySolo ? !t.solo : t.mute;
               const lane = t.pitched && !t.kitId && !!part?.notes.length;
               return (
-                <div key={t.id} className={`bg-row${silenced ? ' silenced' : ''}`} style={{ height: rowH, marginBottom: ROW_GAP }}>
+                <div
+                  key={t.id}
+                  className={`bg-row${silenced ? ' silenced' : ''}`}
+                  style={{ height: rowH, marginBottom: ROW_GAP }}
+                >
                   <Strip
                     t={t}
                     song={song}
@@ -743,12 +910,16 @@ export function BuildScreen({
                       onPointerMove={padsMove}
                       onPointerUp={padsUp}
                       onPointerCancel={padsUp}
+                      onContextMenu={(e) => e.preventDefault()}
                     >
                       {Array.from({ length: cols }, (_, c) => {
                         const i = first + c;
                         const st = part?.steps.find((x) => x.i === i);
                         const color = padColors === 'random' ? randomColor(t.id, i) : t.color;
-                        const shown = st && padColors === 'velocity' ? `color-mix(in srgb, ${color} ${Math.round(20 + (st.vel / 127) * 80)}%, #000)` : color;
+                        const shown =
+                          st && padColors === 'velocity'
+                            ? `color-mix(in srgb, ${color} ${Math.round(20 + (st.vel / 127) * 80)}%, #000)`
+                            : color;
                         const marked = hasSel && i >= sel.from && i < sel.to && rowSelected(t.id);
                         const x0 = padX(c);
                         return (
@@ -759,7 +930,15 @@ export function BuildScreen({
                             aria-label={`${t.name} step ${i + 1}`}
                             data-c={c}
                             className={`pl-pad${Math.floor(i / spb) % 2 ? ' alt' : ''}${st ? ' lit' : ''}${t.id === track.id && i === selStep ? ' sel' : ''}${marked ? (selTracks.length ? ' mark rows' : ' mark') : ''}${ghosts.has(`${t.id}:${i}`) ? ' ghost' : ''}`}
-                            style={{ left: x0, width: Math.max(1, padX(c + 1) - x0 - PAD_GAP), top: (rowH - sq) / 2, height: sq, '--c': shown } as CSSProperties}
+                            style={
+                              {
+                                left: x0,
+                                width: Math.max(1, padX(c + 1) - x0 - PAD_GAP),
+                                top: (rowH - sq) / 2,
+                                height: sq,
+                                '--c': shown,
+                              } as CSSProperties
+                            }
                             onClick={() => padClicked(t, i)}
                           >
                             {st && (st.ratchet > 1 || st.chance < 100) && sq >= 30 && (
@@ -775,10 +954,23 @@ export function BuildScreen({
                       {Array.from({ length: cols - 1 }, (_, k) => {
                         const c = k + 1,
                           st = first + c;
-                        const cls = st % (spBar * 4) === 0 ? 'b4' : st % (spBar * 2) === 0 ? 'b2' : st % spBar === 0 ? 'b1' : st % (spBar / 2) === 0 && cols > 8 ? 'bh' : '';
-                        return cls ? <i key={`l${c}`} className={`bl ${cls}`} style={{ left: padX(c) - PAD_GAP / 2 }} /> : null;
+                        const cls =
+                          st % (spBar * 4) === 0
+                            ? 'b4'
+                            : st % (spBar * 2) === 0
+                              ? 'b2'
+                              : st % spBar === 0
+                                ? 'b1'
+                                : st % (spBar / 2) === 0 && cols > 8
+                                  ? 'bh'
+                                  : '';
+                        return cls ? (
+                          <i key={`l${c}`} className={`bl ${cls}`} style={{ left: padX(c) - PAD_GAP / 2 }} />
+                        ) : null;
                       })}
-                      {cursor > first && cursor < first + cols && <i className="bl cur" style={{ left: padX(cursor - first) - PAD_GAP / 2 }} />}
+                      {cursor > first && cursor < first + cols && (
+                        <i className="bl cur" style={{ left: padX(cursor - first) - PAD_GAP / 2 }} />
+                      )}
                     </div>
                   )}
                 </div>
@@ -791,10 +983,16 @@ export function BuildScreen({
       {/* tools row */}
       <div className="bg-tools">
         <span className="bg-scroll">
-          <ChromeButton aria-label="Scroll tracks up" onClick={() => gridRef.current?.scrollBy({ top: -(rowH + ROW_GAP) * 4, behavior: 'smooth' })}>
+          <ChromeButton
+            aria-label="Scroll tracks up"
+            onClick={() => gridRef.current?.scrollBy({ top: -(rowH + ROW_GAP) * 4, behavior: 'smooth' })}
+          >
             ▲
           </ChromeButton>
-          <ChromeButton aria-label="Scroll tracks down" onClick={() => gridRef.current?.scrollBy({ top: (rowH + ROW_GAP) * 4, behavior: 'smooth' })}>
+          <ChromeButton
+            aria-label="Scroll tracks down"
+            onClick={() => gridRef.current?.scrollBy({ top: (rowH + ROW_GAP) * 4, behavior: 'smooth' })}
+          >
             ▼
           </ChromeButton>
         </span>
@@ -832,7 +1030,11 @@ export function BuildScreen({
                 className="small"
                 on={padColors === c}
                 onClick={() => setPadColors(c)}
-                data-hint={c === 'velocity' ? 'PAD COLORS VELOCITY: brighter pads play harder.' : `PAD COLORS ${c.toUpperCase()}.`}
+                data-hint={
+                  c === 'velocity'
+                    ? 'PAD COLORS VELOCITY: brighter pads play harder.'
+                    : `PAD COLORS ${c.toUpperCase()}.`
+                }
               >
                 {c.toUpperCase()}
               </ChromeButton>
@@ -845,25 +1047,40 @@ export function BuildScreen({
               className={mutes ? 'amber' : ''}
               on={mutes > 0}
               onClick={() => store.edit('Clear all mutes', (d) => d.tracks.forEach((t) => (t.mute = false)))}
-              data-hint="CLEAR ALL MUTES: unmute every track."
+              data-hint={withKey('CLEAR ALL MUTES: unmute every track.', 'clearMutes')}
             >
               CLEAR ALL MUTES
             </ChromeButton>
-            <ChromeButton onClick={() => store.edit('Clear solos', (d) => d.tracks.forEach((t) => (t.solo = false)))} data-hint="CLEAR SOLOS: un-solo every track.">
+            <ChromeButton
+              onClick={() => store.edit('Clear solos', (d) => d.tracks.forEach((t) => (t.solo = false)))}
+              data-hint="CLEAR SOLOS: un-solo every track."
+            >
               CLEAR SOLOS
             </ChromeButton>
             <ChromeButton
               className={bypassAll ? 'pink' : ''}
               on={bypassAll}
-              onClick={() => store.edit(bypassAll ? 'Turn effects back on' : 'Disable all FX', (d) => void (d.console.fxBypassAll = !bypassAll))}
-              data-hint="DISABLE ALL FX: turns every effect off to compare (Ctrl+Alt+B). Sends stay as they are."
+              onClick={() =>
+                store.edit(
+                  bypassAll ? 'Turn effects back on' : 'Disable all FX',
+                  (d) => void (d.console.fxBypassAll = !bypassAll),
+                )
+              }
+              data-hint={withKey(
+                'DISABLE ALL FX: turns every effect off to compare. Sends stay as they are.',
+                'fxOff',
+              )}
             >
               DISABLE ALL FX
             </ChromeButton>
           </span>
         )}
         {panelsInView && (
-          <ChromeButton className="bg-fold" onClick={() => setFolded(!folded)} data-hint="Fold the panels below the pads away for more pad room (tap again to bring them back).">
+          <ChromeButton
+            className="bg-fold"
+            onClick={() => setFolded(!folded)}
+            data-hint="Fold the panels below the pads away for more pad room (tap again to bring them back)."
+          >
             {folded ? '▸ SHOW PANELS' : '▾ HIDE PANELS'}
           </ChromeButton>
         )}
@@ -1028,17 +1245,41 @@ function NoteLane(p: {
         const x = (n.start * p.spb - p.first) * p.pitch,
           w = Math.max(3, n.length * p.spb * p.pitch - 2);
         if (x + w < 0 || x > p.cols * p.pitch) return null;
-        return <i key={k} style={{ left: x, width: w, top: 4 + (hi - n.pitch) * ((p.h - 8 - nh) / Math.max(1, span - 1)), height: nh }} />;
+        return (
+          <i
+            key={k}
+            style={{
+              left: x,
+              width: w,
+              top: 4 + (hi - n.pitch) * ((p.h - 8 - nh) / Math.max(1, span - 1)),
+              height: nh,
+            }}
+          />
+        );
       })}
     </div>
   );
 }
 
 /** PERFORM: 4×4 finger pads, pad 1 bottom-left like hardware; they play the tracks in order. */
-function PerformPads({ tracks, velocity, width, onHit }: { tracks: Track[]; velocity: number; width: number; onHit: (t: Track, v: number) => void }) {
+function PerformPads({
+  tracks,
+  velocity,
+  width,
+  onHit,
+}: {
+  tracks: Track[];
+  velocity: number;
+  width: number;
+  onHit: (t: Track, v: number) => void;
+}) {
   const size = Math.min(110, Math.floor((width - 30) / 4));
   return (
-    <div className="perform-pads" style={{ '--fp': `${size}px` } as CSSProperties} data-hint="Finger pads: tap to play each track's sound.">
+    <div
+      className="perform-pads"
+      style={{ '--fp': `${size}px` } as CSSProperties}
+      data-hint="Finger pads: tap to play each track's sound."
+    >
       {Array.from({ length: 16 }, (_, k) => {
         const i = (3 - Math.floor(k / 4)) * 4 + (k % 4); // top row = pads 13–16
         const t = tracks[i];

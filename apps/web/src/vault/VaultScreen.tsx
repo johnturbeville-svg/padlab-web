@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
-import { ChromeButton, GlossPanel, useHint } from '@padlab/ui-kit';
+import { ChromeButton, GlossPanel, useHint, withKey } from '@padlab/ui-kit';
 import { SYNC_FOLDERS, listVersions, readPadlab, type CloudFile } from '@padlab/model';
 import { autosaveStorage, autosaver, useRevision, useSong } from '../state';
 import { AudioStatus } from '../AudioStatus';
@@ -183,7 +183,10 @@ export function VaultScreen({ onOpened }: { onOpened?: () => void }) {
                   return n ? (hasSavePicker() ? `Saved “${n}”.` : `Downloaded “${n}”.`) : 'Save cancelled.';
                 })
               }
-              data-hint="Save the song (Ctrl+S). It goes back where it came from, or to your default save location."
+              data-hint={withKey(
+                'Save the song. It goes back where it came from, or to your default save location.',
+                'save',
+              )}
             >
               SAVE
             </ChromeButton>
@@ -204,7 +207,7 @@ export function VaultScreen({ onOpened }: { onOpened?: () => void }) {
               className="big"
               disabled={!!busy}
               onClick={() => void run('Opening…', async () => opened(await openFromDevice()))}
-              data-hint="Open a .padlab song or import a MIDI file from this device (Ctrl+O)."
+              data-hint={withKey('Open a .padlab song or import a MIDI file from this device.', 'open')}
             >
               OPEN…
             </ChromeButton>

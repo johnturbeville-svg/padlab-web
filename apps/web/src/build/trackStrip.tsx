@@ -1,8 +1,8 @@
 /** Track controls shared by BEAT GRID and PIANO GRID (Windows: volume knob, E, M, S and the ⋯ track menu). */
 import { useEffect, useRef, type CSSProperties } from 'react';
-import { faderDb, faderPos, removeTrack, type Song, type Track } from '@padlab/model';
+import { clearRow, faderDb, faderPos, fillEach, removeTrack, type Song, type Track } from '@padlab/model';
 import { store } from '../state';
-import { openMenu } from '../menu';
+import { openMenu, type MenuItem } from '../menu';
 import { openSoundPicker, type SoundAction } from './SoundPicker';
 import { bounceInPlace, freezeTrack, isBusy, unfreezeTrack } from './trackJobs';
 
@@ -20,23 +20,71 @@ export function soundActionsFor(t: Track, say: (m: string) => void): SoundAction
   return [
     t.freeze
       ? { label: 'UNFREEZE (the instrument and its effects play again)', run: () => unfreezeTrack(t.id) }
-      : { label: 'FREEZE (play it as audio: less CPU)', disabled: isBusy(), run: () => void freezeTrack(t.id, say) },
-    { label: 'BOUNCE IN PLACE (new audio lane, track muted)', disabled: isBusy(), run: () => void bounceInPlace(t.id, say) },
+      : {
+          label: 'FREEZE (play it as audio: less CPU)',
+          disabled: isBusy(),
+          run: () => void freezeTrack(t.id, say),
+        },
+    {
+      label: 'BOUNCE IN PLACE (new audio lane, track muted)',
+      disabled: isBusy(),
+      run: () => void bounceInPlace(t.id, say),
+    },
   ];
 }
 
 /** The ⋯ button: everything you can do to a track, in one place. */
-export function openTrackMenu(t: Track, el: Element, say: (m: string) => void) {
+/** `pattern`: on BEAT GRID, the Pattern and pad velocity the FILL items use. */
+export function openTrackMenu(
+  t: Track,
+  el: Element,
+  say: (m: string) => void,
+  pattern?: { bi: number; vel: number },
+) {
+  const fills: MenuItem[] = pattern
+    ? [
+        { sep: true },
+        ...[2, 4, 8].map((n) => ({
+          label: `FILL EACH ${n} STEPS`,
+          action: () =>
+            store.edit(`Fill each ${n} steps on ${t.name}`, (d) => {
+              fillEach(d as Song, pattern.bi, t.id, n, pattern.vel);
+            }),
+        })),
+        {
+          label: 'CLEAR ROW',
+          action: () =>
+            store.edit(`Clear ${t.name}`, (d) => {
+              clearRow(d as Song, pattern.bi, t.id);
+            }),
+        },
+      ]
+    : [];
   openMenu(el, [
     { header: t.name },
-    { label: t.solo ? 'UNSOLO' : 'SOLO', action: () => editTrack(t, `${t.solo ? 'Unsolo' : 'Solo'} ${t.name}`, (x) => (x.solo = !x.solo)) },
-    { label: t.mute ? 'UNMUTE' : 'MUTE', action: () => editTrack(t, `${t.mute ? 'Unmute' : 'Mute'} ${t.name}`, (x) => (x.mute = !x.mute)) },
+    {
+      label: t.solo ? 'UNSOLO' : 'SOLO',
+      action: () => editTrack(t, `${t.solo ? 'Unsolo' : 'Solo'} ${t.name}`, (x) => (x.solo = !x.solo)),
+    },
+    {
+      label: t.mute ? 'UNMUTE' : 'MUTE',
+      action: () => editTrack(t, `${t.mute ? 'Unmute' : 'Mute'} ${t.name}`, (x) => (x.mute = !x.mute)),
+    },
     { label: 'CHANGE SOUND...', action: () => openSoundPicker(t.id) },
+    ...fills,
     { sep: true },
     t.freeze
       ? { label: 'UNFREEZE', action: () => unfreezeTrack(t.id) }
-      : { label: 'FREEZE (play it as audio: less CPU)', disabled: isBusy(), action: () => void freezeTrack(t.id, say) },
-    { label: 'BOUNCE IN PLACE (new audio lane, track muted)', disabled: isBusy(), action: () => void bounceInPlace(t.id, say) },
+      : {
+          label: 'FREEZE (play it as audio: less CPU)',
+          disabled: isBusy(),
+          action: () => void freezeTrack(t.id, say),
+        },
+    {
+      label: 'BOUNCE IN PLACE (new audio lane, track muted)',
+      disabled: isBusy(),
+      action: () => void bounceInPlace(t.id, say),
+    },
     { sep: true },
     {
       label: 'REMOVE TRACK',
@@ -55,11 +103,23 @@ export function openTrackMenu(t: Track, el: Element, say: (m: string) => void) {
 export function toggleTrackFx(t: Track, say: (m: string) => void) {
   if (!t.inserts.length) return say(`${t.name} has no effects yet: add them on MIXER (+ FX).`);
   const anyOn = t.inserts.some((i) => !i.bypass);
-  editTrack(t, `Turn ${t.name} effects ${anyOn ? 'off' : 'on'}`, (x) => x.inserts.forEach((i) => (i.bypass = anyOn)));
+  editTrack(t, `Turn ${t.name} effects ${anyOn ? 'off' : 'on'}`, (x) =>
+    x.inserts.forEach((i) => (i.bypass = anyOn)),
+  );
 }
 
 /** The E, M, S and ⋯ buttons. */
-export function TrackButtons({ t, bypass, say, onMenu }: { t: Track; bypass: boolean; say: (m: string) => void; onMenu?: (el: Element) => void }) {
+export function TrackButtons({
+  t,
+  bypass,
+  say,
+  onMenu,
+}: {
+  t: Track;
+  bypass: boolean;
+  say: (m: string) => void;
+  onMenu?: (el: Element) => void;
+}) {
   const hasFx = t.inserts.length > 0,
     fxOn = hasFx && t.inserts.some((i) => !i.bypass) && !bypass;
   return (
@@ -129,7 +189,10 @@ export function VolKnob({ t, size, say }: { t: Track; size: number; say: (m: str
     a = a0 + (270 * pos) / 100;
   const r = 40,
     arc = (from: number, to: number) => {
-      const p = (deg: number) => [50 + r * Math.sin((deg * Math.PI) / 180), 50 - r * Math.cos((deg * Math.PI) / 180)];
+      const p = (deg: number) => [
+        50 + r * Math.sin((deg * Math.PI) / 180),
+        50 - r * Math.cos((deg * Math.PI) / 180),
+      ];
       const [x1, y1] = p(from),
         [x2, y2] = p(to);
       return `M${x1} ${y1} A${r} ${r} 0 ${to - from > 180 ? 1 : 0} 1 ${x2} ${y2}`;
@@ -165,9 +228,19 @@ export function VolKnob({ t, size, say }: { t: Track; size: number; say: (m: str
     >
       <svg viewBox="0 0 100 100" aria-hidden="true">
         <path d={arc(a0, 135)} stroke="#2A2C31" strokeWidth="10" fill="none" strokeLinecap="round" />
-        {pos > 0.5 && <path d={arc(a0, a)} stroke="var(--c)" strokeWidth="10" fill="none" strokeLinecap="round" />}
+        {pos > 0.5 && (
+          <path d={arc(a0, a)} stroke="var(--c)" strokeWidth="10" fill="none" strokeLinecap="round" />
+        )}
         <circle cx="50" cy="50" r="27" fill="url(#bgKnob)" stroke="#000" strokeWidth="2" />
-        <line x1="50" y1="50" x2={50 + 22 * Math.sin((a * Math.PI) / 180)} y2={50 - 22 * Math.cos((a * Math.PI) / 180)} stroke="#fff" strokeWidth="6" strokeLinecap="round" />
+        <line
+          x1="50"
+          y1="50"
+          x2={50 + 22 * Math.sin((a * Math.PI) / 180)}
+          y2={50 - 22 * Math.cos((a * Math.PI) / 180)}
+          stroke="#fff"
+          strokeWidth="6"
+          strokeLinecap="round"
+        />
         <defs>
           <linearGradient id="bgKnob" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0" stopColor="#5A5D66" />
@@ -178,4 +251,3 @@ export function VolKnob({ t, size, say }: { t: Track; size: number; say: (m: str
     </button>
   );
 }
-

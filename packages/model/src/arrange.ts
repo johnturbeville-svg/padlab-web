@@ -3,7 +3,7 @@
  *
  * ARRANGE editing logic (W07): placing Blocks, slicing, sections, Re-voice. Pure functions on a song draft.
  */
-import type { ArrangeClip, ArrangeLane, Block, CompSeg, Song, Take } from './types';
+import type { ArrangeClip, ArrangeLane, Block, CompSeg, Part, Song, Take } from './types';
 
 /** Beats in one bar (4/4 → 4, 6/8 → 3). */
 export const barBeats = (song: Song) => song.transport.timeSig[0] * (4 / song.transport.timeSig[1]);
@@ -309,4 +309,69 @@ export function splitPasses(ticks: number[]): { from: number; to: number; tick: 
     else out[out.length - 1]!.to = i + 1;
   });
   return out;
+}
+
+// ---------------- FL Studio arranging moves (John 2026-12-11) ----------------
+
+/** "Pattern 1 b", "Pattern 1 c"… — the first free letter after a name. */
+function nextCopyName(song: Song, name: string): string {
+  const taken = new Set(song.blocks.map((b) => b.name));
+  for (let k = 1; k < 26; k++) {
+    const n = `${name} ${String.fromCharCode(97 + k)}`;
+    if (!taken.has(n)) return n;
+  }
+  return `${name} copy`;
+}
+
+/** MAKE UNIQUE (Ctrl+G): the chosen Pattern clips play a new copy of their Pattern, so it can change on its own. */
+export function makeUnique(song: Song, clipIdx: number[]): string | null {
+  const clips = clipIdx.map((i) => song.arrange.clips[i]).filter((c): c is ArrangeClip => !!c?.blockId);
+  const b = song.blocks.find((x) => x.id === clips[0]?.blockId);
+  if (!b || clips.some((c) => c.blockId !== b.id)) return null;
+  const copy: Block = {
+    ...(JSON.parse(JSON.stringify(b)) as Block),
+    id: uniqueId(
+      'b',
+      song.blocks.map((x) => x.id),
+    ),
+  };
+  copy.name = nextCopyName(song, b.name);
+  song.blocks.splice(song.blocks.indexOf(b) + 1, 0, copy);
+  for (const c of clips) c.blockId = copy.id;
+  return copy.id;
+}
+
+/**
+ * SPLIT BY TRACK (FL "Split by channel"): a Pattern clip becomes one Pattern per track that plays in it, each on
+ * its own row at the same spot (the clip's row first, then the next rows that are free there). Returns how many.
+ */
+export function splitByTrack(song: Song, clipIndex: number): number {
+  const c = song.arrange.clips[clipIndex];
+  const b = c?.blockId ? song.blocks.find((x) => x.id === c.blockId) : undefined;
+  if (!c || !b) return 0;
+  const parts = b.parts.filter((p) => p.steps.length || p.notes.length);
+  if (parts.length < 2) return parts.length;
+  song.arrange.clips.splice(clipIndex, 1);
+  const rows = () => song.arrange.lanes.filter((l) => l.type === 'block');
+  let row = Math.max(
+    0,
+    rows().findIndex((l) => l.id === c.laneId),
+  );
+  for (const p of parts) {
+    const t = song.tracks.find((x) => x.id === p.trackId);
+    const nb: Block = {
+      ...(JSON.parse(JSON.stringify(b)) as Block),
+      id: uniqueId(
+        'b',
+        song.blocks.map((x) => x.id),
+      ),
+      name: `${b.name} · ${t?.name ?? 'Track'}`,
+      parts: [JSON.parse(JSON.stringify(p)) as Part],
+    };
+    song.blocks.push(nb);
+    while (!isFree(song, ensureRow(song, row), c.startBar, c.lengthBars)) row++;
+    song.arrange.clips.push({ ...c, laneId: ensureRow(song, row), blockId: nb.id });
+    row++;
+  }
+  return parts.length;
 }

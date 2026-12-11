@@ -4,8 +4,16 @@
  * then the note grid: keys, bar ruler (cursor and selection), chord lane, notes and the velocity lane.
  * Every change is one undoable step; Force to Key and Transpose never touch drum tracks.
  */
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as RPE, type ReactNode } from 'react';
-import { ChromeButton, ToggleChip, useHint } from '@padlab/ui-kit';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent as RPE,
+  type ReactNode,
+} from 'react';
+import { ChromeButton, ToggleChip, useHint, withKey } from '@padlab/ui-kit';
 import {
   ARP_MODES,
   ARP_RATES,
@@ -37,6 +45,8 @@ import {
   resetTranspose,
   setPatternBars,
   sliceNote,
+  sliceNoteTrim,
+  randomizeVelocity,
   snapBeats,
   splitChords,
   transposeNotes,
@@ -55,20 +65,58 @@ import { store, useSong } from '../state';
 import { ensureEngine, getEngine } from '../transport';
 import { library } from '../sounds';
 import { instrumentLabel } from '../instruments';
-import { setPianoTrack, usePianoTrack, useScreenActions } from '../actions';
+import { setPianoTrack, usePianoTrack, useScreenActions, shiftLatch } from '../actions';
 import { openMenu, type MenuItem } from '../menu';
 import { usePref } from '../prefs';
 import { Lcd } from '../build/BuildPanels';
 import { openSoundPicker } from '../build/SoundPicker';
 import { TrackButtons, VolKnob } from '../build/trackStrip';
 
-export const PIANO_VIEWS = ['FULL', 'NOTES ONLY', 'NOTES + VEL', 'CHORDS', 'KEY & SCALE', 'ARP', 'WIDE', 'TOUCH BIG'] as const;
+export const PIANO_VIEWS = [
+  'FULL',
+  'NOTES ONLY',
+  'NOTES + VEL',
+  'CHORDS',
+  'KEY & SCALE',
+  'ARP',
+  'WIDE',
+  'TOUCH BIG',
+] as const;
 type Tool = 'draw' | 'select' | 'erase' | 'slice';
 const TOOLS: [Tool, string, string, string][] = [
-  ['draw', 'Draw (P)', 'p', 'DRAW (P): tap to add notes, tap a note to delete it, drag a note to move it, drag either end to stretch it.'],
-  ['select', 'Select (E)', 'e', 'SELECT (E): tap or drag a box to select notes, then move, delete or quantize them.'],
-  ['erase', 'Erase (D)', 'd', 'ERASE (D): tap or drag over notes to remove them.'],
-  ['slice', 'Slice (C)', 'c', 'SLICE (C): tap a note to cut it in two at the snap line.'],
+  [
+    'draw',
+    'Draw (P)',
+    'p',
+    withKey(
+      'DRAW: tap to add notes, tap a note to delete it, drag a note to move it, drag either end to stretch it. Shift+drag copies.',
+      'draw',
+    ),
+  ],
+  [
+    'select',
+    'Select (E)',
+    'e',
+    withKey('SELECT: tap or drag a box to select notes, then move, delete or quantize them.', 'select'),
+  ],
+  [
+    'erase',
+    'Erase (D)',
+    'd',
+    withKey(
+      'ERASE: tap or drag over notes to remove them. Right-drag erases along one row with any tool.',
+      'erase',
+    ),
+  ],
+  [
+    'slice',
+    'Slice (C)',
+    'c',
+    withKey(
+      'SLICE: tap a note to cut it in two at the snap line; the right button also drops the shorter piece.',
+      'slice',
+    ),
+  ],
 ];
 const SCALES: [Song['forceToKey']['scale'], string][] = [
   ['chromatic', 'Chromatic'],
@@ -80,7 +128,16 @@ const SCALES: [Song['forceToKey']['scale'], string][] = [
 ];
 const B_TYPES = ['', 'm', '7', 'm7', 'maj7', 'sus2', 'sus4', 'dim', 'aug', 'add9', '6', '9'];
 const FOLDS = ['EDIT', '', 'KEY', 'CHORDS', 'TRANSPOSE', 'ARP'] as const;
-const CHORD_COLOURS = ['#3AA0FF', '#22D3A6', '#FFB020', '#FF5FA2', '#8B6CFF', '#A3E635', '#FF6A3D', '#FFE45C'];
+const CHORD_COLOURS = [
+  '#3AA0FF',
+  '#22D3A6',
+  '#FFB020',
+  '#FF5FA2',
+  '#8B6CFF',
+  '#A3E635',
+  '#FF6A3D',
+  '#FFE45C',
+];
 const KEYS = 84,
   RULER = 26,
   LANE = 34,
@@ -88,8 +145,12 @@ const KEYS = 84,
   SB = 20;
 const isBlack = (p: number) => [1, 3, 6, 8, 10].includes(((p % 12) + 12) % 12);
 const minus = '−';
-const signedSemis = (t: number) => (t === 0 ? '0 · original' : `${t > 0 ? '+' : minus}${Math.abs(t)} ${Math.abs(t) === 1 ? 'semitone' : 'semitones'}`);
-const barsText = (bars: number) => (bars < 0.99 ? '½ BAR' : `${Math.round(bars)} ${Math.round(bars) === 1 ? 'BAR' : 'BARS'}`);
+const signedSemis = (t: number) =>
+  t === 0
+    ? '0 · original'
+    : `${t > 0 ? '+' : minus}${Math.abs(t)} ${Math.abs(t) === 1 ? 'semitone' : 'semitones'}`;
+const barsText = (bars: number) =>
+  bars < 0.99 ? '½ BAR' : `${Math.round(bars)} ${Math.round(bars) === 1 ? 'BAR' : 'BARS'}`;
 
 /** Session settings that last while the app is open (the Windows screen object keeps them). */
 const session = {
@@ -109,7 +170,9 @@ const session = {
 };
 let clipboard: NoteClip | null = null;
 const NO_NOTES: Note[] = [];
-function useSession<K extends keyof typeof session>(k: K): [(typeof session)[K], (v: (typeof session)[K]) => void] {
+function useSession<K extends keyof typeof session>(
+  k: K,
+): [(typeof session)[K], (v: (typeof session)[K]) => void] {
   const [v, setV] = useState(session[k]);
   return [
     v,
@@ -137,9 +200,22 @@ interface Drag {
   lastPitch?: number;
   lastX?: number;
   rubber?: { x: number; y: number; w: number; h: number };
+  /** Right-button erase: stays on the row it started in. */
+  row?: boolean;
+  /** Shift + drag: move copies (made on the first move). */
+  dup?: boolean;
 }
 
-export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: boolean }) {
+/** `panel`: shown under the SONG timeline (John, from FL Studio): NOTES ONLY at a fixed height, scrolled to the notes. */
+export function PianoGrid({
+  blockIndex,
+  touch,
+  panel = false,
+}: {
+  blockIndex: number;
+  touch: boolean;
+  panel?: boolean;
+}) {
   const song = useSong((s) => s);
   const block = song.blocks[blockIndex] ?? song.blocks[0]!;
   const bi = song.blocks.indexOf(block);
@@ -150,7 +226,9 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
   // ---------- the track (Windows getTrack: the first non-drum GM track by default) ----------
   const pianoId = usePianoTrack();
   const defaultTrack =
-    song.tracks.find((t) => !isDrumTrack(t) && t.instrument.type === 'gm') ?? song.tracks.find((t) => !isDrumTrack(t)) ?? song.tracks[0]!;
+    song.tracks.find((t) => !isDrumTrack(t) && t.instrument.type === 'gm') ??
+    song.tracks.find((t) => !isDrumTrack(t)) ??
+    song.tracks[0]!;
   const track = song.tracks.find((t) => t.id === pianoId) ?? defaultTrack;
   const ti = song.tracks.indexOf(track);
   const drums = isDrumTrack(track);
@@ -158,7 +236,8 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
   const notes = part?.notes ?? NO_NOTES;
 
   // ---------- settings ----------
-  const [view, setViewPref] = usePref('padlab.piano.view', 0);
+  const [viewPref, setViewPref] = usePref('padlab.piano.view', 0);
+  const view = panel ? 1 : viewPref; // SONG panel: NOTES ONLY
   const [gridZoom, setGridZoomPref] = usePref('padlab.piano.zoom', 2);
   const [rowSizePref, setRowSizePref] = usePref('padlab.piano.rows', touch ? 3 : 2);
   const [folds, setFolds] = usePref('padlab.piano.folds', 0);
@@ -186,7 +265,7 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
   const setCursorBeat = (b: number) => setCursorS(Math.max(0, Math.min(64, b)));
 
   // ---------- views (Windows: which rows show) ----------
-  const showEdit = [0, 2, 5, 6, 7].includes(view),
+  const showEdit = [0, 2, 5, 6, 7].includes(view) && !panel, // the SONG panel keeps just the notes
     showKey = [0, 4].includes(view),
     showChords = [0, 3].includes(view),
     showBuilder = view === 3 || (view === 0 && touch),
@@ -213,8 +292,13 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
     if (!el) return;
     const fit = () => {
       const zoom = Number(document.body.style.zoom || 1);
-      const foot = (document.querySelector('.foot')?.getBoundingClientRect().height ?? 100) + (touch ? 62 : 52);
-      const h = Math.max(minH, (window.innerHeight - el.getBoundingClientRect().top - foot) / zoom);
+      const foot =
+        (document.querySelector('.foot')?.getBoundingClientRect().height ?? 100) + (touch ? 62 : 52);
+      const h = panel
+        ? touch
+          ? 320
+          : 270
+        : Math.max(minH, (window.innerHeight - el.getBoundingClientRect().top - foot) / zoom);
       setSize({ w: el.clientWidth, h: Math.round(h) });
     };
     fit();
@@ -225,7 +309,7 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
       ro.disconnect();
       window.removeEventListener('resize', fit);
     };
-  }, [minH, touch, view, folds]);
+  }, [minH, touch, view, folds, panel]);
   const rowH = ROW_SIZES[rowSize]!;
   const spb = block.stepsPerBeat || 4;
   const blockBeats = block.lengthSteps / spb;
@@ -241,17 +325,27 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
   const rowsVisible = Math.max(1, Math.floor(na.h / rowH));
   const scrollBeat = Math.max(0, Math.min(Math.max(0, blockBeats - beatsVisible), scrollBeatS));
   const topPitch = Math.max(Math.min(127, rowsVisible - 1), Math.min(127, topPitchS));
+  // SONG panel: open centred on the notes
+  useEffect(() => {
+    if (!panel || !notes.length) return;
+    const hi = notes.reduce((m, n) => Math.max(m, n.pitch), 0),
+      lo = notes.reduce((m, n) => Math.min(m, n.pitch), 127);
+    setTopPitch(Math.min(127, Math.round((hi + lo) / 2 + rowsVisible / 2)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panel, track.id, bi, rowsVisible]);
   const xForBeat = (b: number) => na.x + (b - scrollBeat) * ppb;
   const beatForX = (x: number) => scrollBeat + (x - na.x) / ppb;
   const yForPitch = (p: number) => na.y + (topPitch - p) * rowH;
   const pitchForY = (y: number) => Math.max(0, Math.min(127, topPitch - Math.floor((y - na.y) / rowH)));
   const grid = snapBeats(snap, song.transport.timeSig);
-  const snapBeat = (b: number, down: boolean) => (!grid ? b : down ? floorToGrid(b, grid) : quantizeTime(b, grid));
+  const snapBeat = (b: number, down: boolean) =>
+    !grid ? b : down ? floorToGrid(b, grid) : quantizeTime(b, grid);
   const rulerBeat = (x: number) => {
     const raw = beatForX(x);
     return Math.max(0, Math.min(blockBeats, grid ? snapBeat(raw, false) : Math.round(raw * 4) / 4));
   };
-  const centreOn = (pitch: number) => setTopPitch(Math.max(rowsVisible - 1, Math.min(127, Math.round(pitch + rowsVisible / 2))));
+  const centreOn = (pitch: number) =>
+    setTopPitch(Math.max(rowsVisible - 1, Math.min(127, Math.round(pitch + rowsVisible / 2))));
 
   // Show where this track's notes are (or its pads' note) when the track or Pattern changes.
   useEffect(() => {
@@ -360,7 +454,8 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
         const x0 = xForBeat(c.start),
           x1 = xForBeat(c.start + c.length);
         g.fillStyle = 'rgba(124,255,178,0.13)';
-        for (let p = topPitch; p >= topPitch - rowsVisible && p >= 0; p--) if (set.has(p % 12)) g.fillRect(x0, yForPitch(p), x1 - x0, rowH);
+        for (let p = topPitch; p >= topPitch - rowsVisible && p >= 0; p--)
+          if (set.has(p % 12)) g.fillRect(x0, yForPitch(p), x1 - x0, rowH);
       }
     // grid lines: snap (triplets teal), beats, bars, 2 bars, 4 bars (green)
     if (grid && grid * ppb >= 4)
@@ -518,7 +613,8 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
     g.font = '800 15px Inter, sans-serif';
     g.textBaseline = 'middle';
     for (let bar = 0; bar < Math.ceil(blockBeats / 4 - 1e-6); bar++)
-      if (!narrowBars || bar % 2 === 0) g.fillText(`${narrowBars ? '' : 'Bar '}${bar + 1}`, xForBeat(bar * 4) + 4, RULER / 2 + 1);
+      if (!narrowBars || bar % 2 === 0)
+        g.fillText(`${narrowBars ? '' : 'Bar '}${bar + 1}`, xForBeat(bar * 4) + 4, RULER / 2 + 1);
     {
       const x = xForBeat(cursorBeat);
       g.fillStyle = '#FFB020';
@@ -592,7 +688,8 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
       const st = getEngine()?.status(),
         pl = playRef.current;
       if (pl) {
-        const beat = st?.playing && st.mode === 'block' && st.songTick >= 0 ? (st.songTick / 960) % blockBeats : -1;
+        const beat =
+          st?.playing && st.mode === 'block' && st.songTick >= 0 ? (st.songTick / 960) % blockBeats : -1;
         const x = beat >= 0 ? na.x + (beat - scrollBeat) * ppb : -1;
         if (x >= na.x && x <= na.x + na.w) {
           pl.style.display = 'block';
@@ -656,11 +753,21 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
     }
     if (p.x < na.x || p.y < na.y || p.y >= na.y + na.h || p.x > na.x + na.w) return;
     const hit = noteAt(p.x, p.y);
+    if (e.button === 2 && tool === 'slice') {
+      // SLICE with the right button also drops the shorter piece (FL)
+      if (hit >= 0)
+        editNotes(
+          `Slice note ${noteName(notes[hit]!.pitch)}`,
+          (ns) => void sliceNoteTrim(ns, hit, snapBeat(base.beat0, false)),
+        );
+      setSel(new Set());
+      return;
+    }
     if (e.button === 2) {
-      if (hit >= 0) {
-        editNotes(`Delete ${noteName(notes[hit]!.pitch)}`, (ns) => void ns.splice(hit, 1));
-        setSel(new Set());
-      }
+      // Right-click deletes the note; right-click + drag erases along this one row (FL).
+      store.begin('Erase notes');
+      drag.current = { ...base, mode: 'erase', began: true, row: true };
+      eraseAt(p.x, p.y);
       return;
     }
     if (tool === 'erase') {
@@ -682,8 +789,12 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
       return;
     }
     if (hit >= 0) {
-      const add = e.shiftKey || e.ctrlKey || e.metaKey;
-      const group = chordMode ? notes.flatMap((n, k) => (Math.abs(n.start - notes[hit]!.start) < 1e-6 ? [k] : [])) : [hit];
+      // Ctrl+tap adds to the selection; Shift (or the SHIFT latch) + drag moves copies, the originals stay (FL).
+      const dup = e.shiftKey || shiftLatch.on;
+      const add = (e.ctrlKey || e.metaKey) && !dup;
+      const group = chordMode
+        ? notes.flatMap((n, k) => (Math.abs(n.start - notes[hit]!.start) < 1e-6 ? [k] : []))
+        : [hit];
       let s = sel;
       if (add) {
         s = new Set(sel);
@@ -704,7 +815,8 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
         anchor: hit,
         hit,
         group,
-        tapDelete: tool === 'draw' && !add,
+        tapDelete: tool === 'draw' && !add && !dup,
+        dup: dup && mode === 'move',
       };
       // a touch hold adds the note (or chord) to the selection instead
       if (e.pointerType === 'touch')
@@ -729,11 +841,24 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
     const pitch = forced(base.pitch0, start);
     store.begin(`Draw note ${noteName(pitch)}`);
     const k = notes.length;
-    editNotes(`Draw note ${noteName(pitch)}`, (ns) =>
-      void ns.push({ pitch, start, length: len, vel: 100, ...(pitch !== base.pitch0 ? { forcedFrom: base.pitch0 } : {}) }),
+    editNotes(
+      `Draw note ${noteName(pitch)}`,
+      (ns) =>
+        void ns.push({
+          pitch,
+          start,
+          length: len,
+          vel: 100,
+          ...(pitch !== base.pitch0 ? { forcedFrom: base.pitch0 } : {}),
+        }),
     );
     setSel(new Set([k]));
-    drag.current = { ...base, mode: 'create', began: true, orig: [{ i: k, n: { pitch, start, length: len, vel: 100 } }] };
+    drag.current = {
+      ...base,
+      mode: 'create',
+      began: true,
+      orig: [{ i: k, n: { pitch, start, length: len, vel: 100 } }],
+    };
     audition(pitch);
   };
   const onMove = (e: RPE<HTMLCanvasElement>) => {
@@ -754,7 +879,9 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
           d.lastPitch = cy;
         }
         setScrollBeat(Math.max(0, Math.min(blockBeats - beatsVisible, scrollBeat - (cx - d.lastX) / ppb)));
-        setTopPitch(Math.max(rowsVisible - 1, Math.min(127, topPitch + Math.round((cy - d.lastPitch!) / rowH))));
+        setTopPitch(
+          Math.max(rowsVisible - 1, Math.min(127, topPitch + Math.round((cy - d.lastPitch!) / rowH))),
+        );
         if (Math.abs(cy - d.lastPitch!) >= rowH) d.lastPitch = cy;
         d.lastX = cx;
         return;
@@ -776,10 +903,15 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
         d.lastX = p.x;
         return;
       case 'erase':
-        eraseAt(p.x, p.y);
+        eraseAt(p.x, d.row ? d.y0 : p.y);
         return;
       case 'rubber':
-        d.rubber = { x: Math.min(d.x0, p.x), y: Math.min(d.y0, p.y), w: Math.abs(p.x - d.x0), h: Math.abs(p.y - d.y0) };
+        d.rubber = {
+          x: Math.min(d.x0, p.x),
+          y: Math.min(d.y0, p.y),
+          w: Math.abs(p.x - d.x0),
+          h: Math.abs(p.y - d.y0),
+        };
         setTick((t) => t + 1);
         return;
       default:
@@ -792,9 +924,11 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
       d.began = true;
       store.begin(
         d.mode === 'move'
-          ? d.orig.length > 1
-            ? 'Move notes'
-            : 'Move note'
+          ? d.dup
+            ? `Copy ${d.orig.length > 1 ? 'notes' : 'note'}`
+            : d.orig.length > 1
+              ? 'Move notes'
+              : 'Move note'
           : d.orig.length > 1
             ? 'Change note lengths'
             : `Change ${noteName(d.orig[0]!.n.pitch)} length`,
@@ -830,6 +964,19 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
       );
       return;
     }
+    if (d.mode === 'move' && d.dup) {
+      // first move of a Shift-drag: copies go on top of the originals, then they are what moves
+      const at = notes.length,
+        k = Math.max(
+          0,
+          d.orig.findIndex((o) => o.i === d.anchor),
+        );
+      editNotes('copy', (ns) => d.orig.forEach((o) => void ns.push({ ...o.n })));
+      d.orig = d.orig.map((o, j) => ({ i: at + j, n: o.n }));
+      d.anchor = at + k;
+      d.dup = false;
+      setSel(new Set(d.orig.map((o) => o.i)));
+    }
     if (d.mode === 'move') {
       const anchor = d.orig.find((o) => o.i === d.anchor) ?? d.orig[0]!;
       let dBeat = snapBeat(anchor.n.start + (beat - d.beat0), false) - anchor.n.start;
@@ -860,17 +1007,28 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
     drag.current = null;
     window.clearTimeout(d.longTimer);
     if (d.mode === 'scroll') return;
-    if ((d.mode === 'move' || d.mode === 'resize' || d.mode === 'resizeL') && d.tapDelete && !d.began && d.hit !== undefined) {
+    if (
+      (d.mode === 'move' || d.mode === 'resize' || d.mode === 'resizeL') &&
+      d.tapDelete &&
+      !d.began &&
+      d.hit !== undefined
+    ) {
       // DRAW: a tap on a note (no drag) deletes it, like a lit BEAT GRID pad (CHORD MODE: the whole chord)
       const gone = [...(d.group ?? [d.hit])].sort((x, y) => y - x);
-      const label = gone.length > 1 ? `Delete chord (${gone.length} notes)` : `Delete note ${noteName(notes[d.hit]?.pitch ?? 60)}`;
+      const label =
+        gone.length > 1
+          ? `Delete chord (${gone.length} notes)`
+          : `Delete note ${noteName(notes[d.hit]?.pitch ?? 60)}`;
       editNotes(label, (ns) => gone.forEach((k) => void ns.splice(k, 1)));
       setSel(new Set());
       return;
     }
     if (d.mode === 'ruler') {
       setSel((s) => {
-        if (range.to > range.from || s.size) say(`${s.size} notes selected (royal blue). Ctrl+C copies, then tap the ruler where they go and Ctrl+V.`);
+        if (range.to > range.from || s.size)
+          say(
+            `${s.size} notes selected (royal blue). Ctrl+C copies, then tap the ruler where they go and Ctrl+V.`,
+          );
         return s;
       });
       return;
@@ -898,7 +1056,14 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
     let c = 'default';
     if (p.y < RULER) c = 'pointer';
     else if (p.x >= na.x && p.y >= na.y && p.y < na.y + na.h) {
-      c = tool === 'erase' ? 'not-allowed' : tool === 'select' ? 'default' : tool === 'slice' ? 'col-resize' : 'crosshair';
+      c =
+        tool === 'erase'
+          ? 'not-allowed'
+          : tool === 'select'
+            ? 'default'
+            : tool === 'slice'
+              ? 'col-resize'
+              : 'crosshair';
       const k = noteAt(p.x, p.y);
       if (k >= 0 && (tool === 'draw' || tool === 'select')) {
         const r = noteRect(notes[k]!);
@@ -935,12 +1100,21 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
       e.stopPropagation();
-      if (e.ctrlKey) setGridZoomPref(Math.max(0, Math.min(ZOOM_BARS.length - 1, gridZoom + (e.deltaY > 0 ? 1 : -1))));
+      if (e.ctrlKey)
+        setGridZoomPref(Math.max(0, Math.min(ZOOM_BARS.length - 1, gridZoom + (e.deltaY > 0 ? 1 : -1))));
       else if (e.shiftKey && e.deltaY) setRowSize(rowSize + (e.deltaY < 0 ? 1 : -1));
       else if (e.altKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
         const dd = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-        setScrollBeat(Math.max(0, Math.min(blockBeats - beatsVisible, scrollBeat + Math.sign(dd) * beatsVisible * 0.25)));
-      } else setTopPitch(Math.max(rowsVisible - 1, Math.min(127, topPitch - Math.sign(e.deltaY) * Math.max(1, Math.round(Math.abs(e.deltaY) / 33)))));
+        setScrollBeat(
+          Math.max(0, Math.min(blockBeats - beatsVisible, scrollBeat + Math.sign(dd) * beatsVisible * 0.25)),
+        );
+      } else
+        setTopPitch(
+          Math.max(
+            rowsVisible - 1,
+            Math.min(127, topPitch - Math.sign(e.deltaY) * Math.max(1, Math.round(Math.abs(e.deltaY) / 33))),
+          ),
+        );
     };
     el.addEventListener('wheel', wheel, { passive: false });
     return () => el.removeEventListener('wheel', wheel);
@@ -968,14 +1142,18 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
     }
     let moved = 0;
     editNotes(`Quantize ${snap} (${idx.length} notes)`, (ns) => {
-      moved = quantizeNotes(
-        idx.map((i) => ns[i]!).filter(Boolean),
-        grid,
-        strength / 100,
-      );
+      moved = quantizeNotes(idx.map((i) => ns[i]!).filter(Boolean), grid, strength / 100);
     });
     say(`Quantized to ${snap}: ${moved} ${moved === 1 ? 'note' : 'notes'} moved.`);
     return true;
+  };
+  const randomVelCmd = () => {
+    const idx = sel.size ? [...sel] : all();
+    if (!idx.length) return say('No notes to change.');
+    editNotes(`Randomize velocity (${idx.length} notes)`, (ns) =>
+      randomizeVelocity(ns, idx, 12, Date.now() | 0),
+    );
+    say(`${idx.length} ${idx.length === 1 ? 'note' : 'notes'}: velocities spread up to ±12. Ctrl+Z undoes.`);
   };
   const deleteSelected = () => {
     if (!sel.size) {
@@ -1016,7 +1194,9 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
       to = Math.max(from + 4, Math.ceil(hi / 4 - 1e-9) * 4);
     }
     clipboard = copyNotes(picked, from, to);
-    say(`Copied ${picked.length} notes (${+((to - from) / 4).toFixed(2)} bars). Tap the ruler where they go (the end is fine), then Ctrl+V.`);
+    say(
+      `Copied ${picked.length} notes (${+((to - from) / 4).toFixed(2)} bars). Tap the ruler where they go (the end is fine), then Ctrl+V.`,
+    );
     return true;
   };
   const cutSel = () => {
@@ -1036,7 +1216,8 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
     say('Pasted. The cursor moved to the end, so Ctrl+V again repeats it.');
   };
   const transpose = (semis: number) => {
-    if (!transposeAll && drums) return say('Drum tracks are never transposed. Pick a pitched track, or use Transpose All.');
+    if (!transposeAll && drums)
+      return say('Drum tracks are never transposed. Pick a pitched track, or use Transpose All.');
     const amount = `${semis > 0 ? '+' : ''}${semis}`;
     store.edit(transposeAll ? `Transpose All ${amount}` : `Transpose ${track.name} ${amount}`, (d) =>
       transposeNotes(d as Song, bi, transposeAll ? null : track.id, semis),
@@ -1048,7 +1229,10 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
       fn(d.forceToKey);
       moved = applyForceToKey(d as Song);
     });
-    if (moved) say(`${moved} ${moved === 1 ? 'note' : 'notes'} moved into the key (dashed outline). Ctrl+Z undoes it.`);
+    if (moved)
+      say(
+        `${moved} ${moved === 1 ? 'note' : 'notes'} moved into the key (dashed outline). Ctrl+Z undoes it.`,
+      );
   };
   const placeChords = () => {
     const start = nextChordBeat(block, track.id);
@@ -1105,15 +1289,22 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
     bars = Math.max(1, Math.min(MAX_PATTERN_BARS, bars));
     const now = Math.ceil(blockBeats / 4 - 1e-6);
     if (bars === now) return;
-    store.edit(`Set ${block.name} to ${bars} ${bars === 1 ? 'bar' : 'bars'}`, (d) => setPatternBars(d as Song, bi, bars));
+    store.edit(`Set ${block.name} to ${bars} ${bars === 1 ? 'bar' : 'bars'}`, (d) =>
+      setPatternBars(d as Song, bi, bars),
+    );
     say(`${block.name} is now ${bars} ${bars === 1 ? 'bar' : 'bars'} long.`);
   };
   const addTrack = (el: Element) => {
     const n = song.tracks.length + 1;
     let id = '';
     store.edit(`Add Track ${n}`, (d) => {
-      id = uniqueId('t', d.tracks.map((t) => t.id));
-      d.tracks.push(makeTrack(id, `Track ${n}`, CHORD_COLOURS[n % 8]!, { type: 'gm', id: 'gm', program: 1 }, true));
+      id = uniqueId(
+        't',
+        d.tracks.map((t) => t.id),
+      );
+      d.tracks.push(
+        makeTrack(id, `Track ${n}`, CHORD_COLOURS[n % 8]!, { type: 'gm', id: 'gm', program: 1 }, true),
+      );
     });
     setPianoTrack(id);
     void el;
@@ -1149,9 +1340,13 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
       if (document.querySelector('.sp-back, .pl-menu')) return;
       const k = e.key.toLowerCase(),
         ctrl = e.ctrlKey || e.metaKey;
-      if (e.altKey && !ctrl && /^[1-8]$/.test(e.key)) {
+      if (e.altKey && !ctrl && /^[1-8]$/.test(e.key) && !panel) {
         e.preventDefault();
         return setView(Number(e.key) - 1);
+      }
+      if (e.altKey && !ctrl && k === 'r') {
+        e.preventDefault();
+        return randomVelCmd();
       }
       if (!ctrl && !e.altKey && !e.shiftKey) {
         const t = TOOLS.find((x) => x[2] === k);
@@ -1169,7 +1364,15 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
         setRange({ from: 0, to: 0 });
         return;
       }
-      const cmd: Record<string, () => unknown> = { a: selectAll, q: quantizeCmd, d: duplicateSel, b: duplicateSel, c: copySel, x: cutSel, v: paste };
+      const cmd: Record<string, () => unknown> = {
+        a: selectAll,
+        q: quantizeCmd,
+        d: duplicateSel,
+        b: duplicateSel,
+        c: copySel,
+        x: cutSel,
+        v: paste,
+      };
       if (ctrl && cmd[k]) {
         e.preventDefault();
         cmd[k]!();
@@ -1218,12 +1421,25 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
     const picks = nextChords(song.notebook.key, lastChord.name);
     const chipsW = 70 + picks.length * 66;
     const nameEnd = xForBeat(lastChord.start) + 16 + lastChord.name.length * 11; // keep the last chord's name readable
-    const x = Math.max(na.x + 2, nameEnd, Math.min(na.x + na.w - chipsW - 4, xForBeat(lastChord.start + lastChord.length) + 4));
+    const x = Math.max(
+      na.x + 2,
+      nameEnd,
+      Math.min(na.x + na.w - chipsW - 4, xForBeat(lastChord.start + lastChord.length) + 4),
+    );
     nextChips = (
-      <div className="pgr-next" style={{ left: x, top: RULER + 3, height: LANE - 6 }} role="group" aria-label="What chord next?">
+      <div
+        className="pgr-next"
+        style={{ left: x, top: RULER + 3, height: LANE - 6 }}
+        role="group"
+        aria-label="What chord next?"
+      >
         <span>NEXT?</span>
         {picks.map((c) => (
-          <button key={c} onClick={() => addNextChord(c)} data-hint={`WHAT CHORD NEXT? ${c} often follows ${lastChord.name} in ${keyName(song.notebook.key)}. Tap to add it.`}>
+          <button
+            key={c}
+            onClick={() => addNextChord(c)}
+            data-hint={`WHAT CHORD NEXT? ${c} often follows ${lastChord.name} in ${keyName(song.notebook.key)}. Tap to add it.`}
+          >
             {c}
           </button>
         ))}
@@ -1256,7 +1472,14 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
       {folded(i) ? '▸' : '▾'} {FOLDS[i]}
     </ChromeButton>
   );
-  const stepper = (name: string, value: string | number, down: () => void, up: () => void, label?: string, w?: number) => (
+  const stepper = (
+    name: string,
+    value: string | number,
+    down: () => void,
+    up: () => void,
+    label?: string,
+    w?: number,
+  ) => (
     <span className="bg-stepper">
       <ChromeButton className="small" aria-label={`${name} down`} onClick={down}>
         {minus}
@@ -1271,96 +1494,153 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
   );
 
   return (
-    <div className={`pgr${touch ? ' touch' : ''}`}>
-      <div className="bg-views" role="radiogroup" aria-label="View">
-        {PIANO_VIEWS.map((v, i) => (
-          <ChromeButton key={v} className="view" on={view === i} onClick={() => setView(i)} data-hint={`VIEW ${i + 1}: ${v} (Alt+${i + 1}).`}>
-            {i + 1} {v}
-          </ChromeButton>
-        ))}
-      </div>
+    <div className={`pgr${touch ? ' touch' : ''}${panel ? ' panel' : ''}`}>
+      {!panel && (
+        <div className="bg-views" role="radiogroup" aria-label="View">
+          {PIANO_VIEWS.map((v, i) => (
+            <ChromeButton
+              key={v}
+              className="view"
+              on={view === i}
+              onClick={() => setView(i)}
+              data-hint={`VIEW ${i + 1}: ${v} (Alt+${i + 1}).`}
+            >
+              {i + 1} {v}
+            </ChromeButton>
+          ))}
+        </div>
+      )}
 
       {/* header: INSTRUMENT, the track's volume / E / M / S / ⋯, then SHOWING, ZOOM, ROWS, LENGTH */}
-      <div className="pgr-head">
-        <button
-          className="pl-lcd bg-lcd lcd-btn pgr-inst"
-          onClick={(e) => trackMenu(e.currentTarget)}
-          aria-label="Instrument"
-          data-hint="The track you are drawing on. Tap to pick another track."
-        >
-          <span className="pl-lcd-l">INSTRUMENT ▾</span>
-          <span className="pl-lcd-v" style={{ fontSize: touch ? 19 : 17 }}>
-            {track.name} · {instrumentLabel(track.instrument, manifest)}
+      {!panel && (
+        <div className="pgr-head">
+          <button
+            className="pl-lcd bg-lcd lcd-btn pgr-inst"
+            onClick={(e) => trackMenu(e.currentTarget)}
+            aria-label="Instrument"
+            data-hint="The track you are drawing on. Tap to pick another track."
+          >
+            <span className="pl-lcd-l">INSTRUMENT ▾</span>
+            <span className="pl-lcd-v" style={{ fontSize: touch ? 19 : 17 }}>
+              {track.name} · {instrumentLabel(track.instrument, manifest)}
+            </span>
+          </button>
+          <span className="pgr-tbtns" style={{ '--btn': `${touch ? 44 : 36}px` } as CSSProperties}>
+            <VolKnob t={track} size={touch ? 52 : 44} say={say} />
+            <TrackButtons t={track} bypass={song.console.fxBypassAll === true} say={say} />
           </span>
-        </button>
-        <span className="pgr-tbtns" style={{ '--btn': `${touch ? 44 : 36}px` } as CSSProperties}>
-          <VolKnob t={track} size={touch ? 52 : 44} say={say} />
-          <TrackButtons t={track} bypass={song.console.fxBypassAll === true} say={say} />
-        </span>
-        <span className="pgr-right">
-          <span className="bg-stepper" data-hint="Show the bars before / the next bars.">
-            <ChromeButton className="small" aria-label="Previous bars" disabled={scrollBeat <= 1e-6} onClick={() => setScrollBeat(Math.max(0, scrollBeat - beatsVisible))}>
-              ◀
-            </ChromeButton>
-            <Lcd label="SHOWING" size={touch ? 19 : 16} value={`${firstBar >= lastBar ? `BAR ${firstBar}` : `BARS ${firstBar}-${lastBar}`} / ${bars}`} />
-            <ChromeButton
-              className="small"
-              aria-label="Next bars"
-              disabled={scrollBeat + beatsVisible >= blockBeats - 1e-6}
-              onClick={() => setScrollBeat(Math.min(blockBeats - beatsVisible, scrollBeat + beatsVisible))}
+          <span className="pgr-right">
+            <span className="bg-stepper" data-hint="Show the bars before / the next bars.">
+              <ChromeButton
+                className="small"
+                aria-label="Previous bars"
+                disabled={scrollBeat <= 1e-6}
+                onClick={() => setScrollBeat(Math.max(0, scrollBeat - beatsVisible))}
+              >
+                ◀
+              </ChromeButton>
+              <Lcd
+                label="SHOWING"
+                size={touch ? 19 : 16}
+                value={`${firstBar >= lastBar ? `BAR ${firstBar}` : `BARS ${firstBar}-${lastBar}`} / ${bars}`}
+              />
+              <ChromeButton
+                className="small"
+                aria-label="Next bars"
+                disabled={scrollBeat + beatsVisible >= blockBeats - 1e-6}
+                onClick={() => setScrollBeat(Math.min(blockBeats - beatsVisible, scrollBeat + beatsVisible))}
+              >
+                ▶
+              </ChromeButton>
+            </span>
+            <span
+              className="bg-stepper"
+              data-hint={withKey(
+                'ZOOM out: more bars across the screen (up to 16); Shift+wheel makes the notes bigger or smaller.',
+                'zoomWheel',
+              )}
             >
-              ▶
-            </ChromeButton>
-          </span>
-          <span className="bg-stepper" data-hint="ZOOM out: more bars across the screen (up to 16). Ctrl+wheel works too; Shift+wheel makes the notes bigger or smaller.">
-            <ChromeButton
-              className="small"
-              aria-label="More bars across"
-              disabled={gridZoom >= ZOOM_BARS.length - 1 || beatsVisible >= blockBeats - 1e-6}
-              onClick={() => setGridZoomPref(gridZoom + 1)}
+              <ChromeButton
+                className="small"
+                aria-label="More bars across"
+                disabled={gridZoom >= ZOOM_BARS.length - 1 || beatsVisible >= blockBeats - 1e-6}
+                onClick={() => setGridZoomPref(gridZoom + 1)}
+              >
+                {minus}
+              </ChromeButton>
+              <Lcd label="ZOOM" size={touch ? 19 : 16} value={barsText(beatsVisible / 4)} />
+              <ChromeButton
+                className="small"
+                aria-label="Fewer bars across"
+                disabled={gridZoom <= 0}
+                onClick={() => setGridZoomPref(gridZoom - 1)}
+              >
+                +
+              </ChromeButton>
+            </span>
+            <span
+              className="bg-stepper"
+              data-hint="ROWS: smaller rows show more notes; bigger rows are easier to hit with a finger."
             >
-              {minus}
-            </ChromeButton>
-            <Lcd label="ZOOM" size={touch ? 19 : 16} value={barsText(beatsVisible / 4)} />
-            <ChromeButton className="small" aria-label="Fewer bars across" disabled={gridZoom <= 0} onClick={() => setGridZoomPref(gridZoom - 1)}>
-              +
-            </ChromeButton>
+              <ChromeButton
+                className="small"
+                aria-label="Smaller rows"
+                disabled={rowSize <= (touch ? 2 : 0)}
+                onClick={() => setRowSize(rowSize - 1)}
+              >
+                {minus}
+              </ChromeButton>
+              <Lcd label="ROWS" size={touch ? 19 : 16} value={`${rowH} px`} />
+              <ChromeButton
+                className="small"
+                aria-label="Bigger rows"
+                disabled={rowSize >= ROW_SIZES.length - 1}
+                onClick={() => setRowSize(rowSize + 1)}
+              >
+                +
+              </ChromeButton>
+            </span>
+            <span className="bg-stepper">
+              <ChromeButton
+                className="small"
+                aria-label="Pattern one bar shorter"
+                disabled={bars <= 1}
+                onClick={() => setBars(bars - 1)}
+              >
+                {minus}
+              </ChromeButton>
+              <button
+                className="pl-lcd bg-lcd lcd-btn"
+                aria-label="Pattern length"
+                data-hint="Pattern length in bars. Tap to pick 1 to 16 bars."
+                onClick={(e) =>
+                  openMenu(
+                    e.currentTarget,
+                    [1, 2, 3, 4, 6, 8, 12, 16].map((b) => ({
+                      label: `${b} ${b === 1 ? 'BAR' : 'BARS'}`,
+                      checked: b === bars,
+                      action: () => setBars(b),
+                    })),
+                  )
+                }
+              >
+                <span className="pl-lcd-l">LENGTH ▾</span>
+                <span className="pl-lcd-v" style={{ fontSize: touch ? 19 : 16 }}>
+                  {barsText(bars)}
+                </span>
+              </button>
+              <ChromeButton
+                className="small"
+                aria-label="Pattern one bar longer"
+                disabled={bars >= MAX_PATTERN_BARS}
+                onClick={() => setBars(bars + 1)}
+              >
+                +
+              </ChromeButton>
+            </span>
           </span>
-          <span className="bg-stepper" data-hint="ROWS: smaller rows show more notes; bigger rows are easier to hit with a finger.">
-            <ChromeButton className="small" aria-label="Smaller rows" disabled={rowSize <= (touch ? 2 : 0)} onClick={() => setRowSize(rowSize - 1)}>
-              {minus}
-            </ChromeButton>
-            <Lcd label="ROWS" size={touch ? 19 : 16} value={`${rowH} px`} />
-            <ChromeButton className="small" aria-label="Bigger rows" disabled={rowSize >= ROW_SIZES.length - 1} onClick={() => setRowSize(rowSize + 1)}>
-              +
-            </ChromeButton>
-          </span>
-          <span className="bg-stepper">
-            <ChromeButton className="small" aria-label="Pattern one bar shorter" disabled={bars <= 1} onClick={() => setBars(bars - 1)}>
-              {minus}
-            </ChromeButton>
-            <button
-              className="pl-lcd bg-lcd lcd-btn"
-              aria-label="Pattern length"
-              data-hint="Pattern length in bars. Tap to pick 1 to 16 bars."
-              onClick={(e) =>
-                openMenu(
-                  e.currentTarget,
-                  [1, 2, 3, 4, 6, 8, 12, 16].map((b) => ({ label: `${b} ${b === 1 ? 'BAR' : 'BARS'}`, checked: b === bars, action: () => setBars(b) })),
-                )
-              }
-            >
-              <span className="pl-lcd-l">LENGTH ▾</span>
-              <span className="pl-lcd-v" style={{ fontSize: touch ? 19 : 16 }}>
-                {barsText(bars)}
-              </span>
-            </button>
-            <ChromeButton className="small" aria-label="Pattern one bar longer" disabled={bars >= MAX_PATTERN_BARS} onClick={() => setBars(bars + 1)}>
-              +
-            </ChromeButton>
-          </span>
-        </span>
-      </div>
+        </div>
+      )}
 
       {/* EDIT: tools | SNAP | QUANTIZE + strength | SWING | HUMAN FEEL */}
       {showEdit && (
@@ -1391,7 +1671,14 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
                   {snap}
                 </span>
               </button>
-              <ChromeButton className="go" onClick={() => void quantizeCmd()} data-hint="QUANTIZE (Ctrl+Q): snap the selected notes (or all) to the grid, by the strength.">
+              <ChromeButton
+                className="go"
+                onClick={() => void quantizeCmd()}
+                data-hint={withKey(
+                  'QUANTIZE: snap the selected notes (or all) to the grid, by the strength.',
+                  'quantize',
+                )}
+              >
                 QUANTIZE
               </ChromeButton>
               {stepper(
@@ -1411,7 +1698,12 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
                   })
                 }
               />
-              {stepper('Swing', `${track.groove.swing}%`, () => stepGroove('swing', -5), () => stepGroove('swing', 5))}
+              {stepper(
+                'Swing',
+                `${track.groove.swing}%`,
+                () => stepGroove('swing', -5),
+                () => stepGroove('swing', 5),
+              )}
               <ToggleChip
                 label="Human Feel"
                 tone="feel"
@@ -1423,7 +1715,12 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
                   })
                 }
               />
-              {stepper('Human Feel', `${track.groove.human}%`, () => stepGroove('human', -5), () => stepGroove('human', 5))}
+              {stepper(
+                'Human Feel',
+                `${track.groove.human}%`,
+                () => stepGroove('human', -5),
+                () => stepGroove('human', 5),
+              )}
             </>
           )}
         </div>
@@ -1431,7 +1728,10 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
 
       {/* KEY: ROOT | scales | also allow | NOTES KEY */}
       {showKey && (
-        <div className={`pgr-sec${folded(2) ? ' folded' : ''}`} data-hint={keyHint + (f.useSongKey ? ' Root from the NOTES key.' : '') + ' Drums are never forced.'}>
+        <div
+          className={`pgr-sec${folded(2) ? ' folded' : ''}`}
+          data-hint={keyHint + (f.useSongKey ? ' Root from the NOTES key.' : '') + ' Drums are never forced.'}
+        >
           {foldBtn(2)}
           {!folded(2) && (
             <>
@@ -1461,7 +1761,11 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
               </button>
               <span className="pgr-grp" role="radiogroup" aria-label="Force to Key scale">
                 {SCALES.map(([v, l]) => (
-                  <ChromeButton key={v} on={f.scale === v} onClick={() => setFtk(`Force to Key ${l}`, (x) => void (x.scale = v))}>
+                  <ChromeButton
+                    key={v}
+                    on={f.scale === v}
+                    onClick={() => setFtk(`Force to Key ${l}`, (x) => void (x.scale = v))}
+                  >
                     {l}
                   </ChromeButton>
                 ))}
@@ -1483,7 +1787,9 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
               <ChromeButton
                 on={f.useSongKey}
                 data-hint={`Use the song key from NOTES (${keyName(song.notebook.key)}) as the root.`}
-                onClick={() => setFtk('Force to Key follows the NOTES key', (x) => void (x.useSongKey = true))}
+                onClick={() =>
+                  setFtk('Force to Key follows the NOTES key', (x) => void (x.useSongKey = true))
+                }
               >
                 NOTES KEY
               </ChromeButton>
@@ -1512,12 +1818,21 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
               />
               <span className="pgr-grp" role="radiogroup" aria-label="Each chord">
                 {CHORD_EACH.map(([b, l]) => (
-                  <ChromeButton key={b} on={chordBeats === b} onClick={() => setChordBeats(b)} data-hint="Each chord lasts this long.">
+                  <ChromeButton
+                    key={b}
+                    on={chordBeats === b}
+                    onClick={() => setChordBeats(b)}
+                    data-hint="Each chord lasts this long."
+                  >
                     {l}
                   </ChromeButton>
                 ))}
               </span>
-              <ChromeButton className="go" onClick={placeChords} data-hint="PLACE: write the chords' notes onto this track and their names onto the chord lane.">
+              <ChromeButton
+                className="go"
+                onClick={placeChords}
+                data-hint="PLACE: write the chords' notes onto this track and their names onto the chord lane."
+              >
                 PLACE CHORDS
               </ChromeButton>
             </>
@@ -1539,7 +1854,13 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
             <span className="pgr-label">BUILD CHORD</span>
             <span className="pgr-grp">
               {NOTE_NAMES.map((n, i) => (
-                <ChromeButton key={n} className="small" on={builderRoot === i} onClick={() => setBuilderRoot(i)} data-hint={`Chord builder: root ${n}.`}>
+                <ChromeButton
+                  key={n}
+                  className="small"
+                  on={builderRoot === i}
+                  onClick={() => setBuilderRoot(i)}
+                  data-hint={`Chord builder: root ${n}.`}
+                >
                   {n}
                 </ChromeButton>
               ))}
@@ -1549,14 +1870,28 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
             <span className="pgr-label" />
             <span className="pgr-grp">
               {B_TYPES.map((t) => (
-                <ChromeButton key={t || 'maj'} className="small" onClick={() => addChord(NOTE_NAMES[builderRoot] + t)} data-hint="Add this chord to the list.">
+                <ChromeButton
+                  key={t || 'maj'}
+                  className="small"
+                  onClick={() => addChord(NOTE_NAMES[builderRoot] + t)}
+                  data-hint="Add this chord to the list."
+                >
                   {t || 'maj'}
                 </ChromeButton>
               ))}
-              <ChromeButton className="small" onClick={() => addChord(NOTE_NAMES[builderRoot]!)} data-hint="Add the root as a major chord.">
+              <ChromeButton
+                className="small"
+                onClick={() => addChord(NOTE_NAMES[builderRoot]!)}
+                data-hint="Add the root as a major chord."
+              >
                 ADD
               </ChromeButton>
-              <ChromeButton className="small" aria-label="Remove the last chord" onClick={removeLastChord} data-hint="Remove the last chord.">
+              <ChromeButton
+                className="small"
+                aria-label="Remove the last chord"
+                onClick={removeLastChord}
+                data-hint="Remove the last chord."
+              >
                 ⌫
               </ChromeButton>
             </span>
@@ -1629,10 +1964,34 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
                 hint="ARP: held notes and chords play as a pattern (pitched tracks only)."
                 onToggle={() => setArp('on', !a.on, a.on ? 'Arp off' : 'Arp on')}
               />
-              {stepper('Arp mode', ARP_MODES[a.mode]!, () => stepArp(0, -1), () => stepArp(0, 1), 'MODE')}
-              {stepper('Arp rate', ARP_RATES[a.rate]!, () => stepArp(1, -1), () => stepArp(1, 1), 'RATE')}
-              {stepper('Arp octaves', a.octaves, () => stepArp(2, -1), () => stepArp(2, 1), 'OCTAVES')}
-              {stepper('Arp gate', `${a.gate}%`, () => stepArp(3, -1), () => stepArp(3, 1), 'GATE')}
+              {stepper(
+                'Arp mode',
+                ARP_MODES[a.mode]!,
+                () => stepArp(0, -1),
+                () => stepArp(0, 1),
+                'MODE',
+              )}
+              {stepper(
+                'Arp rate',
+                ARP_RATES[a.rate]!,
+                () => stepArp(1, -1),
+                () => stepArp(1, 1),
+                'RATE',
+              )}
+              {stepper(
+                'Arp octaves',
+                a.octaves,
+                () => stepArp(2, -1),
+                () => stepArp(2, 1),
+                'OCTAVES',
+              )}
+              {stepper(
+                'Arp gate',
+                `${a.gate}%`,
+                () => stepArp(3, -1),
+                () => stepArp(3, 1),
+                'GATE',
+              )}
               <ToggleChip
                 label="Latch"
                 tone="feel"
@@ -1655,14 +2014,29 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
             onPointerDown={(e) => {
               const r = e.currentTarget.getBoundingClientRect();
               const go = (x: number) =>
-                setScrollBeat(Math.max(0, Math.min(blockBeats - beatsVisible, ((x - r.left) / r.width) * blockBeats - beatsVisible / 2)));
+                setScrollBeat(
+                  Math.max(
+                    0,
+                    Math.min(
+                      blockBeats - beatsVisible,
+                      ((x - r.left) / r.width) * blockBeats - beatsVisible / 2,
+                    ),
+                  ),
+                );
               go(e.clientX);
               e.currentTarget.setPointerCapture(e.pointerId);
               e.currentTarget.onpointermove = (m) => go(m.clientX);
-              e.currentTarget.onpointerup = (u) => void ((u.currentTarget as HTMLElement).onpointermove = null);
+              e.currentTarget.onpointerup = (u) =>
+                void ((u.currentTarget as HTMLElement).onpointermove = null);
             }}
           >
-            <span className="pill" style={{ left: `${(scrollBeat / blockBeats) * 100}%`, width: `${(beatsVisible / blockBeats) * 100}%` }} />
+            <span
+              className="pill"
+              style={{
+                left: `${(scrollBeat / blockBeats) * 100}%`,
+                width: `${(beatsVisible / blockBeats) * 100}%`,
+              }}
+            />
             <span className="cur" style={{ left: `${(cursorBeat / blockBeats) * 100}%` }} />
             <span className="play" style={{ display: 'none' }} />
           </div>
@@ -1685,40 +2059,78 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
             onPointerUp={onUp}
             onPointerCancel={onUp}
             onContextMenu={(e) => e.preventDefault()}
-            data-hint="Draw (P): tap an empty spot to add a note, tap a note to delete it, drag a note to move it (all selected notes move together), drag either end to stretch it. Ctrl+tap selects. Select (E), Erase (D), Slice (C)."
+            data-hint={withKey(
+              'DRAW: tap an empty spot to add a note, tap a note to delete it, drag a note to move it (all selected notes move together), drag either end to stretch it. Ctrl+tap selects, Shift+drag copies, right-drag erases a row.',
+              'draw',
+            )}
           />
           <div className="pgr-play" ref={playRef} style={{ top: na.y, height: na.h }} />
           {showLane && nextChips}
           <VBar top={na.y} height={na.h} rowsVisible={rowsVisible} topPitch={topPitch} setTop={setTopPitch} />
         </div>
       </div>
-      <div className="pgr-bottom">
-        <ChromeButton onClick={(e) => addTrack(e.currentTarget)} data-hint="Add a track (it starts as a piano: pick its sound) and draw on it.">
-          + TRACK
-        </ChromeButton>
-        <ToggleChip
-          label="CHORD MODE"
-          on={chordMode}
-          hint="CHORD MODE: tap, move, stretch or delete the notes that start together as one chord."
-          onToggle={() => {
-            setChordMode(!chordMode);
-            say(chordMode ? 'CHORD MODE off: notes one at a time.' : 'CHORD MODE on: the notes that start together act as one chord.');
-          }}
-        />
-        <ToggleChip
-          label="GHOSTS"
-          on={showGhosts}
-          hint="GHOSTS: the other tracks' notes in this Pattern, grey and read only."
-          onToggle={() => setShowGhosts(!showGhosts)}
-        />
-        {drums && <span className="hint">{track.name} plays drums: notes here play its drum sounds. Force to Key and Transpose leave drums alone.</span>}
-      </div>
+      {!panel && (
+        <div className="pgr-bottom">
+          <ChromeButton
+            onClick={(e) => addTrack(e.currentTarget)}
+            data-hint="Add a track (it starts as a piano: pick its sound) and draw on it."
+          >
+            + TRACK
+          </ChromeButton>
+          <ChromeButton
+            onClick={randomVelCmd}
+            data-hint={withKey(
+              'RANDOMIZE VELOCITY: the selected notes (or all) get slightly different velocities, once, so they sound less robotic.',
+              'randomVel',
+            )}
+          >
+            RANDOMIZE VELOCITY
+          </ChromeButton>
+          <ToggleChip
+            label="CHORD MODE"
+            on={chordMode}
+            hint="CHORD MODE: tap, move, stretch or delete the notes that start together as one chord."
+            onToggle={() => {
+              setChordMode(!chordMode);
+              say(
+                chordMode
+                  ? 'CHORD MODE off: notes one at a time.'
+                  : 'CHORD MODE on: the notes that start together act as one chord.',
+              );
+            }}
+          />
+          <ToggleChip
+            label="GHOSTS"
+            on={showGhosts}
+            hint="GHOSTS: the other tracks' notes in this Pattern, grey and read only."
+            onToggle={() => setShowGhosts(!showGhosts)}
+          />
+          {drums && (
+            <span className="hint">
+              {track.name} plays drums: notes here play its drum sounds. Force to Key and Transpose leave
+              drums alone.
+            </span>
+          )}
+        </div>
+      )}
     </div>
   );
 }
 
 /** The vertical scroll bar beside the notes: 128 keys, the thumb is what shows. */
-function VBar({ top, height, rowsVisible, topPitch, setTop }: { top: number; height: number; rowsVisible: number; topPitch: number; setTop: (p: number) => void }) {
+function VBar({
+  top,
+  height,
+  rowsVisible,
+  topPitch,
+  setTop,
+}: {
+  top: number;
+  height: number;
+  rowsVisible: number;
+  topPitch: number;
+  setTop: (p: number) => void;
+}) {
   const th = Math.max(24, (height * rowsVisible) / 128);
   const y = ((127 - topPitch) / Math.max(1, 128 - rowsVisible)) * (height - th);
   const set = (clientY: number, el: HTMLElement) => {
@@ -1753,6 +2165,7 @@ function shade(hex: string, k: number) {
   const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
   if (!m) return hex;
   const c = [m[1], m[2], m[3]].map((x) => parseInt(x!, 16));
-  const out = k >= 1 ? c.map((v) => Math.round(v + (255 - v) * (k - 1) * 0.6)) : c.map((v) => Math.round(v * k));
+  const out =
+    k >= 1 ? c.map((v) => Math.round(v + (255 - v) * (k - 1) * 0.6)) : c.map((v) => Math.round(v * k));
   return `rgb(${out.map((v) => Math.max(0, Math.min(255, v))).join(',')})`;
 }

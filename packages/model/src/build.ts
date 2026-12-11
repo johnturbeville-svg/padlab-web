@@ -137,6 +137,22 @@ export function copyPattern(song: Song, bi: number, name?: string): number {
   return bi + 1;
 }
 
+/** FILL EACH n STEPS (FL's "Fill each 2 / 4 steps"): the row gets a hit every n steps, replacing what it had. */
+export function fillEach(song: Song, bi: number, trackId: string, n: number, vel: number) {
+  const b = song.blocks[bi]!;
+  const part = partOf(b, trackId);
+  part.steps = [];
+  for (let i = 0; i < b.lengthSteps; i += Math.max(1, n)) part.steps.push(newStep(i, vel));
+}
+/** CLEAR ROW: the track's steps and notes in this Pattern. */
+export function clearRow(song: Song, bi: number, trackId: string) {
+  const p = song.blocks[bi]!.parts.find((x) => x.trackId === trackId);
+  if (p) {
+    p.steps = [];
+    p.notes = [];
+  }
+}
+
 // ---------------- copy / paste a stretch of steps (the ruler) ----------------
 
 export interface StepClip {

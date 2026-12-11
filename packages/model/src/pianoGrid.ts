@@ -4,6 +4,7 @@
  */
 import type { Block, Note, Part, Song, Track } from './types';
 import { forcePitch } from './forceToKey';
+import { seeded } from './build';
 import { NOTE_NAMES, parseChord, parsePitchClass, splitChords } from './chords';
 
 /** Snap values in beats. "Beat" follows the time signature's beat; in 4/4 it equals 1/4. */
@@ -176,9 +177,28 @@ export function sliceNote(notes: Note[], i: number, at: number): boolean {
   return true;
 }
 
+/** SLICE with the right button (FL): cut, then drop the shorter piece. */
+export function sliceNoteTrim(notes: Note[], i: number, at: number): boolean {
+  if (!sliceNote(notes, i, at)) return false;
+  notes.splice(notes[i]!.length < notes[i + 1]!.length ? i : i + 1, 1);
+  return true;
+}
+
+/** RANDOMIZE VELOCITY (Alt+R): each chosen note moves up to ±`amount` from where it is (1–127). Seeded, so tests repeat. */
+export function randomizeVelocity(notes: Note[], idx: number[], amount: number, seed: number) {
+  const rnd = seeded(seed);
+  for (const i of idx) {
+    const n = notes[i];
+    if (n) n.vel = Math.max(1, Math.min(127, Math.round(n.vel + (rnd.next() * 2 - 1) * amount)));
+  }
+}
+
 /** Where PLACE CHORDS starts: after the last bar that has notes on the track (bar 1 when empty). */
 export function nextChordBeat(b: Block, trackId: string): number {
-  const end = Math.max(0, ...(b.parts.find((p) => p.trackId === trackId)?.notes ?? []).map((n) => n.start + n.length));
+  const end = Math.max(
+    0,
+    ...(b.parts.find((p) => p.trackId === trackId)?.notes ?? []).map((n) => n.start + n.length),
+  );
   return Math.ceil(end / 4 - EPS) * 4;
 }
 
@@ -204,7 +224,9 @@ export function placeChordsAt(
   if (!good.length || beatsEach <= 0) return { placed, unknown };
   const wantEnd = Math.min(MAX_BEATS, startBeat + beatsEach * good.length);
   growTo(b, wantEnd);
-  b.chords = (b.chords ?? []).filter((c) => !(c.start < wantEnd - EPS && c.start + c.length > startBeat + EPS));
+  b.chords = (b.chords ?? []).filter(
+    (c) => !(c.start < wantEnd - EPS && c.start + c.length > startBeat + EPS),
+  );
   const part = partFor(b, trackId);
   const track = song.tracks.find((t) => t.id === trackId);
   let at = startBeat;
@@ -213,7 +235,13 @@ export function placeChordsAt(
     const len = Math.min(beatsEach, MAX_BEATS - at);
     for (const p of c.pitches) {
       const forced = track && !isDrumTrack(track) ? forcePitch(song, b, p, at) : p;
-      part.notes.push({ pitch: forced, start: at, length: len, vel, ...(forced !== p ? { forcedFrom: p } : {}) });
+      part.notes.push({
+        pitch: forced,
+        start: at,
+        length: len,
+        vel,
+        ...(forced !== p ? { forcedFrom: p } : {}),
+      });
     }
     b.chords.push({ name, start: at, length: len });
     placed.push(c.name);
@@ -276,7 +304,13 @@ export function copyNotes(notes: Note[], from: number, to: number): NoteClip {
   };
 }
 /** Pastes at a beat (the Pattern grows in whole bars, up to 16; Force to Key applies). Returns new note indices and the next paste beat. */
-export function pasteNotes(song: Song, bi: number, trackId: string, clip: NoteClip, at: number): { made: number[]; next: number } {
+export function pasteNotes(
+  song: Song,
+  bi: number,
+  trackId: string,
+  clip: NoteClip,
+  at: number,
+): { made: number[]; next: number } {
   const b = song.blocks[bi]!;
   const made: number[] = [];
   const next = at + clip.lengthBeats;
@@ -294,7 +328,13 @@ export function pasteNotes(song: Song, bi: number, trackId: string, clip: NoteCl
   return { made, next };
 }
 /** Ctrl+D: copies of the notes right after them (the span rounded up to the grid). Returns the copies' indices. */
-export function duplicateNotes(song: Song, bi: number, trackId: string, idx: number[], grid: number): number[] {
+export function duplicateNotes(
+  song: Song,
+  bi: number,
+  trackId: string,
+  idx: number[],
+  grid: number,
+): number[] {
   const b = song.blocks[bi]!;
   const part = partFor(b, trackId);
   const picked = idx.map((i) => part.notes[i]).filter((n): n is Note => !!n);
