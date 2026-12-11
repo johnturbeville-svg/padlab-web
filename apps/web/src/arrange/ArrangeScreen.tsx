@@ -247,7 +247,7 @@ export function ArrangeScreen({
       setBoxH(
         Math.max(
           pg ? 150 : 260,
-          (window.innerHeight - el.getBoundingClientRect().top - foot - own - pg - 24) / z,
+          (window.innerHeight - el.getBoundingClientRect().top - scrollY - foot - own - pg - 24) / z,
         ),
       );
       setTimeW(Math.max(200, el.clientWidth - NAME_W));

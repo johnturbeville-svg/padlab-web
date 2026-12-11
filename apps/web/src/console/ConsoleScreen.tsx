@@ -254,7 +254,10 @@ export function ConsoleScreen() {
     const run = () => {
       const z = Number(document.body.style.zoom || 1),
         foot = document.querySelector('.foot')?.getBoundingClientRect().height ?? 120;
-      const h = Math.max(320, (window.innerHeight - el.getBoundingClientRect().top - foot - 12) / z);
+      const h = Math.max(
+        320,
+        (window.innerHeight - el.getBoundingClientRect().top - scrollY - foot - 12) / z,
+      );
       const strip = el.querySelector('.strip:not(.ret):not(.master)') as HTMLElement | null,
         fd = strip?.querySelector('.fd-wrap') as HTMLElement | null;
       let other = 400;

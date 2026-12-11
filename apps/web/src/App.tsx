@@ -137,6 +137,7 @@ function Shell() {
 
   const go = useCallback((id: ScreenId | 'start') => {
     setScreen(id);
+    window.scrollTo(0, 0); // each screen starts at its top, as on Windows
     void autosaver.onScreenChange();
   }, []);
   // On SONG, PLAY plays the song once it has Patterns placed.

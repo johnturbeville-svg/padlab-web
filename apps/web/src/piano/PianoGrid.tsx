@@ -298,7 +298,7 @@ export function PianoGrid({
         ? touch
           ? 320
           : 270
-        : Math.max(minH, (window.innerHeight - el.getBoundingClientRect().top - foot) / zoom);
+        : Math.max(minH, (window.innerHeight - el.getBoundingClientRect().top - scrollY - foot) / zoom);
       setSize({ w: el.clientWidth, h: Math.round(h) });
     };
     fit();
