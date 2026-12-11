@@ -14,7 +14,7 @@ interface Cmd {
   run: () => void;
 }
 
-/** Ctrl+K: jump to any screen or command, or find any sound (the LIBRARY index). */
+/** Ctrl+K: jump to any screen or command, or find any sound (the SOUNDS index). */
 export function CommandPalette({
   onClose,
   onGo,

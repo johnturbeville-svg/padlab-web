@@ -9,7 +9,7 @@ const LICENCE_URL: Record<string, string> = {
   'CC-BY-4.0': 'https://creativecommons.org/licenses/by/4.0/',
 };
 
-/** Sound and font credits (CC BY requires attribution for the grand piano). Shown on VAULT. */
+/** Sound and font credits (CC BY requires attribution for the grand piano). Shown on CLOUD. */
 export function Credits() {
   const [m, setM] = useState<Manifest | null>(null);
   useEffect(() => {

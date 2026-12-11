@@ -52,7 +52,7 @@ export function BuildScreen({ blockIndex, touch }: { blockIndex: number; touch: 
   const gridRef = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const [padPx, setPadPx] = useState(52);
-  // BUILD's footer controls live in the app footer (one footer, as in the mockups).
+  // BEAT GRID's footer controls live in the app footer (one footer, as in the mockups).
   const [footSlot, setFootSlot] = useState<HTMLElement | null>(null);
   useEffect(() => setFootSlot(document.getElementById('screen-foot')), []);
 
@@ -90,7 +90,7 @@ export function BuildScreen({ blockIndex, touch }: { blockIndex: number; touch: 
     };
     fit();
     const ro = new ResizeObserver(fit); ro.observe(el);
-    const foot = document.querySelector('.foot'); if (foot) ro.observe(foot);   // the footer grows when BUILD's controls join it
+    const foot = document.querySelector('.foot'); if (foot) ro.observe(foot);   // the footer grows when BEAT GRID's controls join it
     window.addEventListener('resize', fit);
     return () => { ro.disconnect(); window.removeEventListener('resize', fit); };
   }, [cols, touch, grid, size.rows, song.kits.length, song.tracks.length]);

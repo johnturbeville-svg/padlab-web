@@ -48,7 +48,7 @@ export function useManifest(): Manifest | null {
   return m;
 }
 
-/** LIBRARY (W15) — from Library.dc.html: find any sound fast, preview it, heart it, add it. */
+/** SOUNDS (W15) — from Library.dc.html: find any sound fast, preview it, heart it, add it. */
 export function LibraryScreen() {
   const { say } = useHint();
   const manifest = useManifest();
@@ -115,7 +115,7 @@ export function LibraryScreen() {
       const { instrument, pitched } = instrumentFromChoice(i.key, tmp);
       d.tracks.push({ ...tmp, instrument, pitched });
     });
-    say(`Added a ${i.name} track. Find it at the bottom of BUILD.`);
+    say(`Added a ${i.name} track. Find it at the bottom of BEAT GRID.`);
   };
   const putOn = (i: CatalogItem) => {
     store.edit(`Load ${i.name} on ${track.name}`, (d) => {
@@ -145,7 +145,7 @@ export function LibraryScreen() {
       if (owner === 'master') d.console.master!.inserts.push(ins);
       else d.tracks.find((t) => t.id === owner)?.inserts.push(ins);
     });
-    say(`Added ${def.name} “${preset}” to ${where}. Adjust it in CONSOLE.`);
+    say(`Added ${def.name} “${preset}” to ${where}. Adjust it in MIXER.`);
   };
 
   return (

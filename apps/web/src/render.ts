@@ -5,7 +5,7 @@ import { audioSlotFor, loadSongAudio, loadSongInstruments, resolverFor } from '.
 
 /**
  * Renders a song faster than real time through the same engine (an OfflineAudioContext with its own
- * worklet): used by FINISH to measure loudness and by BOUNCE to export.
+ * worklet): used by FINISH to measure loudness and by EXPORT to export.
  * Plays the arrangement if the song has one, otherwise loops the given Pattern for at least 8 seconds.
  */
 export interface RenderOptions {
@@ -19,7 +19,7 @@ export interface RenderOptions {
   onProgress?: (fraction: number) => void;
   /** Checked as rendering goes; returning true stops the render (the promise rejects with "Cancelled"). */
   cancelled?: () => boolean;
-  /** Render exactly this many seconds (before the tail) — LIBRARY previews. */
+  /** Render exactly this many seconds (before the tail) — SOUNDS previews. */
   seconds?: number;
 }
 

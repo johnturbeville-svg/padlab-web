@@ -608,7 +608,7 @@ export function ArrangeScreen({
             ))}
           </div>
           <p className="hint">
-            Pick a Pattern, then tap a lane with DRAW to place it. EDIT IN BUILD: press F6.
+            Pick a Pattern, then tap a lane with DRAW to place it. EDIT IN BEAT GRID: press F6.
           </p>
         </GlossPanel>
         {selClip && <ClipInspector clip={selClip} song={song} edit={editClip} />}

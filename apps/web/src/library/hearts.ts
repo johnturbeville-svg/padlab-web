@@ -1,6 +1,6 @@
 /**
- * Hearts (♥) — global favourites (W15). Kept in the song (so they travel with it and sync through VAULT)
- * and in this browser's profile (so they show in every song). LIBRARY's ♥ Hearted shows both.
+ * Hearts (♥) — global favourites (W15). Kept in the song (so they travel with it and sync through CLOUD)
+ * and in this browser's profile (so they show in every song). SOUNDS's ♥ Hearted shows both.
  */
 import { useSyncExternalStore } from 'react';
 import { allHearts, toggleHeartIn } from '@padlab/model';

@@ -1,7 +1,7 @@
 import { ChromeButton, GlossPanel, LcdReadout } from '@padlab/ui-kit';
 import { ensureEngine, engineError, useEngine, useEngineStatus } from './transport';
 
-/** Engine and output status (moved here from the W03 check panel). Shown on VAULT until a settings screen exists. */
+/** Engine and output status (moved here from the W03 check panel). Shown on CLOUD until a settings screen exists. */
 export function AudioStatus() {
   const engine = useEngine();
   const st = useEngineStatus();

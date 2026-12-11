@@ -11,9 +11,9 @@ test.beforeEach(async ({ page }) => {
 
 test('save a song to this device, start another, and open it back', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'NOTEBOOK' }).click();
+  await page.getByRole('button', { name: /^NOTES\s*F11$/ }).click();
   await page.getByTestId('nb-title').fill('Vault Test Song');
-  await page.getByRole('button', { name: 'VAULT' }).click();
+  await page.getByRole('button', { name: 'CLOUD' }).click();
   await expect(page.getByTestId('vault-where')).toHaveText(/Not saved/);
   const [dl] = await Promise.all([
     page.waitForEvent('download'),
@@ -33,7 +33,7 @@ test('save a song to this device, start another, and open it back', async ({ pag
   // New song from START, then open the file back.
   await page.getByRole('button', { name: 'START screen' }).click();
   await page.getByTestId('new-song').click();
-  await page.getByRole('button', { name: 'VAULT' }).click();
+  await page.getByRole('button', { name: 'CLOUD' }).click();
   await expect(page.locator('.vault-title')).toHaveText(/Untitled/);
   const [chooser] = await Promise.all([
     page.waitForEvent('filechooser'),
@@ -50,7 +50,7 @@ test('save a song to this device, start another, and open it back', async ({ pag
 
 test('a damaged file gives a plain message', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'VAULT' }).click();
+  await page.getByRole('button', { name: 'CLOUD' }).click();
   const [chooser] = await Promise.all([
     page.waitForEvent('filechooser'),
     page.getByRole('button', { name: 'OPEN…' }).click(),
@@ -65,12 +65,12 @@ test('a damaged file gives a plain message', async ({ page }) => {
 
 test('version history restores an autosaved version', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'NOTEBOOK' }).click();
+  await page.getByRole('button', { name: /^NOTES\s*F11$/ }).click();
   await page.getByTestId('nb-title').fill('First Version');
-  await page.getByRole('button', { name: 'VAULT' }).click(); // screen change → autosave
-  await page.getByRole('button', { name: 'NOTEBOOK' }).click();
+  await page.getByRole('button', { name: 'CLOUD' }).click(); // screen change → autosave
+  await page.getByRole('button', { name: /^NOTES\s*F11$/ }).click();
   await page.getByTestId('nb-title').fill('Second Version');
-  await page.getByRole('button', { name: 'VAULT' }).click();
+  await page.getByRole('button', { name: 'CLOUD' }).click();
   await expect(page.locator('.vault-title')).toHaveText('Second Version');
   await expect(page.locator('.fileitem', { hasText: 'Second Version' })).toHaveCount(1);
   await page.locator('.fileitem', { hasText: 'First Version' }).first().click();
@@ -79,7 +79,7 @@ test('version history restores an autosaved version', async ({ page }) => {
 
 test('Google Drive says plainly when it is not set up yet', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'VAULT' }).click();
+  await page.getByRole('button', { name: 'CLOUD' }).click();
   await expect(page.locator('.cloud', { hasText: 'Google Drive' })).toContainText(/Not set up yet|CONNECT/);
   await expect(page.locator('.cloud', { hasText: 'OneDrive' })).toContainText('Coming in a later update');
 });

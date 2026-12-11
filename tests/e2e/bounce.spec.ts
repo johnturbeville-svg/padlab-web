@@ -50,7 +50,7 @@ test('a bounced WAV nulls against a block-by-block render of the same engine', a
   await page.goto('/?debug');
   await synthSong(page);
   await page
-    .getByRole('button', { name: /BOUNCE/ })
+    .getByRole('button', { name: /EXPORT/ })
     .first()
     .click();
   await page.getByRole('checkbox', { name: 'MP3' }).click(); // WAV only
@@ -102,7 +102,7 @@ test('MP3 320 with title, artist, key and tempo tags; cancel stops a bounce', as
   await page.goto('/?debug');
   await synthSong(page);
   await page
-    .getByRole('button', { name: /BOUNCE/ })
+    .getByRole('button', { name: /EXPORT/ })
     .first()
     .click();
   await page.getByRole('checkbox', { name: 'WAV' }).click(); // MP3 only

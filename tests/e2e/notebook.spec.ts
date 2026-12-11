@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test('a progression goes to PIANO GRID as notes and chord marks', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'NOTEBOOK' }).click();
+  await page.getByRole('button', { name: /^NOTES\s*F11$/ }).click();
   await page.getByRole('button', { name: '+ ADD SECTION' }).click();
   await page.getByLabel('Verse chords').fill('Am F C G Xyz');
   await expect(page.locator('.nb-chip')).toHaveText(['Am', 'F', 'C', 'G', 'Xyz']);
@@ -15,11 +15,11 @@ test('a progression goes to PIANO GRID as notes and chord marks', async ({ page 
 
 test('changing the key moves notes when asked, and Force to Key follows at once', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'NOTEBOOK' }).click();
+  await page.getByRole('button', { name: /^NOTES\s*F11$/ }).click();
   await page.getByRole('button', { name: '+ ADD SECTION' }).click();
   await page.getByLabel('Verse chords').fill('Am F');
   await page.getByRole('button', { name: 'SEND TO PIANO GRID' }).click();
-  await page.getByRole('button', { name: 'NOTEBOOK' }).click();
+  await page.getByRole('button', { name: /^NOTES\s*F11$/ }).click();
   await page.getByRole('button', { name: 'Key C', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Change the song key' })).toBeVisible();
   await page.getByRole('button', { name: 'ALSO MOVE EXISTING NOTES' }).click();
@@ -37,11 +37,11 @@ test('changing the key moves notes when asked, and Force to Key follows at once'
 
 test('key lock only leaves the notes alone; tap tempo sets the BPM', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'NOTEBOOK' }).click();
+  await page.getByRole('button', { name: /^NOTES\s*F11$/ }).click();
   await page.getByRole('button', { name: '+ ADD SECTION' }).click();
   await page.getByLabel('Verse chords').fill('Am');
   await page.getByRole('button', { name: 'SEND TO PIANO GRID' }).click();
-  await page.getByRole('button', { name: 'NOTEBOOK' }).click();
+  await page.getByRole('button', { name: /^NOTES\s*F11$/ }).click();
   await page.getByRole('button', { name: 'MAJOR' }).click();
   await page.getByRole('button', { name: 'CHANGE KEY LOCK ONLY' }).click();
   await expect(page.getByTestId('nb-key')).toHaveText('A major');
@@ -58,7 +58,7 @@ test('key lock only leaves the notes alone; tap tempo sets the BPM', async ({ pa
 
 test('notes: insert the song position and export TXT', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'NOTEBOOK' }).click();
+  await page.getByRole('button', { name: /^NOTES\s*F11$/ }).click();
   await page.getByLabel('Notes').fill('Idea: ');
   await page.getByRole('button', { name: 'INSERT POSITION' }).click();
   await expect(page.getByLabel('Notes')).toHaveValue(/Idea: \[Bar 1 · Pattern 1\]/);

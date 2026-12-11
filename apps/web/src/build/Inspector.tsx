@@ -130,7 +130,7 @@ export function Inspector({ song, block, blockIndex, track, selStep, velPreset, 
       </GlossPanel>
 
       <GlossPanel title="INSERT FX">
-        <p className="hint" style={{ marginTop: 0 }}>Effect slots arrive with CONSOLE (W08).</p>
+        <p className="hint" style={{ marginTop: 0 }}>Effect slots arrive with MIXER (W08).</p>
       </GlossPanel>
 
       <GlossPanel title="SET ALL VELOCITIES">

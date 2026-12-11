@@ -59,7 +59,7 @@ function TextField({
   );
 }
 
-/** NOTEBOOK (W12) — from Notes.dc.html: song info, the master song key, chord progressions and free notes. */
+/** NOTES (W12) — from Notes.dc.html: song info, the master song key, chord progressions and free notes. */
 export function NotebookScreen({
   blockIndex,
   onGo,
@@ -240,7 +240,7 @@ export function NotebookScreen({
             <ChromeButton
               on={nb.bpmSynced}
               onClick={() =>
-                store.edit(nb.bpmSynced ? 'Free the NOTEBOOK tempo' : 'Sync tempo to the song', (d) => {
+                store.edit(nb.bpmSynced ? 'Free the NOTES tempo' : 'Sync tempo to the song', (d) => {
                   d.notebook.bpmSynced = !d.notebook.bpmSynced;
                   if (d.notebook.bpmSynced) d.transport.bpm = d.notebook.bpm;
                 })

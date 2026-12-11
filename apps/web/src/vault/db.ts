@@ -1,5 +1,5 @@
 /**
- * A small IndexedDB store for VAULT: recent songs (with their file handles, which can't live in
+ * A small IndexedDB store for CLOUD: recent songs (with their file handles, which can't live in
  * localStorage) and uploads waiting for the network. Per device, not saved in the song.
  */
 import type { CloudLink } from '@padlab/model';

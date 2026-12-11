@@ -1,4 +1,4 @@
-/** Ctrl+K hands LIBRARY a search and a selected item to show when it opens. */
+/** Ctrl+K hands SOUNDS a search and a selected item to show when it opens. */
 let pending: { key?: string; query?: string } | null = null;
 export const setLibraryFocus = (f: { key?: string; query?: string }) => {
   pending = f;

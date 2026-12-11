@@ -67,7 +67,7 @@ export interface CurrentFile {
   where: 'new' | 'device' | 'google';
   handle?: FileSystemFileHandle;
   link?: CloudLink;
-  /** store.revision when it was last opened or saved (so VAULT can say "unsaved changes"). */
+  /** store.revision when it was last opened or saved (so CLOUD can say "unsaved changes"). */
   savedRevision: number;
 }
 
@@ -372,7 +372,7 @@ export async function openFromGoogle(fileId: string, name: string): Promise<Open
   return res;
 }
 
-/** BOUNCE and NOTEBOOK exports → /PADLAB/<folder> in Google Drive. */
+/** EXPORT and NOTES exports → /PADLAB/<folder> in Google Drive. */
 export async function exportToGoogle(folder: SyncFolder, name: string, bytes: Uint8Array, mime: string) {
   return uploadExport(googleDrive, folder, name, bytes, mime);
 }

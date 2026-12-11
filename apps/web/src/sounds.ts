@@ -12,7 +12,7 @@ export const library = new SoundLibrary(
   new URL(import.meta.env.VITE_SOUNDS_URL ?? '/sounds/', location.href).href,
 );
 
-/** What each engine has loaded (the live engine, and offline engines used for ANALYZE and BOUNCE). */
+/** What each engine has loaded (the live engine, and offline engines used for ANALYZE and EXPORT). */
 interface EngineSounds {
   loaded: Map<string, number>; // library id → engine slot
   loading: Map<string, Promise<number | undefined>>;

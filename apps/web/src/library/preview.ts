@@ -1,4 +1,4 @@
-/** ▶ preview in LIBRARY (W15): renders a short phrase offline (the song is not touched) and plays it. */
+/** ▶ preview in SOUNDS (W15): renders a short phrase offline (the song is not touched) and plays it. */
 import { renderOffline } from '../render';
 import { ensureEngine } from '../transport';
 import { projectFiles } from '../state';

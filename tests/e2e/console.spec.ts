@@ -6,7 +6,7 @@ test('every track has a strip with its name; renaming updates it', async ({ page
   await page.goto('/');
   await page.locator('.tstrip', { hasText: 'Hats' }).click();
   await page.getByLabel('Name', { exact: true }).fill('Shaker');
-  await page.getByRole('button', { name: /CONSOLE/ }).click();
+  await page.getByRole('button', { name: /MIXER/ }).click();
   await expect(page.locator('.strip .nm')).toContainText(['Bass Drum', 'Snare', 'Shaker']);
   await expect(page.locator('.strip:not(.ret):not(.master)')).toHaveCount(12);
 });
@@ -15,7 +15,7 @@ test('add an effect, choose a preset, heart it, and Disable All FX bypasses it (
   page,
 }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: /CONSOLE/ }).click();
+  await page.getByRole('button', { name: /MIXER/ }).click();
   await page.getByRole('button', { name: 'Add effect' }).first().click();
   await page.getByRole('button', { name: 'Compressor' }).click();
   await expect(page.getByRole('dialog', { name: /Compressor on Bass Drum/ })).toBeVisible();
@@ -33,7 +33,7 @@ test('add an effect, choose a preset, heart it, and Disable All FX bypasses it (
 
 test('mix snapshots A and B keep two different fader settings', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: /CONSOLE/ }).click();
+  await page.getByRole('button', { name: /MIXER/ }).click();
   await page.getByRole('button', { name: 'SNAPSHOT B' }).click();
   await page.getByRole('button', { name: 'FADERS TO 0 dB' }).click();
   const fader = page.getByRole('slider', { name: 'Bass Drum volume' });
@@ -48,7 +48,7 @@ test('mix snapshots A and B keep two different fader settings', async ({ page })
 
 test('Return A opens its reverb panel and changing a preset is undoable', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: /CONSOLE/ }).click();
+  await page.getByRole('button', { name: /MIXER/ }).click();
   await page.getByRole('button', { name: 'Vocal Plate' }).click();
   await expect(page.getByRole('dialog', { name: /Reverb on Return A/ })).toBeVisible();
   await page.getByLabel('Preset', { exact: true }).selectOption('Big Hall');

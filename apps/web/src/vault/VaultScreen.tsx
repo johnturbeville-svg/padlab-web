@@ -58,7 +58,7 @@ export function useRecent(): RecentSong[] {
   return list;
 }
 
-/** VAULT (W11) — from Cloud.dc.html: this song's file, cloud sign-in, recent songs and version history. */
+/** CLOUD (W11) — from Cloud.dc.html: this song's file, cloud sign-in, recent songs and version history. */
 export function VaultScreen({ onOpened }: { onOpened?: () => void }) {
   const { say } = useHint();
   const file = useVault();
@@ -422,7 +422,7 @@ const versionTime = (name: string) => {
   return m ? `${m[1]}T${m[2]}:${m[3]}:${m[4]}.${m[5]}Z` : '';
 };
 
-/** Album-cover tiles for recent songs (VAULT and START). */
+/** Album-cover tiles for recent songs (CLOUD and START). */
 export function RecentTiles({
   list,
   onOpen,

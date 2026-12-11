@@ -230,7 +230,7 @@ export function StartScreen({
             <ChromeButton
               className="big"
               onClick={() => onDone('vault')}
-              data-hint="Open songs from Google Drive in VAULT."
+              data-hint="Open songs from Google Drive in CLOUD."
             >
               OPEN FROM CLOUD
             </ChromeButton>

@@ -1,5 +1,5 @@
 /**
- * Google Drive for VAULT (W11). Sign-in is OAuth 2.0 with PKCE in a popup on Google's own page — PADLAB never
+ * Google Drive for CLOUD (W11). Sign-in is OAuth 2.0 with PKCE in a popup on Google's own page — PADLAB never
  * sees the password. The one Pages Function (/api/google/*, decision 5) swaps the code for tokens with the
  * client secret and keeps the refresh token in an HttpOnly cookie, so page scripts never hold it.
  * Scope is drive.file only: PADLAB sees just the files it created, in /PADLAB/<folder>.
@@ -159,7 +159,7 @@ async function accessToken(force = false): Promise<string> {
   }
 }
 
-/** Check the saved sign-in still works (called when VAULT opens). */
+/** Check the saved sign-in still works (called when CLOUD opens). */
 export async function resumeGoogle(): Promise<boolean> {
   if (!readFlag() || !GOOGLE_CLIENT_ID) return false;
   try {
@@ -223,7 +223,7 @@ const toCloud = (f: DriveFile): CloudFile => ({
 });
 const q = (s: string) => s.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 
-/** Drive implementation of VAULT's CloudDrive (/PADLAB/<folder> in My Drive). */
+/** Drive implementation of CLOUD's CloudDrive (/PADLAB/<folder> in My Drive). */
 export class GoogleDrive implements CloudDrive {
   readonly provider = 'google';
   private folders: Partial<Record<SyncFolder | 'root', string>> = (() => {

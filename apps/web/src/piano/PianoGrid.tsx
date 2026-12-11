@@ -41,7 +41,7 @@ interface Drag {
   orig: { i: number; start: number; pitch: number; length: number; vel: number }[];
   band?: { x1: number; y1: number };
   changed?: boolean;
-  /** The note that was pressed (DRAW: a press without a drag deletes it, like a BUILD pad). */
+  /** The note that was pressed (DRAW: a press without a drag deletes it, like a BEAT GRID pad). */
   hitIndex?: number;
   /** True once the pointer has moved far enough to count as a drag. */
   dragged?: boolean;
@@ -565,7 +565,7 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
     drag.current = null;
     setBand(null);
     if (!d) return;
-    // DRAW: tapping a note again (no drag) deletes it, the same as tapping a lit BUILD pad.
+    // DRAW: tapping a note again (no drag) deletes it, the same as tapping a lit BEAT GRID pad.
     if (
       tool === 'draw' &&
       d.mode !== 'create' &&
@@ -1022,7 +1022,7 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
             <ToggleChip
               label="SONG KEY"
               on={f.useSongKey}
-              hint={`Follow the NOTEBOOK key (${NOTE_NAMES[songKey.root]} ${songKey.scale}).`}
+              hint={`Follow the NOTES key (${NOTE_NAMES[songKey.root]} ${songKey.scale}).`}
               onToggle={() =>
                 editFtk(`Song key ${f.useSongKey ? 'off' : 'on'} for Force to Key`, (x) => {
                   x.useSongKey = !x.useSongKey;

@@ -23,9 +23,9 @@ test('power-up plays, can be skipped, and START opens a template with its tempo,
   await page.getByRole('radio', { name: /Hip-Hop\/Trap/ }).click();
   await page.getByTestId('new-song').click();
   await expect(page.locator('.lcds')).toContainText('140');
-  await page.getByRole('button', { name: 'NOTEBOOK' }).click();
+  await page.getByRole('button', { name: /^NOTES\s*F11$/ }).click();
   await expect(page.getByLabel('Mix style')).toHaveValue('Hip-Hop/Trap');
-  await page.getByRole('button', { name: /BUILD/ }).click();
+  await page.getByRole('button', { name: /BEAT GRID/ }).click();
   await page.locator('.tstrip', { hasText: 'Bass Drum' }).click();
   await expect(page.getByLabel('Sound')).toHaveValue('kit:2');
 });

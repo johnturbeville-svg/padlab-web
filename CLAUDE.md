@@ -25,14 +25,15 @@ test after each step." Report the acceptance checklist results when a module is 
 | 5   | Cloudflare Pages, with one Pages Function only for the Google Drive token exchange. COOP/COEP headers in `apps/web/public/_headers`                                                                                                                                                    |
 | 6   | John uses it first; it may go public later — don't block that (privacy page, domain, Google review later)                                                                                                                                                                              |
 | 7   | VAULT: Google Drive first (`drive.file` scope only), then OneDrive, Dropbox, Box                                                                                                                                                                                                       |
-| —   | Akai Fire / MIDI (W14) is set aside. Don't build controller features unless asked                                                                                                                                                                                                      |
+| —   | Akai Fire (W14) is set aside. A USB MIDI keyboard (Web MIDI) is wanted — docs/PARITY_PLAN.md batch 4                                                                                                                                                                                   |
 | 8   | Sound must be modern and realistic: acoustic instruments are **samples** from free CC0/CC-BY libraries (built by `pnpm soundlib`, ≤ 350 MB total, downloaded on first use); electronic sounds come from the synth engine. Never add a sample source that isn't CC0/CC-BY/public domain |
 
 ## Golden rules
 
-- **Names:** Pattern, BUILD, SONG, PIANO GRID, CONSOLE, FINISH, LIBRARY, BOUNCE, NOTEBOOK, VAULT, Hearted (♥),
-  Re-voice. Never FL Studio's names. (Renamed from Block → Pattern and ARRANGE → SONG; the song file keeps its field names
-  `blocks`, `blockId`, `arrange` so .padlab files stay compatible — rename UI words only.) The wordmark is always `VR.FX` with a real period.
+- **Names match PADLAB for Windows** (John 2026-12-11): BEAT GRID, SONG, PIANO GRID, MIXER, FINISH, SOUNDS, EXPORT,
+  NOTES, CLOUD, LIVE PADS; Pattern, Marker, Hearted (♥), Re-voice. Never FL Studio's names. Code ids stay (`build`,
+  `console`, `vault`…) and the song file keeps its field names (`blocks`, `blockId`, `arrange`) — rename UI words only.
+  The plan for matching Windows feature by feature is `docs/PARITY_PLAN.md`; the Windows source is `D:\Dev\PadLab`. The wordmark is always `VR.FX` with a real period.
 - **Readability ("older eyes"), non-negotiable:** body ≥ 14 px, labels 15–18 px bold, readouts 20–30 px bold,
   text on chrome/gradients/busy colours sits on a shaded plate, contrast ≥ 4.5:1, touch targets ≥ 44 px,
   secondary text never dimmer than `#C4C8CE`. Use the tokens in `packages/ui-kit/src/tokens.css`.

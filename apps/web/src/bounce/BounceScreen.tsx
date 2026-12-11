@@ -35,7 +35,7 @@ interface Done {
   bytes: number;
 }
 
-/** BOUNCE (W10) — from Bounce.dc.html: get the song out as WAV and MP3, mastered to a target, with tags. */
+/** EXPORT (W10) — from Bounce.dc.html: get the song out as WAV and MP3, mastered to a target, with tags. */
 export function BounceScreen({ blockIndex }: { blockIndex: number }) {
   const song = useSong((s) => s);
   const saved = song.bounce.lastSettings as Partial<Settings>;
@@ -84,7 +84,7 @@ export function BounceScreen({ blockIndex }: { blockIndex: number }) {
   ].filter(Boolean) as { k: string; label: string; bytes: number }[];
   const ditherNote =
     (S.target === 'off'
-      ? 'Mastering is off: files use the CONSOLE mix as-is.'
+      ? 'Mastering is off: files use the MIXER mix as-is.'
       : 'The FINISH chain is applied to the mix.') +
     (S.F.mp3.on || (S.F.wav.on && S.F.wav.bits === 16)
       ? ' Dither is added automatically when going to 16-bit or MP3.'
@@ -320,7 +320,7 @@ export function BounceScreen({ blockIndex }: { blockIndex: number }) {
             ))}
             <ChromeButton on={S.target === 'off'} onClick={() => set({ target: 'off' })}>
               <b>No mastering</b>
-              <span className="psub">Raw mix from CONSOLE</span>
+              <span className="psub">Raw mix from MIXER</span>
             </ChromeButton>
           </div>
           <p className="hint">{ditherNote}</p>
@@ -360,7 +360,7 @@ export function BounceScreen({ blockIndex }: { blockIndex: number }) {
       </div>
 
       <div className="bcol">
-        <GlossPanel title="BOUNCE">
+        <GlossPanel title="EXPORT">
           <div className="outlist">
             {outputs.length ? (
               outputs.map((o) => (
@@ -381,7 +381,7 @@ export function BounceScreen({ blockIndex }: { blockIndex: number }) {
             {song.transport.bpm} BPM{tags.cover ? ', cover art' : ''}.
           </p>
           <p className="hint">
-            Saves to this device (your Downloads folder). Saving to VAULT arrives with W11.
+            Saves to this device (your Downloads folder). Saving to CLOUD arrives with W11.
           </p>
           {busy ? (
             <>
@@ -416,7 +416,7 @@ export function BounceScreen({ blockIndex }: { blockIndex: number }) {
               data-testid="bounce"
               data-hint="Renders the song faster than real time and saves the files."
             >
-              BOUNCE
+              EXPORT
             </ChromeButton>
           )}
           {err && (

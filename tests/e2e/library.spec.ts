@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test('typing "bass" finds HALO SUBS, GM basses and bass presets', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: /LIBRARY/ }).click();
+  await page.getByRole('button', { name: /SOUNDS/ }).click();
   await page.getByLabel('Search the library').fill('bass');
   const rows = page.locator('.lib-row');
   await expect(rows.filter({ hasText: 'HALO SUBS' })).toHaveCount(1);
@@ -11,7 +11,7 @@ test('typing "bass" finds HALO SUBS, GM basses and bass presets', async ({ page 
   await expect(rows.filter({ hasText: 'Grand Piano' })).toHaveCount(0);
 });
 
-test('hearting in another screen shows under ♥ Hearted, and LIBRARY adds a new track', async ({ page }) => {
+test('hearting in another screen shows under ♥ Hearted, and SOUNDS adds a new track', async ({ page }) => {
   await page.goto('/');
   await page.locator('.tstrip', { hasText: 'Piano' }).first().click();
   await page
@@ -51,7 +51,7 @@ test('effects and presets go on a track; ▶ previews a sound', async ({ page })
 test('Ctrl+K searches everything from any screen', async ({ page }) => {
   await page.goto('/');
   await page.keyboard.press('Control+k');
-  await page.getByLabel('Search everything').fill('noteb');
+  await page.getByLabel('Search everything').fill('notes');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: '+ ADD SECTION' })).toBeVisible();
   await page.keyboard.press('Control+k');

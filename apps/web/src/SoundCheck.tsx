@@ -120,7 +120,7 @@ export function SoundCheck() {
       {manifest && (
         <p className="hint">
           Library on this device: {manifest.instruments.length} instruments, {mb(manifest.totalBytes)} MB of
-          the 350 MB limit. Credits are on the VAULT screen.
+          the 350 MB limit. Credits are on the CLOUD screen.
         </p>
       )}
     </GlossPanel>

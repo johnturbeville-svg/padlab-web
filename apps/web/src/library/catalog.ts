@@ -1,4 +1,4 @@
-/** The LIBRARY index (W15): every sound, kit, effect, preset and sample, built from what this copy has. */
+/** The SOUNDS index (W15): every sound, kit, effect, preset and sample, built from what this copy has. */
 import { GM_FAMILIES, GM_PROGRAMS, newSong, type CatalogItem, type Song } from '@padlab/model';
 import { EFFECTS, type EffectId } from '@padlab/engine';
 import type { Manifest } from '@padlab/soundlib';
