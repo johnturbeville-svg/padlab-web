@@ -1217,7 +1217,8 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
   if (lastChord && lastChord.start + lastChord.length < 64 - 1e-6) {
     const picks = nextChords(song.notebook.key, lastChord.name);
     const chipsW = 70 + picks.length * 66;
-    const x = Math.max(na.x + 2, Math.min(na.x + na.w - chipsW - 4, xForBeat(lastChord.start + lastChord.length) + 4));
+    const nameEnd = xForBeat(lastChord.start) + 16 + lastChord.name.length * 11; // keep the last chord's name readable
+    const x = Math.max(na.x + 2, nameEnd, Math.min(na.x + na.w - chipsW - 4, xForBeat(lastChord.start + lastChord.length) + 4));
     nextChips = (
       <div className="pgr-next" style={{ left: x, top: RULER + 3, height: LANE - 6 }} role="group" aria-label="What chord next?">
         <span>NEXT?</span>
