@@ -33,7 +33,7 @@ const CHORD_TYPES = ['', 'm', '7', 'm7', 'maj7', 'sus2', 'sus4', 'dim', 'aug', '
 const isBlack = (p: number) => [1, 3, 6, 8, 10].includes(((p % 12) + 12) % 12);
 
 interface Drag {
-  mode: 'create' | 'move' | 'resize' | 'erase' | 'band' | 'vel';
+  mode: 'create' | 'move' | 'resize' | 'resizeL' | 'erase' | 'band' | 'vel';
   x0: number;
   y0: number;
   beat0: number;
@@ -41,6 +41,18 @@ interface Drag {
   orig: { i: number; start: number; pitch: number; length: number; vel: number }[];
   band?: { x1: number; y1: number };
   changed?: boolean;
+  /** The note that was pressed (DRAW: a press without a drag deletes it, like a BUILD pad). */
+  hitIndex?: number;
+  /** True once the pointer has moved far enough to count as a drag. */
+  dragged?: boolean;
+}
+
+/** Which part of a note a point is over: its left edge, right edge or body (px within the note). */
+function noteZone(xInNote: number, widthPx: number): 'left' | 'right' | 'body' {
+  const edge = Math.max(6, Math.min(14, widthPx / 3));
+  if (widthPx - xInNote <= edge) return 'right';
+  if (xInNote <= edge && widthPx > 3 * 6) return 'left';
+  return 'body';
 }
 
 export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: boolean }) {
@@ -65,7 +77,7 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
   const [newVel, setNewVel] = useState(100);
   const [allPitched, setAllPitched] = useState(false);
   const [offset, setOffset] = useState(0); // semitones transposed this session (RESET undoes them)
-  const [chordText, setChordText] = useState('F-Dm-Am7-Asus4-');
+  const [chordText, setChordText] = useState('');
   const [chordBeats, setChordBeats] = useState(4);
   const [chordBar, setChordBar] = useState(1);
   const [bRoot, setBRoot] = useState('C');
@@ -415,23 +427,28 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
     }
     if (i >= 0) {
       let s = sel;
-      if (tool === 'select' && e.shiftKey) {
+      if (tool === 'select' && (e.shiftKey || e.ctrlKey)) {
         s = new Set(sel);
         if (s.has(i)) s.delete(i);
         else s.add(i);
       } else if (!sel.has(i)) s = new Set([i]);
       setSel(s);
       const n = notes[i]!;
-      const nearEnd = (n.start + n.length) * ppb - pt.x < 12;
+      // Either edge stretches the note (the left edge moves its start too); the body moves it.
+      // Every selected note changes together, so a whole selection moves or stretches as one.
+      const zone = noteZone(pt.x - n.start * ppb, n.length * ppb);
+      const mode = zone === 'right' ? 'resize' : zone === 'left' ? 'resizeL' : 'move';
       store.begin(
-        nearEnd && tool === 'draw'
-          ? 'Change note length'
-          : `Move ${s.size > 1 ? 'notes' : noteName(n.pitch)}`,
+        mode === 'move'
+          ? `Move ${s.size > 1 ? `${s.size} notes` : noteName(n.pitch)}`
+          : `Change ${s.size > 1 ? 'note lengths' : `${noteName(n.pitch)} length`}`,
       );
       drag.current = {
-        mode: nearEnd && tool === 'draw' ? 'resize' : 'move',
+        mode,
         ...base,
         orig: [...s].filter((k) => notes[k]).map(snapOf),
+        hitIndex: i,
+        dragged: false,
       };
       hear(n.pitch, n.vel);
       return;
@@ -483,7 +500,8 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
       );
       return;
     }
-    if (d.mode === 'create' || d.mode === 'resize') {
+    if (!d.dragged && Math.hypot(pt.x - d.x0, pt.y - d.y0) > 4) d.dragged = true;
+    if (d.mode === 'create') {
       editNotes('length', (ns) =>
         d.orig.forEach((o) => {
           const n = ns[o.i];
@@ -494,20 +512,50 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
       );
       return;
     }
+    if (!d.dragged) return;
+    // Snap the change, not the position: notes keep their own offsets from the grid.
+    const dB = quantizeTime(pt.beat - d.beat0, gridOrStep);
+    if (d.mode === 'resize') {
+      editNotes('length', (ns) =>
+        d.orig.forEach((o) => {
+          const n = ns[o.i];
+          if (n) n.length = Math.min(beats - o.start, Math.max(gridOrStep, o.length + dB));
+        }),
+      );
+      return;
+    }
+    if (d.mode === 'resizeL') {
+      editNotes('start', (ns) =>
+        d.orig.forEach((o) => {
+          const n = ns[o.i];
+          if (!n) return;
+          const end = o.start + o.length;
+          const start = Math.max(0, Math.min(end - gridOrStep, o.start + dB));
+          n.start = start;
+          n.length = end - start;
+        }),
+      );
+      return;
+    }
     if (d.mode === 'move') {
-      const dB = quantizeTime(pt.beat - d.beat0, gridOrStep),
-        dP = pt.pitch - d.pitch0;
+      // The selection moves as one block: limit the move so no note leaves the Pattern or the keyboard.
+      const minStart = Math.min(...d.orig.map((o) => o.start)),
+        maxEnd = Math.max(...d.orig.map((o) => o.start + o.length)),
+        minP = Math.min(...d.orig.map((o) => o.pitch)),
+        maxP = Math.max(...d.orig.map((o) => o.pitch));
+      const db = Math.max(-minStart, Math.min(beats - maxEnd, dB));
+      const dP = Math.max(LO - minP, Math.min(HI - maxP, pt.pitch - d.pitch0));
       editNotes('move', (ns) =>
         d.orig.forEach((o) => {
           const n = ns[o.i];
           if (!n) return;
-          const start = Math.max(0, Math.min(beats - o.length, o.start + dB));
-          const raw = Math.max(LO, Math.min(HI, o.pitch + dP)),
-            p = force(raw, start);
+          const start = o.start + db;
+          const raw = o.pitch + dP,
+            p = d.orig.length > 1 ? raw : force(raw, start);
           n.start = start;
           n.pitch = p;
           if (p !== raw) n.forced = true;
-          else delete n.forced;
+          else if (d.orig.length === 1) delete n.forced;
         }),
       );
     }
@@ -517,7 +565,24 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
     drag.current = null;
     setBand(null);
     if (!d) return;
-    if (d.mode === 'create' || d.mode === 'resize') {
+    // DRAW: tapping a note again (no drag) deletes it, the same as tapping a lit BUILD pad.
+    if (
+      tool === 'draw' &&
+      d.mode !== 'create' &&
+      d.mode !== 'erase' &&
+      d.mode !== 'band' &&
+      d.mode !== 'vel' &&
+      !d.dragged &&
+      d.hitIndex !== undefined
+    ) {
+      const k = d.hitIndex;
+      const gone = notes[k];
+      editNotes(gone ? `Delete ${noteName(gone.pitch)}` : 'Delete note', (ns) => void ns.splice(k, 1));
+      setSel(new Set());
+      store.commit();
+      return;
+    }
+    if (d.mode === 'create' || d.mode === 'resize' || d.mode === 'resizeL') {
       const n = store.get().blocks[bi]?.parts.find((p) => p.trackId === track.id)?.notes[d.orig[0]?.i ?? -1];
       if (n) setNewLen(n.length);
     }
@@ -1111,10 +1176,23 @@ export function PianoGrid({ blockIndex, touch }: { blockIndex: number; touch: bo
               data-notes={notes.length}
               data-chords={(block.chords ?? []).map((c) => c.name).join(' ')}
               onPointerDown={onDown}
-              onPointerMove={onMove}
+              onPointerMove={(e) => {
+                onMove(e);
+                if (drag.current || e.pointerType === 'touch') return;
+                // Show what a press will do: stretch (either edge), move (note body) or draw.
+                const pt = point(e, e.currentTarget),
+                  k = hit(pt.beat, pt.pitch);
+                let c = tool === 'erase' ? 'not-allowed' : tool === 'select' ? 'default' : 'crosshair';
+                if (k >= 0 && (tool === 'draw' || tool === 'select')) {
+                  const n = notes[k]!;
+                  const z = noteZone(pt.x - n.start * ppb, n.length * ppb);
+                  c = z === 'body' ? 'grab' : 'ew-resize';
+                }
+                e.currentTarget.style.cursor = c;
+              }}
               onPointerUp={onUp}
               onPointerCancel={onUp}
-              data-hint="DRAW: tap to add a note, drag its right edge to lengthen, drag a note to move it. Striped rows are outside the key."
+              data-hint="DRAW: tap an empty spot to add a note, tap a note again to delete it. Drag a note to move it (all selected notes move together); drag either end to stretch it. Ctrl+A selects all."
             />
             {band && (
               <div className="pg-band" style={{ left: band.x, top: band.y, width: band.w, height: band.h }} />
