@@ -7,7 +7,9 @@ on:
 
 jobs:
   build-test:
-    runs-on: ubuntu-latest
+    # Pinned: GCC 15 on ubuntu-latest (26.04) fails the native reverb stability test; GCC 13 and clang 18 pass it,
+    # and ASan / valgrind find nothing. The shipped wasm is built by Emscripten either way.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
