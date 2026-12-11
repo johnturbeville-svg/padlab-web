@@ -4,7 +4,10 @@
  */
 import {
   TARGETS,
+  arpOf,
+  arpRender,
   defaultDrums,
+  frozenBlockFiles,
   defaultMaster,
   defaultReturns,
   restoreMix,
@@ -180,7 +183,47 @@ export function buildSnapshot(song: Song, opts: SnapshotOptions | SlotResolver =
     ratchet: number;
     isStep: boolean;
     nudge: number;
+    /** FREEZE: plays audio clip `pitch` (a Pattern render) instead of a note. */
+    audio?: boolean;
   };
+  type AudioRow = {
+    track: number;
+    slot: number;
+    start: number;
+    length: number;
+    offset: number;
+    gain: number;
+    fadeIn: number;
+    fadeOut: number;
+    rate: number;
+    reverse: boolean;
+    inBlock?: boolean;
+  };
+  // FREEZE: a frozen track's Pattern plays its loop render (one audio event at the Pattern's start).
+  const frozenAudio: AudioRow[] = [];
+  const frozenAt = new Map<string, number>(); // `${blockId}|${trackId}` → index in frozenAudio
+  for (const [ti, r] of rows.entries()) {
+    if (!r.t.freeze || rows.findIndex((x) => x.t.id === r.t.id) !== ti) continue;
+    for (const [blockId, path] of frozenBlockFiles(r.t)) {
+      const b = blocks[blockIndex.get(blockId) ?? -1];
+      const slot = o.audioSlot?.(path);
+      if (!b || slot === undefined || frozenAudio.length >= 256) continue;
+      frozenAt.set(`${blockId}|${r.t.id}`, frozenAudio.length);
+      frozenAudio.push({
+        track: ti,
+        slot,
+        start: 0,
+        length: Math.round(b.lengthSteps * (PPQ / (b.stepsPerBeat || 4))),
+        offset: 0,
+        gain: 1,
+        fadeIn: 0,
+        fadeOut: 0,
+        rate: 1,
+        reverse: false,
+        inBlock: true,
+      });
+    }
+  }
   const perBlock: Ev[][] = blocks.map((b) => {
     const stepTicks = Math.round(PPQ / (b.stepsPerBeat || 4));
     const lengthTicks = b.lengthSteps * stepTicks;
@@ -188,6 +231,11 @@ export function buildSnapshot(song: Song, opts: SnapshotOptions | SlotResolver =
     for (const p of b.parts) {
       const ti = voiced.get(`${b.id}|${p.trackId}`) ?? index.get(p.trackId);
       if (ti === undefined) continue;
+      const frozen = frozenAt.get(`${b.id}|${p.trackId}`);
+      if (frozen !== undefined) {
+        evs.push({ track: frozenAudio[frozen]!.track, tick: 0, dur: 0, pitch: frozen, vel: 127, chance: 100, ratchet: 1, isStep: false, nudge: 0, audio: true });
+        continue;
+      }
       for (const s of p.steps) {
         if (s.i < 0 || s.i >= b.lengthSteps) continue;
         evs.push({
@@ -202,7 +250,23 @@ export function buildSnapshot(song: Song, opts: SnapshotOptions | SlotResolver =
           nudge: Math.round(s.nudgeMs || 0),
         });
       }
-      for (const n of p.notes) {
+      // ARP on (pitched tracks): the held notes become the arpeggio, exactly as on Windows.
+      const arp = rows[ti]!.t.pitched ? arpOf(rows[ti]!.t) : undefined;
+      const notes = arp?.on
+        ? arpRender(
+            p.notes.map((n, order) => ({
+              start: Math.round(n.start * PPQ),
+              length: Math.max(1, Math.round(n.length * PPQ)),
+              pitch: n.pitch,
+              vel: n.vel,
+              order,
+            })),
+            arp,
+            lengthTicks,
+            seedFor(`${rows[ti]!.t.id}|${b.id}`),
+          ).map((x) => ({ start: x.tick / PPQ, length: x.length / PPQ, pitch: x.pitch, vel: x.vel }))
+        : p.notes;
+      for (const n of notes) {
         const tick = Math.round(n.start * PPQ);
         if (tick < 0 || tick >= lengthTicks) continue;
         evs.push({
@@ -228,7 +292,7 @@ export function buildSnapshot(song: Song, opts: SnapshotOptions | SlotResolver =
     .slice(0, 2048);
 
   // Audio clips play on their lane's track, from the decoded file in the engine.
-  const audio = song.arrange.clips
+  const songAudio: AudioRow[] = song.arrange.clips
     .flatMap((c) => {
       const lane = lanes.get(c.laneId);
       const ti = lane?.trackId !== undefined ? index.get(lane.trackId) : undefined;
@@ -250,7 +314,8 @@ export function buildSnapshot(song: Song, opts: SnapshotOptions | SlotResolver =
         },
       ];
     })
-    .slice(0, 1024);
+    .slice(0, 1024 - frozenAudio.length);
+  const audio: AudioRow[] = [...frozenAudio, ...songAudio];
 
   // Automation lanes: "t3.fader" etc. on a song track; points [beat, 0–1] → [tick, engine units].
   const auto = song.arrange.automation
@@ -286,7 +351,8 @@ export function buildSnapshot(song: Song, opts: SnapshotOptions | SlotResolver =
       fxRows.push({ owner, code, bypass: ins.bypass || bypass, sc: sc ?? 0xffffffff, p });
     }
   };
-  rows.forEach((r, i) => addInserts(i, r.t.inserts));
+  // a frozen track's render already has its effects in it
+  rows.forEach((r, i) => addInserts(i, r.t.freeze && frozenBlockFiles(r.t).size ? [] : r.t.inserts));
   const con = song.console;
   addInserts(64, (con.drums ?? defaultDrums()).inserts);
   addInserts(65, (con.master ?? defaultMaster()).inserts);
@@ -373,7 +439,7 @@ export function buildSnapshot(song: Song, opts: SnapshotOptions | SlotResolver =
       u[w + 3] = e.pitch;
       u[w + 4] = e.vel;
       u[w + 5] = e.chance;
-      u[w + 6] = (e.ratchet & 0xff) | (e.isStep ? 0x100 : 0);
+      u[w + 6] = (e.ratchet & 0xff) | (e.isStep ? 0x100 : 0) | (e.audio ? 0x200 : 0);
       i32[w + 7] = e.nudge;
       w += 8;
     }
@@ -387,7 +453,7 @@ export function buildSnapshot(song: Song, opts: SnapshotOptions | SlotResolver =
     u[w + 6] = a.fadeIn;
     u[w + 7] = a.fadeOut;
     f[w + 8] = a.rate;
-    u[w + 9] = a.reverse ? 1 : 0;
+    u[w + 9] = (a.reverse ? 1 : 0) | (a.inBlock ? 2 : 0);
     w += 12;
   }
   let firstPt = 0;

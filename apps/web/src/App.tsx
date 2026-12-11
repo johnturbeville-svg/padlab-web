@@ -27,7 +27,9 @@ import { ArrangeScreen } from './arrange/ArrangeScreen';
 import { ConsoleScreen } from './console/ConsoleScreen';
 import { FinishScreen } from './finish/FinishScreen';
 import { BounceScreen } from './bounce/BounceScreen';
-import { ScreenActionsContext } from './actions';
+import { ScreenActionsContext, shiftLatch } from './actions';
+import { MenuHost } from './menu';
+import { SoundPickerHost } from './build/SoundPicker';
 import { VaultScreen } from './vault/VaultScreen';
 import {
   describeOpenError,
@@ -380,7 +382,7 @@ function Shell() {
               }}
             />
           )}
-          {screen === 'build' && <BuildScreen blockIndex={bi} touch={touch.on} />}
+          {screen === 'build' && <BuildScreen blockIndex={bi} touch={touch.on} setBlockIndex={setBlockIndex} onGo={go} />}
           {screen === 'piano' && <PianoGrid blockIndex={bi} touch={touch.on} />}
           {screen === 'arrange' && (
             <ArrangeScreen blockIndex={bi} setBlockIndex={setBlockIndex} touch={touch.on} />
@@ -422,12 +424,17 @@ function Shell() {
         />
       )}
       {powerUp && <PowerUp onDone={() => setPowerUp(false)} />}
+      <MenuHost />
+      <SoundPickerHost />
 
       <footer className="foot">
         {touch.on ? (
           <ActionBar
             shift={shift}
-            onShift={() => setShift(!shift)}
+            onShift={() => {
+              shiftLatch.on = !shift;
+              setShift(!shift);
+            }}
             handlers={{
               ...screenActions,
               undo: store.canUndo() ? undo : undefined,

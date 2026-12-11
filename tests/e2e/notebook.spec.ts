@@ -28,8 +28,7 @@ test('changing the key moves notes when asked, and Force to Key follows at once'
   await expect(page.locator('.lcds')).toContainText('C MIN');
   await page.keyboard.press('F7');
   await expect(page.getByTestId('notes')).toHaveAttribute('data-chords', 'Cm G#');
-  await page.getByRole('button', { name: 'KEY', exact: true }).click();
-  await expect(page.getByLabel('Force to Key root')).toHaveValue('0');
+  await expect(page.getByLabel('Force to Key root')).toContainText(/^ROOT ▾\s*C$/);
   // One undo puts the key and the notes back.
   await page.keyboard.press('Control+z');
   await expect(page.getByTestId('notes')).toHaveAttribute('data-chords', 'Am F');

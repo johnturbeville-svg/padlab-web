@@ -1,378 +1,1069 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { createPortal } from 'react-dom';
-import { ChromeButton, ToggleChip } from '@padlab/ui-kit';
-import type { Block, Song, Step } from '@padlab/model';
+/**
+ * BEAT GRID (Windows BuildScreen): views 1–8, PAGE / PAD ZOOM / LENGTH / RES, Pattern name + NEW + COPY,
+ * the position bar and step ruler (cursor, selection, Ctrl+A/C/X/V), track strips (volume, E, M, S, ⋯),
+ * the tools row and the panels below. Sizes follow the Windows maths: pads are a 1/16 square tall and
+ * as wide as the time they last.
+ */
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as RPE } from 'react';
+import { ChromeButton, useHint } from '@padlab/ui-kit';
+import {
+  MAX_PATTERN_BARS,
+  RESOLUTIONS,
+  arpOf,
+  clearStepRange,
+  copyPattern,
+  copyRange,
+  faderDb,
+  faderPos,
+  frozenBlockFiles,
+  keyName,
+  makeTrack,
+  newPattern,
+  padWidthInSquares,
+  pasteAt,
+  removeTrack,
+  resolutionName,
+  setPatternBars,
+  setPatternSteps,
+  setResolution,
+  setStep,
+  toggleStep,
+  uniqueId,
+  type Block,
+  type Song,
+  type StepClip,
+  type Track,
+} from '@padlab/model';
 import type { Manifest } from '@padlab/soundlib';
 import { stepNoteFor } from '@padlab/engine';
 import { store, useSong } from '../state';
 import { ensureEngine, getEngine } from '../transport';
 import { library } from '../sounds';
 import { instrumentLabel } from '../instruments';
-import { useScreenActions } from '../actions';
-import { Inspector } from './Inspector';
+import { setPianoTrack, setSelectedTrack, shiftLatch, useScreenActions, useSelectedTrack } from '../actions';
+import { openMenu, type MenuItem } from '../menu';
+import type { ScreenId } from '../screens';
+import { usePref } from '../prefs';
+import { BuildPanels, Lcd } from './BuildPanels';
+import { BeatTools } from './BeatTools';
+import { openSoundPicker } from './SoundPicker';
+import { TrackButtons, VolKnob, openTrackMenu, soundActionsFor } from './trackStrip';
 
 export type PadColors = 'track' | 'random' | 'velocity';
-type GridSize = 'overview' | 'standard' | 'big' | 'perform';
-const GRID: Record<GridSize, { cols: number; rows: number; label: string }> = {
-  overview: { cols: 32, rows: 8, label: 'OVERVIEW 32×8' },
-  standard: { cols: 16, rows: 8, label: 'STANDARD 16×8' },
-  big: { cols: 8, rows: 6, label: 'BIG 8×6' },
-  perform: { cols: 4, rows: 4, label: 'PERFORM 4×4' },
-};
+export const VIEWS = ['FULL', 'PADS ONLY', 'PADS + STEP', 'GROOVE', 'MIX', 'BIG PADS', 'OVERVIEW', 'PERFORM'] as const;
+const PAD_GAP = 3,
+  ROW_GAP = 4,
+  RULER = 30;
+const NEW_COLORS = ['#3AA0FF', '#22D3A6', '#FFB020', '#FF5FA2', '#8B6CFF', '#7CE0FF', '#FF6A3D', '#B07CFF', '#5B8CFF', '#FFE45C'];
 
-const VEL_KEY = 'padlab.velPreset';
-const readVel = () => { try { return Number(localStorage.getItem(VEL_KEY)) || 100; } catch { return 100; } };
+/** One clipboard for the session (Ctrl+C on BEAT GRID). */
+let clipboard: StepClip | null = null;
 
-/** Finds the part for a track in a Block draft, creating it if asked. */
-function partOf(b: Block, trackId: string) {
-  let p = b.parts.find((x) => x.trackId === trackId);
-  if (!p) { p = { trackId, steps: [], notes: [] }; b.parts.push(p); }
-  return p;
-}
-
-/** A stable "random" colour per pad (the Random pad-colour mode). */
 function randomColor(trackId: string, i: number) {
   let h = 2166136261;
-  for (const c of trackId + ':' + i) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
+  for (const c of trackId + ':' + i) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
   return `hsl(${(h >>> 0) % 360} 85% 58%)`;
 }
+const zoomOf = () => Number(document.body.style.zoom || 1);
 
-export function BuildScreen({ blockIndex, touch }: { blockIndex: number; touch: boolean }) {
+type Row = { kind: 'kit'; kitId: string; name: string; folded: boolean } | { kind: 'track'; t: Track; inKit: boolean };
+
+export function BuildScreen({
+  blockIndex,
+  touch,
+  setBlockIndex,
+  onGo,
+}: {
+  blockIndex: number;
+  touch: boolean;
+  setBlockIndex?: (bi: number) => void;
+  onGo?: (s: ScreenId) => void;
+}) {
   const song = useSong((s) => s);
   const block = song.blocks[blockIndex] ?? song.blocks[0]!;
   const bi = song.blocks.indexOf(block);
-  const [selTrack, setSelTrack] = useState(song.tracks[0]!.id);
+  const { say } = useHint();
+  const [view, setViewPref] = usePref('padlab.build.view', 0);
+  const [padZoom, setPadZoomPref] = usePref('padlab.build.padZoom', 1);
+  const [folded, setFolded] = usePref('padlab.build.panelsFolded', false);
+  const [padColors, setPadColors] = usePref<PadColors>('padlab.build.padColors', 'track');
+  const [velPreset, setVelPresetPref] = usePref('padlab.velPreset', 100);
+  const [velScopeAll, setVelScopeAll] = usePref('padlab.build.velScopeAll', false);
   const [page, setPage] = useState(0);
-  const [mode, setMode] = useState<'toggle' | 'edit'>('toggle');
-  const [selStep, setSelStep] = useState<{ t: string; i: number } | null>(null);
-  const [colors, setColors] = useState<PadColors>('track');
-  const [grid, setGrid] = useState<GridSize>('standard');
-  const [velPreset, setVelPresetState] = useState(readVel);
+  const [cursor, setCursorState] = useState(0);
+  const [sel, setSel] = useState<{ from: number; to: number }>({ from: 0, to: 0 });
+  const [selTracks, setSelTracks] = useState<string[]>([]);
+  const [ghosts, setGhosts] = useState<Set<string>>(new Set());
+  const [selStep, setSelStep] = useState(0);
+  const [tools, setTools] = useState(false);
   const [manifest, setManifest] = useState<Manifest | null>(null);
+  const [width, setWidth] = useState(1200);
+  const rootRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
-  const wrapRef = useRef<HTMLDivElement>(null);
-  const [padPx, setPadPx] = useState(52);
-  // BEAT GRID's footer controls live in the app footer (one footer, as in the mockups).
-  const [footSlot, setFootSlot] = useState<HTMLElement | null>(null);
-  useEffect(() => setFootSlot(document.getElementById('screen-foot')), []);
-
-  useEffect(() => { void library.loadManifest().then(setManifest); }, []);
-  const setVelPreset = (v: number) => { setVelPresetState(v); try { localStorage.setItem(VEL_KEY, String(v)); } catch { /* private mode */ } };
-
-  const size = touch ? GRID[grid] : GRID.standard;
-  const cols = Math.min(size.cols, block.lengthSteps);
-  const pages = Math.max(1, Math.ceil(block.lengthSteps / cols));
-  const pg = Math.min(page, pages - 1);
-  const track = song.tracks.find((t) => t.id === selTrack) ?? song.tracks[0]!;
-
-  // Pads fill the space: as wide as the columns allow, and short enough that `size.rows` tracks fit on screen
-  // (8 at 1280×720 — the Dell at 150 %). The grid box itself is sized to the space left above the footers.
-  const [boxH, setBoxH] = useState<number | undefined>(undefined);
+  useEffect(() => void library.loadManifest().then(setManifest), []);
   useLayoutEffect(() => {
-    const el = wrapRef.current;
+    const el = rootRef.current;
     if (!el) return;
-    const strip = touch && grid === 'perform' ? 0 : 236;
-    const fit = () => {
-      const zoom = Number(document.body.style.zoom || 1);
-      const below = (document.querySelector('.foot')?.getBoundingClientRect().height ?? 120) + 20;
-      const availVisual = window.innerHeight - el.getBoundingClientRect().top - below;
-      const h = Math.max(200, availVisual / zoom);
-      setBoxH(h);
-      if (touch && grid === 'perform') {   // finger pads: 4×4, as big as the space allows
-        const fpRows = Math.ceil(Math.min(16, song.tracks.length) / 4);
-        setPadPx(Math.max(60, Math.floor(Math.min((el.clientWidth - 24 - 3 * 8) / 4, (h - 24 - (fpRows - 1) * 8) / fpRows))));
-        return;
-      }
-      const byWidth = Math.floor((el.clientWidth - 24 - strip - cols * 3) / cols);
-      const kitRows = song.kits.length * 44;
-      const byHeight = Math.floor((h - 24 - 40 - kitRows) / size.rows) - 3;
-      setPadPx(Math.max(44, Math.min(touch ? 140 : 72, byWidth, byHeight)));
-    };
+    const fit = () => setWidth(el.clientWidth);
     fit();
-    const ro = new ResizeObserver(fit); ro.observe(el);
-    const foot = document.querySelector('.foot'); if (foot) ro.observe(foot);   // the footer grows when BEAT GRID's controls join it
-    window.addEventListener('resize', fit);
-    return () => { ro.disconnect(); window.removeEventListener('resize', fit); };
-  }, [cols, touch, grid, size.rows, song.kits.length, song.tracks.length]);
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
-  // Playhead: read the engine every frame and light the current column without re-rendering React.
+  const selectedId = useSelectedTrack();
+  const track = song.tracks.find((t) => t.id === selectedId) ?? song.tracks[0]!;
+  const selectTrack = (id: string) => setSelectedTrack(id);
+  const selectPattern = (nb: number) => {
+    setBlockIndex?.(nb);
+    setPage(0);
+    setCursorState(0);
+    setSel({ from: 0, to: 0 });
+    setSelTracks([]);
+    setGhosts(new Set());
+  };
   useEffect(() => {
-    let raf = 0, last = -1;
+    setPage(0);
+    setCursorState(0);
+    setSel({ from: 0, to: 0 });
+    setSelTracks([]);
+    setGhosts(new Set());
+  }, [bi]);
+  useEffect(() => {
+    getEngine()?.setBlock(bi);
+  }, [bi]);
+
+  // ---------- the Windows geometry ----------
+  const spb = Math.max(1, block.stepsPerBeat || 4),
+    spBar = spb * 4,
+    len = block.lengthSteps;
+  const perform = view === 7,
+    big = view === 5,
+    overview = view === 6;
+  const maxZoom = touch ? 2 : 3;
+  const cap = spBar <= 64 ? Math.floor(64 / spBar) * spBar : 64;
+  const z = Math.min(padZoom, maxZoom);
+  const cols = overview
+    ? Math.min(cap, len)
+    : big
+      ? Math.max(1, spBar / 2)
+      : Math.max(1, Math.min(cap, z <= 0 ? spBar / 2 : spBar * (1 << (z - 1)), Math.max(len, spBar / 2)));
+  const pageCount = Math.max(1, Math.ceil(len / cols));
+  const pg = Math.min(page, pageCount - 1);
+  const first = pg * cols;
+  const baseStrip = touch ? 380 : 330;
+  const sixteenths = Math.max(1, cols * padWidthInSquares(spb));
+  const s = Math.floor((width - baseStrip - 14 + PAD_GAP) / sixteenths) - PAD_GAP;
+  const lim = (lo: number, hi: number, v: number) => Math.max(lo, Math.min(hi, v));
+  const zoomedOut = padZoom >= 2;
+  const sq = perform
+    ? 0
+    : big
+      ? lim(touch ? 48 : 40, touch ? 84 : 78, s)
+      : overview
+        ? lim(touch ? 44 : 14, touch ? 56 : 46, s)
+        : lim(zoomedOut ? (touch ? 44 : 14) : touch ? 44 : 30, 160, lim(zoomedOut ? (touch ? 44 : 14) : touch ? 48 : 40, 92, s));
+  const pitch = Math.max((sq + PAD_GAP) * padWidthInSquares(spb), (touch ? 24 : 10) + PAD_GAP);
+  const padX = (c: number) => Math.round(c * pitch);
+  const padsW = Math.max(0, padX(cols) - PAD_GAP);
+  const stripW = perform ? baseStrip : baseStrip + lim(0, 220, width - (baseStrip + 14 + padsW + PAD_GAP) - 8);
+  const rowH = overview || (zoomedOut && !big) ? Math.max(sq, touch ? 44 : 30) : sq;
+  const visibleRows = big ? 6 : folded ? 12 : 8;
+  const compact = rowH < 44;
+  const narrow = pitch - PAD_GAP < 22;
+
+  const setView = (v: number) => {
+    setViewPref(v);
+    setPage(0);
+    say(`VIEW ${v + 1}: ${VIEWS[v]}.`);
+  };
+  const setPadZoom = (nz: number) => {
+    nz = lim(0, maxZoom, nz);
+    if (nz === padZoom) return;
+    setPadZoomPref(nz);
+    const nc = Math.max(1, Math.min(cap, nz <= 0 ? spBar / 2 : spBar * (1 << (nz - 1)), Math.max(len, spBar / 2)));
+    setPage(Math.floor(first / nc)); // keep the same bars in view
+  };
+  const setCursor = (st: number) => setCursorState(lim(0, MAX_PATTERN_BARS * spBar, st));
+
+  // ---------- rows: kits fold under their header ----------
+  const rows: Row[] = [];
+  const seenKits = new Set<string>();
+  for (const t of song.tracks) {
+    if (t.kitId && !seenKits.has(t.kitId)) {
+      seenKits.add(t.kitId);
+      const kit = song.kits.find((k) => k.id === t.kitId);
+      rows.push({ kind: 'kit', kitId: t.kitId, name: kit?.name ?? 'Kit', folded: !!kit?.folded });
+    }
+    const kit = t.kitId ? song.kits.find((k) => k.id === t.kitId) : undefined;
+    if (!kit?.folded) rows.push({ kind: 'track', t, inKit: !!t.kitId });
+  }
+  const playable = song.tracks.filter((t) => !song.kits.find((k) => k.id === t.kitId)?.folded);
+  const anySolo = song.tracks.some((t) => t.solo);
+  const bypass = song.console.fxBypassAll === true;
+  const hasSel = sel.to > sel.from;
+  const barText = (st: number) => `${Math.floor(st / spBar) + 1}.${Math.floor((st % spBar) / spb) + 1}`;
+  const bars = len / spBar;
+
+  // ---------- pads: tap toggles; SHIFT (key or touch latch) + drag draws a run ----------
+  const audition = (t: Track, vel: number) => {
+    if (getEngine()?.status().playing) return;
+    const ti = store.get().tracks.findIndex((x) => x.id === t.id);
+    void ensureEngine()
+      .then((e) => e.noteOn(ti, stepNoteFor(t), vel / 127))
+      .catch(() => {});
+  };
+  const draw = useRef<{ t: Track; on: boolean; last: number; el: HTMLElement } | null>(null);
+  const justDrew = useRef(false);
+  const colAt = (el: HTMLElement, clientX: number) =>
+    lim(0, cols - 1, Math.floor(((clientX - el.getBoundingClientRect().left) / zoomOf() + PAD_GAP / 2) / pitch));
+  const stroke = (col: number) => {
+    const d = draw.current!;
+    const from = Math.min(d.last < 0 ? col : d.last, col),
+      to = Math.max(d.last < 0 ? col : d.last, col);
+    store.edit('draw', (x) => {
+      for (let c = from; c <= to; c++) setStep(x as Song, bi, d.t.id, first + c, d.on, velPreset);
+    });
+    d.last = col;
+  };
+  const padsDown = (t: Track) => (e: RPE<HTMLDivElement>) => {
+    if (!(e.shiftKey || shiftLatch.on) || e.button !== 0) return;
+    e.preventDefault();
+    const el = e.currentTarget;
+    const col = colAt(el, e.clientX);
+    const on = !block.parts.find((p) => p.trackId === t.id)?.steps.some((x) => x.i === first + col);
+    store.begin(`${on ? 'Draw' : 'Erase'} ${t.name} steps`);
+    draw.current = { t, on, last: -1, el };
+    el.setPointerCapture(e.pointerId);
+    stroke(col);
+    if (on) audition(t, velPreset);
+  };
+  const padsMove = (e: RPE<HTMLDivElement>) => {
+    if (draw.current?.el === e.currentTarget) stroke(colAt(e.currentTarget, e.clientX));
+  };
+  const padsUp = () => {
+    if (!draw.current) return;
+    draw.current = null;
+    store.commit();
+    justDrew.current = true;
+    setTimeout(() => (justDrew.current = false), 0);
+  };
+  const padClicked = (t: Track, step: number) => {
+    if (justDrew.current) return;
+    const wasOn = !!block.parts.find((p) => p.trackId === t.id)?.steps.some((x) => x.i === step);
+    selectTrack(t.id);
+    setSelStep(step);
+    store.edit(`${wasOn ? 'Remove' : 'Add'} ${t.name} step ${step + 1}`, (d) => {
+      toggleStep(d as Song, bi, t.id, step, velPreset);
+    });
+    if (!wasOn) audition(t, velPreset);
+  };
+
+  // ---------- ruler: tap = cursor (where Ctrl+V pastes), drag = select bars ----------
+  const ruler = useRef<{ down: number; x0: number } | null>(null);
+  const rulerDown = (e: RPE<HTMLDivElement>) => {
+    const st = first + colAt(e.currentTarget, e.clientX);
+    e.currentTarget.setPointerCapture(e.pointerId);
+    ruler.current = { down: st, x0: e.clientX };
+    setSel({ from: 0, to: 0 });
+    setCursor(st);
+  };
+  const rulerMove = (e: RPE<HTMLDivElement>) => {
+    const r = ruler.current;
+    if (!r) return;
+    const st = first + colAt(e.currentTarget, e.clientX);
+    let from = Math.min(r.down, st),
+      to = Math.max(r.down, st) + 1;
+    if (to - from <= 1 && Math.abs(e.clientX - r.x0) < 8) from = to = 0;
+    setSel({ from, to });
+    if (to > from) setCursorState(from);
+  };
+  const rulerUp = () => {
+    if (!ruler.current) return;
+    ruler.current = null;
+    setSel((x) => {
+      if (x.to > x.from)
+        say(`Bars ${barText(x.from)} to ${barText(x.to - 1)} selected: Ctrl+C copies them, Delete clears them. Tap the ruler to set where Ctrl+V pastes.`);
+      return x;
+    });
+  };
+
+  // ---------- copy / cut / paste / delete / select all (Windows wording) ----------
+  const selectAll = () => {
+    setSel({ from: 0, to: len });
+    setSelTracks([]);
+    say(`All ${bars} bars selected (royal blue). Ctrl+C copies, then tap the ruler and Ctrl+V pastes.`);
+  };
+  const copy = () => {
+    if (!hasSel) {
+      say('Select first: Ctrl+A for everything, or drag along the step ruler.');
+      return false;
+    }
+    clipboard = copyRange(song, bi, sel.from, sel.to, selTracks);
+    say(`Copied bars ${barText(sel.from)} to ${barText(sel.to - 1)}. Tap the ruler where they should go (the end is fine), then Ctrl+V.`);
+    return true;
+  };
+  const cut = () => {
+    if (!copy()) return;
+    setGhosts(new Set(clipboard!.steps.map((x) => `${x.trackId}:${sel.from + x.step.i}`)));
+    store.edit(`Cut bars ${barText(sel.from)} to ${barText(sel.to - 1)}`, (d) => clearStepRange(d as Song, bi, sel.from, sel.to, selTracks));
+    setSel({ from: 0, to: 0 });
+    setSelTracks([]);
+    say('Cut. The ghosts show where they were: tap the ruler where they should go and Ctrl+V. Esc forgets the ghosts.');
+  };
+  const paste = () => {
+    if (!clipboard) return say('Nothing copied yet: select (Ctrl+A or drag the ruler) and Ctrl+C first.');
+    let end = 0;
+    const clip = clipboard;
+    store.edit(`Paste at ${barText(cursor)}`, (d) => {
+      end = pasteAt(d as Song, bi, cursor, clip);
+    });
+    setSel({ from: 0, to: 0 });
+    setSelTracks([]);
+    setGhosts(new Set());
+    setCursorState(end);
+    if (end >= first + cols) setPage(Math.floor(end / cols) - (end % cols === 0 ? 1 : 0));
+    const b = store.get().blocks[bi]!;
+    say(`Pasted. The Pattern is ${b.lengthSteps / spBar} bars now; the cursor moved to the end, so Ctrl+V again repeats it.`);
+  };
+  const clearSel = () => {
+    if (!hasSel) return false;
+    store.edit(`Clear bars ${barText(sel.from)} to ${barText(sel.to - 1)}`, (d) => clearStepRange(d as Song, bi, sel.from, sel.to, selTracks));
+    setSel({ from: 0, to: 0 });
+    setSelTracks([]);
+    return true;
+  };
+  const escape = () => {
+    setGhosts(new Set());
+    setSel({ from: 0, to: 0 });
+    setSelTracks([]);
+  };
+  useScreenActions(
+    {
+      selectAll,
+      copy,
+      paste: clipboard ? paste : undefined,
+      delete: hasSel ? () => void clearSel() : undefined,
+    },
+    [song, bi, sel, selTracks, cursor, first, cols],
+  );
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (/INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement).tagName)) return;
+      if (document.querySelector('.sp-back, .pl-menu')) return;
+      const ctrl = e.ctrlKey || e.metaKey,
+        k = e.key.toLowerCase();
+      if (e.altKey && !ctrl && /^[1-8]$/.test(e.key)) {
+        e.preventDefault();
+        setView(Number(e.key) - 1);
+      } else if (ctrl && k === 'a') {
+        e.preventDefault();
+        selectAll();
+      } else if (ctrl && k === 'c') {
+        e.preventDefault();
+        copy();
+      } else if (ctrl && k === 'x') {
+        e.preventDefault();
+        cut();
+      } else if (ctrl && k === 'v') {
+        e.preventDefault();
+        paste();
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && !ctrl) {
+        if (clearSel()) e.preventDefault();
+      } else if (e.key === 'Escape') escape();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  // ---------- Shift+wheel / Ctrl+wheel over the pads zooms them (the wheel alone scrolls) ----------
+  useEffect(() => {
+    const el = gridRef.current;
+    if (!el) return;
+    const wheel = (e: WheelEvent) => {
+      if (!(e.shiftKey || e.ctrlKey) || !e.deltaY || perform) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setPadZoom(padZoom + (e.deltaY > 0 ? 1 : -1));
+    };
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => el.removeEventListener('wheel', wheel);
+  });
+
+  // ---------- playhead: the engine's step lights its column, without re-rendering React ----------
+  useEffect(() => {
+    let raf = 0,
+      last = -2;
     const tick = () => {
       const st = getEngine()?.status();
-      let col = -1;
-      if (st?.playing && st.mode === 'block' && Math.round(st.songTick) >= 0) {
-        const step = Math.floor(st.songTick / (960 / block.stepsPerBeat)) % block.lengthSteps;
-        if (Math.floor(step / cols) === pg) col = step % cols;
-      }
-      if (col !== last && gridRef.current) {
-        gridRef.current.querySelectorAll('.pl-pad.ph').forEach((e) => e.classList.remove('ph'));
-        if (col >= 0) gridRef.current.querySelectorAll(`.pl-pad[data-c="${col}"]`).forEach((e) => e.classList.add('ph'));
-        last = col;
+      let step = -1;
+      if (st?.playing && st.mode === 'block' && st.songTick >= 0) step = Math.floor(st.songTick / (960 / spb)) % len;
+      if (step !== last && rootRef.current) {
+        rootRef.current.querySelectorAll('.ph').forEach((x) => x.classList.remove('ph'));
+        const col = step - first;
+        if (step >= 0 && col >= 0 && col < cols) rootRef.current.querySelectorAll(`[data-c="${col}"]`).forEach((x) => x.classList.add('ph'));
+        const mk = rootRef.current.querySelector<HTMLElement>('.bg-posbar .play');
+        if (mk) {
+          mk.style.display = step >= 0 ? '' : 'none';
+          mk.style.left = `${(step / Math.max(len, cols)) * 100}%`;
+        }
+        last = step;
       }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [block.stepsPerBeat, block.lengthSteps, cols, pg]);
+  }, [spb, len, first, cols]);
 
-  // ---------- pad painting: tap, or drag across pads; one undo step per gesture ----------
-  const paint = useRef<{ on: boolean; seen: Set<string> } | null>(null);
-  const preview = (trackId: string, vel: number) => {
-    if (getEngine()?.status().playing) return;
-    const t = store.get().tracks.find((x) => x.id === trackId)!;
-    void ensureEngine().then((e) => e.noteOn(store.get().tracks.indexOf(t), stepNoteFor(t), vel / 127)).catch(() => {});
+  // ---------- top row: LENGTH and RES menus ----------
+  const setBars = (b: number) => {
+    b = lim(1, MAX_PATTERN_BARS, b);
+    if (b === bars) return;
+    store.edit(`Set ${block.name} to ${b} ${b === 1 ? 'bar' : 'bars'}`, (d) => setPatternBars(d as Song, bi, b));
+    setPage((p) => Math.min(p, Math.ceil((b * spBar) / cols) - 1));
+    say(`${block.name} is now ${b} ${b === 1 ? 'bar' : 'bars'} long.`);
   };
-  const applyPad = (trackId: string, i: number) => {
-    const p = paint.current!;
-    const key = `${trackId}:${i}`;
-    if (p.seen.has(key)) return;
-    p.seen.add(key);
-    store.edit('pad', (d) => {
-      const part = partOf(d.blocks[bi]!, trackId);
-      const at = part.steps.findIndex((s) => s.i === i);
-      if (p.on && at < 0) part.steps.push({ i, vel: velPreset, chance: 100, ratchet: 1, nudgeMs: 0 });
-      if (!p.on && at >= 0) part.steps.splice(at, 1);
-    });
-    if (p.on) preview(trackId, velPreset);
+  const lengthMenu = (el: Element) => {
+    const items: MenuItem[] = [{ header: 'GRID LENGTH (1/16 STEPS)' }];
+    for (const st of [8, 16, 24, 32])
+      items.push({
+        label: `${st} STEPS`,
+        checked: len === (st * spb) / 4,
+        action: () => store.edit(`Set ${block.name} to ${st} steps`, (d) => setPatternSteps(d as Song, bi, (st * spb) / 4)),
+      });
+    for (const add of [16, 32, 64])
+      items.push({
+        label: `+${add} STEPS (empty room)`,
+        action: () => store.edit(`Add ${add} steps to ${block.name}`, (d) => setPatternSteps(d as Song, bi, len + (add * spb) / 4)),
+      });
+    items.push({ header: 'BARS' });
+    for (const b of [1, 2, 3, 4, 6, 8, 12, 16]) items.push({ label: `${b} ${b === 1 ? 'BAR' : 'BARS'}`, checked: b === bars, action: () => setBars(b) });
+    openMenu(el, items);
   };
-  const padFrom = (el: Element | null) => {
-    const pad = el?.closest('.pl-pad[data-t]') as HTMLElement | null;
-    return pad ? { t: pad.dataset.t!, i: Number(pad.dataset.i) } : null;
-  };
-  const onDown = (e: React.PointerEvent) => {
-    const hit = padFrom(e.target as Element);
-    if (!hit) return;
-    e.preventDefault();
-    const t = song.tracks.find((x) => x.id === hit.t)!;
-    const lit = !!block.parts.find((p) => p.trackId === hit.t)?.steps.some((s) => s.i === hit.i);
-    setSelTrack(hit.t);
-    if (mode === 'edit') {
-      if (!lit) {
-        store.edit(`Add ${t.name} hit on step ${hit.i + 1}`, (d) => {
-          partOf(d.blocks[bi]!, hit.t).steps.push({ i: hit.i, vel: velPreset, chance: 100, ratchet: 1, nudgeMs: 0 });
+  const resMenu = (el: Element) => {
+    const item = (r: number): MenuItem => ({
+      label: resolutionName(r),
+      checked: r === spb,
+      action: () => {
+        let moved = 0;
+        store.edit(`Set ${block.name} steps to ${resolutionName(r)}`, (d) => {
+          moved = setResolution(d as Song, bi, r);
         });
-      }
-      setSelStep(hit);
-      preview(hit.t, velPreset);
-      return;
-    }
-    store.begin(`${lit ? 'Remove' : 'Add'} ${t.name} hits`);
-    paint.current = { on: !lit, seen: new Set() };
-    applyPad(hit.t, hit.i);
+        setPage(0);
+        say(
+          `${block.name} now has ${resolutionName(r)} pads.${moved > 0 ? ` ${moved} ${moved === 1 ? 'hit' : 'hits'} between the new pads moved to the pad before.` : ''}`,
+        );
+      },
+    });
+    openMenu(el, [{ header: 'STRAIGHT' }, ...RESOLUTIONS.filter((r) => [1, 2, 4, 8].includes(r)).map(item), { header: 'TRIPLETS' }, ...[3, 6, 12].map(item)]);
   };
-  const onMove = (e: React.PointerEvent) => {
-    if (!paint.current) return;
-    const hit = padFrom(document.elementFromPoint(e.clientX, e.clientY));
-    if (hit) applyPad(hit.t, hit.i);
+
+  // ---------- track strip actions (shared with PIANO GRID) ----------
+  const soundActions = (t: Track) => soundActionsFor(t, say);
+  const trackMenu = (t: Track, el: Element) => openTrackMenu(t, el, say);
+  const addTrack = () => {
+    const n = song.tracks.length + 1;
+    let id = '';
+    store.edit(`Add Track ${n}`, (d) => {
+      id = uniqueId('t', d.tracks.map((t) => t.id));
+      d.tracks.push(makeTrack(id, `Track ${n}`, NEW_COLORS[n % NEW_COLORS.length]!, { type: 'gm', id: 'gm', program: 1 }, true));
+    });
+    selectTrack(id);
+    requestAnimationFrame(() => gridRef.current?.scrollTo({ top: gridRef.current.scrollHeight, behavior: 'smooth' }));
+    openSoundPicker(id);
   };
-  const onUp = () => { if (paint.current) { paint.current = null; store.commit(); } };
-  useEffect(() => { window.addEventListener('pointerup', onUp); return () => window.removeEventListener('pointerup', onUp); });
+  const toggleRowSel = (t: Track) => {
+    const next = selTracks.includes(t.id) ? selTracks.filter((x) => x !== t.id) : [...selTracks, t.id];
+    setSelTracks(next);
+    setSel(next.length ? { from: 0, to: len } : { from: 0, to: 0 });
+    say(
+      next.length
+        ? `${next.length} ${next.length === 1 ? 'row' : 'rows'} selected (red). Ctrl+C copies, Ctrl+X cuts, Delete clears; Ctrl+click another colour bar to add it.`
+        : 'Row selection cleared.',
+    );
+  };
 
-  // ---------- Touch Mode action bar ----------
-  const clip = useRef<Step[] | null>(null);
-  useScreenActions({
-    copy: () => { clip.current = structuredClone(block.parts.find((p) => p.trackId === track.id)?.steps ?? []); },
-    paste: clip.current ? () => store.edit(`Paste hits onto ${track.name}`, (d) => {
-      const part = partOf(d.blocks[bi]!, track.id);
-      part.steps = structuredClone(clip.current!).filter((s) => s.i < d.blocks[bi]!.lengthSteps);
-    }) : undefined,
-    duplicate: block.lengthSteps < 64 ? () => store.edit(`Duplicate ${block.name} to ${(block.lengthSteps * 2) / 16} bars`, (d) => {
-      const b = d.blocks[bi]!;
-      for (const p of b.parts) {
-        p.steps = [...p.steps, ...p.steps.map((s) => ({ ...s, i: s.i + b.lengthSteps }))];
-        const beats = b.lengthSteps / b.stepsPerBeat;
-        p.notes = [...p.notes, ...p.notes.map((n) => ({ ...n, start: n.start + beats }))];
-      }
-      b.lengthSteps *= 2;
-    }) : undefined,
-    delete: () => store.edit(selStep ? `Delete step ${selStep.i + 1}` : `Clear ${track.name} in ${block.name}`, (d) => {
-      const part = partOf(d.blocks[bi]!, selStep?.t ?? track.id);
-      part.steps = selStep ? part.steps.filter((s) => s.i !== selStep.i) : [];
-    }),
-  }, [block, track, selStep, bi]);
-
-  // ---------- rows (kit pieces fold under their kit header) ----------
-  const rows: Array<{ kind: 'kit'; kitId: string } | { kind: 'track'; id: string }> = [];
-  const seenKits = new Set<string>();
-  for (const t of song.tracks) {
-    if (t.kitId && !seenKits.has(t.kitId)) { seenKits.add(t.kitId); rows.push({ kind: 'kit', kitId: t.kitId }); }
-    const kit = t.kitId ? song.kits.find((k) => k.id === t.kitId) : undefined;
-    if (!kit?.folded) rows.push({ kind: 'track', id: t.id });
-  }
-  const anySolo = song.tracks.some((t) => t.solo);
+  const showMix = view === 0 || view === 4;
+  const panelsInView = [0, 2, 3, 4].includes(view);
+  const pillW = Math.max(len, cols);
+  const rowSelected = (id: string) => !selTracks.length || selTracks.includes(id);
+  const bypassAll = song.console.fxBypassAll === true;
   const mutes = song.tracks.filter((t) => t.mute).length;
-  const bypass = song.console.fxBypassAll === true;
-  const perform = touch && grid === 'perform';
 
-  const footer = (
-<div className="build-foot">
-          <ChromeButton onClick={() => wrapRef.current?.scrollBy({ top: -(padPx + 3) * 2, behavior: 'smooth' })} aria-label="Scroll tracks up">▲</ChromeButton>
-          <ChromeButton onClick={() => wrapRef.current?.scrollBy({ top: (padPx + 3) * 2, behavior: 'smooth' })} aria-label="Scroll tracks down">▼</ChromeButton>
-          <ChromeButton onClick={() => setColors(colors === 'track' ? 'random' : colors === 'random' ? 'velocity' : 'track')}
-            data-hint="Pad colours: the track's colour, random colours, or brightness by velocity.">COLORS: {colors.toUpperCase()}</ChromeButton>
-          <ChromeButton disabled={!mutes} onClick={() => store.edit('Clear all mutes', (d) => d.tracks.forEach((t) => { t.mute = false; }))}
-            data-hint="Unmute every track (Ctrl+Alt+M).">CLEAR ALL MUTES{mutes ? ` (${mutes})` : ''}</ChromeButton>
-          <ChromeButton disabled={!anySolo} onClick={() => store.edit('Clear solos', (d) => d.tracks.forEach((t) => { t.solo = false; }))}>CLEAR SOLOS</ChromeButton>
-          <ToggleChip label={bypass ? 'ALL FX DISABLED' : 'DISABLE ALL FX'} showState={false} tone="hc" on={bypass}
-            hint="Turns every effect off to compare (Ctrl+Alt+B). Sends stay as they are."
-            onToggle={() => store.edit(bypass ? 'Turn effects back on' : 'Disable all FX', (d) => { d.console.fxBypassAll = !bypass; })} />
-        </div>
-  );
-
+  // ---------- render ----------
   return (
-    <div className={`build${touch ? ' touch' : ''}${padPx < 58 ? ' compact' : ''}`}>
-      <div className="build-main">
-        <div className="toolbar">
-          <label className="grp">
-            <span className="lab">PATTERN</span>
-            <input className="input" value={block.name} aria-label="Pattern name"
-              onChange={(e) => store.edit(`Rename Pattern to ${e.target.value}`, (d) => { d.blocks[bi]!.name = e.target.value; })} />
-          </label>
-          {!perform && (<>
-          <span className="grp">
-            <span className="lab">LENGTH</span>
-            {[16, 32, 64].map((n) => (
-              <ChromeButton key={n} on={block.lengthSteps === n} onClick={() => { store.edit(`Set ${block.name} to ${n / 16} bar${n > 16 ? 's' : ''}`, (d) => { d.blocks[bi]!.lengthSteps = n; }); setPage(0); }}>
-                {n / 16} BAR{n > 16 ? 'S' : ''}
-              </ChromeButton>
-            ))}
-          </span>
-          {pages > 1 && (
-            <span className="grp">
-              <span className="lab">STEPS</span>
-              {Array.from({ length: pages }, (_, p) => (
-                <ChromeButton key={p} on={p === pg} onClick={() => setPage(p)}>{p * cols + 1}–{p * cols + cols}</ChromeButton>
-              ))}
-            </span>
-          )}
-          <span className="grp">
-            <span className="lab">PADS</span>
-            <ChromeButton on={mode === 'toggle'} onClick={() => { setMode('toggle'); setSelStep(null); }} data-hint="Tap or drag across pads to add or remove hits.">ADD / REMOVE</ChromeButton>
-            <ChromeButton on={mode === 'edit'} onClick={() => setMode('edit')} data-hint="Tap a pad to shape that hit: velocity, chance, ratchet and nudge.">EDIT A STEP</ChromeButton>
-          </span>
-          </>)}
-          {touch && (
-            <span className="grp">
-              <span className="lab">GRID</span>
-              {(Object.keys(GRID) as GridSize[]).map((g) => <ChromeButton key={g} on={grid === g} onClick={() => { setGrid(g); setPage(0); }}>{GRID[g].label}</ChromeButton>)}
-            </span>
-          )}
-          {touch && (
-            <span className="grp">
-              <span className="lab">NEW HITS</span>
-              {[64, 100, 127].map((v) => <ChromeButton key={v} on={velPreset === v} onClick={() => setVelPreset(v)}>{v}</ChromeButton>)}
-            </span>
-          )}
+    <div ref={rootRef} className={`bg${touch ? ' touch' : ''}${compact ? ' compact' : ''}`} style={{ '--strip': `${stripW}px` } as CSSProperties}>
+      {/* VIEW row, then PAGE / PAD ZOOM / LENGTH / RES */}
+      <div className="bg-top">
+        <div className="bg-views" role="radiogroup" aria-label="View">
+          {VIEWS.map((v, i) => (
+            <ChromeButton key={v} className="view" on={view === i} onClick={() => setView(i)} data-hint={`VIEW ${i + 1} (Alt+${i + 1}): ${v}.`}>
+              {i + 1} {v}
+            </ChromeButton>
+          ))}
         </div>
+        {!perform && (
+          <div className="bg-ctl">
+            <span className="bg-stepper" data-hint="Which bars of the Pattern the pads show.">
+              <ChromeButton className="small" aria-label="Previous page" disabled={pg <= 0} onClick={() => setPage(pg - 1)}>
+                ◀
+              </ChromeButton>
+              <Lcd
+                label="SHOWING"
+                size={17}
+                value={(() => {
+                  const fb = Math.floor(first / spBar) + 1,
+                    lb = Math.min(Math.ceil(bars), Math.floor((first + cols - 1) / spBar) + 1);
+                  return `${fb === lb ? `BAR ${fb}` : `BARS ${fb}-${lb}`} / ${Math.ceil(bars)}`;
+                })()}
+              />
+              <ChromeButton className="small" aria-label="Next page" disabled={pg >= pageCount - 1} onClick={() => setPage(pg + 1)}>
+                ▶
+              </ChromeButton>
+            </span>
+            <span className="bg-stepper" data-hint="How much of the Pattern the pads show at once.">
+              <ChromeButton
+                className="small"
+                aria-label="Show more bars"
+                disabled={overview || big || padZoom >= maxZoom || cols >= Math.min(cap, len)}
+                onClick={() => setPadZoom(padZoom + 1)}
+              >
+                −
+              </ChromeButton>
+              <Lcd label="PAD ZOOM" size={17} value={cols / spBar < 1 ? '½ BAR' : `${cols / spBar} ${cols / spBar === 1 ? 'BAR' : 'BARS'}`} />
+              <ChromeButton className="small" aria-label="Show fewer bars" disabled={overview || big || padZoom <= 0} onClick={() => setPadZoom(padZoom - 1)}>
+                +
+              </ChromeButton>
+            </span>
+            <span className="bg-stepper">
+              <ChromeButton className="small" aria-label="Pattern one bar shorter" data-hint="Pattern one bar shorter." disabled={bars <= 1} onClick={() => setBars(Math.ceil(bars) - 1)}>
+                −
+              </ChromeButton>
+              <button className="pl-lcd bg-lcd lcd-btn" onClick={(e) => lengthMenu(e.currentTarget)} data-hint="Pattern length in bars. Tap to pick 1 to 16 bars." aria-label="Pattern length">
+                <span className="pl-lcd-l">LENGTH ▾</span>
+                <span className="pl-lcd-v" style={{ fontSize: 17 }}>
+                  {len % spBar === 0 ? `${bars} ${bars === 1 ? 'BAR' : 'BARS'}` : `${(len * 16) / spBar} STEPS`}
+                </span>
+              </button>
+              <ChromeButton className="small" aria-label="Pattern one bar longer" data-hint="Pattern one bar longer (up to 16 bars)." disabled={bars >= MAX_PATTERN_BARS} onClick={() => setBars(Math.floor(bars) + 1)}>
+                +
+              </ChromeButton>
+            </span>
+            <button className="pl-lcd bg-lcd lcd-btn res" onClick={(e) => resMenu(e.currentTarget)} data-hint="RES: how long each pad is (1/4 to 1/32, and triplets)." aria-label="Step size">
+              <span className="pl-lcd-l">RES ▾</span>
+              <span className="pl-lcd-v" style={{ fontSize: 17 }}>
+                {resolutionName(spb)}
+              </span>
+            </button>
+          </div>
+        )}
+      </div>
 
-        {touch && !perform && footer}
-        <div className="gridwrap" ref={wrapRef} style={{ height: boxH, maxHeight: 'none' }}>
-          {perform ? (
-            <PerformPads tracks={song.tracks} size={padPx} velocity={velPreset} />
-          ) : (
-          <div className="pgrid" ref={gridRef} onPointerDown={onDown} onPointerMove={onMove}
-            style={{ '--pad': `${padPx}px`, '--cols': cols } as CSSProperties}
-            data-hint="Tap a pad to add a hit; drag across pads to paint several. Space plays.">
-            <div className={`prow head${perform ? ' perform' : ''}`}>
-              {!perform && <div className="strip-h">TRACKS</div>}
-              {Array.from({ length: cols }, (_, c) => <div key={c} className={(pg * cols + c) % 4 === 0 ? 'beat' : ''}>{pg * cols + c + 1}</div>)}
+      {/* KEY · FROM NOTES, PATTERN NAME, + NEW, COPY */}
+      <div className="bg-head">
+        <span className="bg-key">KEY: {keyName(song.notebook.key).toUpperCase()} · FROM NOTES</span>
+        <label className="bg-name">
+          <span>PATTERN NAME</span>
+          <input
+            className="input"
+            value={block.name}
+            aria-label="Pattern name"
+            data-hint="PATTERN NAME: tap and type a name (Verse, Chorus...), Enter keeps it."
+            onChange={(e) => store.edit(`Rename Pattern to ${e.target.value}`, (d) => void (d.blocks[bi]!.name = e.target.value))}
+            onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+          />
+        </label>
+        <ChromeButton
+          data-hint="+ NEW: a new empty Pattern (it plays after this one in the list)."
+          onClick={() => {
+            let nb = 0;
+            store.edit('New Pattern', (d) => {
+              nb = newPattern(d as Song);
+            });
+            selectPattern(nb);
+          }}
+        >
+          + NEW
+        </ChromeButton>
+        <ChromeButton
+          data-hint="COPY: a copy of this Pattern to change (the original stays)."
+          onClick={() => {
+            let nb = 0;
+            store.edit(`Copy ${block.name}`, (d) => {
+              nb = copyPattern(d as Song, bi);
+            });
+            selectPattern(nb);
+          }}
+        >
+          COPY
+        </ChromeButton>
+      </div>
+
+      {perform ? (
+        <PerformPads tracks={playable} velocity={velPreset} width={width} onHit={audition} />
+      ) : (
+        <>
+          {/* the position bar: which part of the Pattern the pads show; green = playhead, amber = cursor */}
+          <div className="bg-posrow">
+            <div
+              className="bg-posbar"
+              style={{ width: padsW, marginLeft: stripW + 14 }}
+              data-hint="Slide left and right through the Pattern."
+              onPointerDown={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                const go = (x: number) => setPage(lim(0, pageCount - 1, Math.floor((((x - r.left) / r.width) * pillW) / cols)));
+                go(e.clientX);
+                e.currentTarget.setPointerCapture(e.pointerId);
+                e.currentTarget.onpointermove = (m) => go(m.clientX);
+                e.currentTarget.onpointerup = (u) => {
+                  (u.currentTarget as HTMLElement).onpointermove = null;
+                };
+              }}
+            >
+              <span className="pill" style={{ left: `${(first / pillW) * 100}%`, width: `${(Math.min(cols, len - first) / pillW) * 100}%` }} />
+              <span className="cur" style={{ left: `${(Math.min(cursor, pillW) / pillW) * 100}%` }} />
+              <span className="play" style={{ display: 'none' }} />
             </div>
+          </div>
+
+          <div
+            ref={gridRef}
+            className="bg-grid"
+            style={{ maxHeight: RULER + visibleRows * (rowH + ROW_GAP) + 4 }}
+            data-hint="Tap a pad to turn the step on (it uses the velocity preset). Hold SHIFT and drag along the row to draw a run."
+          >
+            {/* step ruler: tap = cursor, drag = select */}
+            <div className="bg-rulerrow" style={{ height: RULER }}>
+              <div className="bg-corner" style={{ width: stripW + 14 }} />
+              <div
+                className="bg-ruler"
+                style={{ width: padsW }}
+                onPointerDown={rulerDown}
+                onPointerMove={rulerMove}
+                onPointerUp={rulerUp}
+                data-hint="Step ruler: tap to set where Ctrl+V pastes; drag to select bars."
+                aria-label="Step ruler"
+              >
+                {hasSel && sel.to > first && sel.from < first + cols && (
+                  <span
+                    className={`sel${selTracks.length ? ' rows' : ''}`}
+                    style={{ left: padX(Math.max(0, sel.from - first)), width: padX(Math.min(cols, sel.to - first)) - padX(Math.max(0, sel.from - first)) - PAD_GAP }}
+                  />
+                )}
+                {Array.from({ length: cols }, (_, c) => {
+                  const st = first + c;
+                  const label = narrow
+                    ? st % spb === 0
+                      ? `${Math.floor(st / spBar) + 1}.${Math.floor(st / spb) % 4 + 1}`
+                      : ''
+                    : cols <= 16 || st % 2 === 0
+                      ? String(st + 1)
+                      : '';
+                  return (
+                    <span
+                      key={c}
+                      data-c={c}
+                      className={`n${Math.floor(st / spb) % 2 ? ' odd' : ''}${narrow && label ? ' lbl' : ''}${narrow && st % spBar === 0 ? ' bar' : ''}`}
+                      style={{ left: padX(c), width: padX(c + 1) - padX(c) - PAD_GAP }}
+                    >
+                      {label}
+                    </span>
+                  );
+                })}
+                {cursor >= first && cursor <= first + cols && <i className="cursor" style={{ left: padX(cursor - first) - PAD_GAP / 2 }} />}
+              </div>
+            </div>
+
             {rows.map((r) => {
-              if (r.kind === 'kit') {
-                const kit = song.kits.find((k) => k.id === r.kitId);
-                if (perform) return null;
+              if (r.kind === 'kit')
                 return (
-                  <div key={r.kitId} className="kithead">
-                    <ChromeButton onClick={() => store.edit(`${kit?.folded ? 'Unfold' : 'Fold'} ${kit?.name ?? 'kit'}`, (d) => { const k = d.kits.find((x) => x.id === r.kitId); if (k) k.folded = !k.folded; })}
-                      aria-label={kit?.folded ? 'Show kit pieces' : 'Hide kit pieces'}>{kit?.folded ? '▸' : '▾'}</ChromeButton>
-                    <span>{(() => { const first = song.tracks.find((x) => x.kitId === r.kitId); return first ? instrumentLabel(first.instrument, manifest) : kit?.name ?? 'Kit'; })()}</span>
-                    <span className="badge kit">KIT</span>
+                  <div key={`kit-${r.kitId}`} className="bg-row" style={{ height: rowH, marginBottom: ROW_GAP }}>
+                    <button
+                      className="bg-kit"
+                      style={{ width: stripW, height: Math.min(rowH, 46) }}
+                      data-hint="Drum kit: tap to fold or show its pieces."
+                      onClick={() =>
+                        store.edit(`${r.folded ? 'Unfold' : 'Fold'} ${r.name}`, (d) => {
+                          const k = d.kits.find((x) => x.id === r.kitId);
+                          if (k) k.folded = !k.folded;
+                        })
+                      }
+                    >
+                      {r.folded ? '▸' : '▾'}&nbsp; {r.name.toUpperCase()}
+                    </button>
                   </div>
                 );
-              }
-              const t = song.tracks.find((x) => x.id === r.id)!;
+              const t = r.t;
               const part = block.parts.find((p) => p.trackId === t.id);
               const silenced = anySolo ? !t.solo : t.mute;
+              const lane = t.pitched && !t.kitId && !!part?.notes.length;
               return (
-                <div key={t.id} className={`prow${perform ? ' perform' : ''}${silenced ? ' silenced' : ''}`}>
-                  {!perform && <TrackStrip song={song} t={t} manifest={manifest} selected={t.id === track.id} bypass={bypass} onSelect={() => setSelTrack(t.id)} />}
-                  {Array.from({ length: cols }, (_, c) => {
-                    const i = pg * cols + c;
-                    const st = part?.steps.find((s) => s.i === i);
-                    const color = colors === 'random' ? randomColor(t.id, i) : t.color;
-                    const shown = st && colors === 'velocity' ? `color-mix(in srgb, ${color} ${Math.round(20 + (st.vel / 127) * 80)}%, #000)` : color;
-                    const sel = selStep?.t === t.id && selStep.i === i;
-                    return (
-                      <div key={c} role="button" aria-pressed={!!st} aria-label={`${t.name} step ${i + 1}`} data-t={t.id} data-i={i} data-c={c}
-                        className={`pl-pad${Math.floor(i / 4) % 2 ? ' alt' : ''}${st ? ' lit' : ''}${sel ? ' sel' : ''}`} style={{ '--c': shown } as CSSProperties}>
-                        {st && (st.ratchet > 1 || st.chance < 100) && <span className="rt">{st.ratchet > 1 ? `×${st.ratchet}` : ''}{st.chance < 100 ? ` ${st.chance}%` : ''}</span>}
-                      </div>
-                    );
-                  })}
+                <div key={t.id} className={`bg-row${silenced ? ' silenced' : ''}`} style={{ height: rowH, marginBottom: ROW_GAP }}>
+                  <Strip
+                    t={t}
+                    song={song}
+                    w={stripW}
+                    h={rowH}
+                    inKit={r.inKit}
+                    compact={compact}
+                    touch={touch}
+                    selected={t.id === track.id}
+                    rowSel={selTracks.includes(t.id)}
+                    label={instrumentLabel(t.instrument, manifest)}
+                    bypass={bypass}
+                    onSelect={() => selectTrack(t.id)}
+                    onRowSel={() => toggleRowSel(t)}
+                    onSound={() => openSoundPicker(t.id, soundActions(t))}
+                    onMenu={(el) => trackMenu(t, el)}
+                    say={say}
+                  />
+                  <span className="bg-sp" />
+                  {lane ? (
+                    <NoteLane
+                      block={block}
+                      t={t}
+                      first={first}
+                      cols={cols}
+                      spb={spb}
+                      pitch={pitch}
+                      w={padsW}
+                      h={rowH}
+                      onSelect={() => selectTrack(t.id)}
+                      onOpen={() => {
+                        selectTrack(t.id);
+                        setPianoTrack(t.id);
+                        onGo?.('piano');
+                      }}
+                    />
+                  ) : (
+                    <div
+                      className="bg-pads"
+                      style={{ width: padsW, height: rowH }}
+                      onPointerDown={padsDown(t)}
+                      onPointerMove={padsMove}
+                      onPointerUp={padsUp}
+                      onPointerCancel={padsUp}
+                    >
+                      {Array.from({ length: cols }, (_, c) => {
+                        const i = first + c;
+                        const st = part?.steps.find((x) => x.i === i);
+                        const color = padColors === 'random' ? randomColor(t.id, i) : t.color;
+                        const shown = st && padColors === 'velocity' ? `color-mix(in srgb, ${color} ${Math.round(20 + (st.vel / 127) * 80)}%, #000)` : color;
+                        const marked = hasSel && i >= sel.from && i < sel.to && rowSelected(t.id);
+                        const x0 = padX(c);
+                        return (
+                          <div
+                            key={c}
+                            role="button"
+                            aria-pressed={!!st}
+                            aria-label={`${t.name} step ${i + 1}`}
+                            data-c={c}
+                            className={`pl-pad${Math.floor(i / spb) % 2 ? ' alt' : ''}${st ? ' lit' : ''}${t.id === track.id && i === selStep ? ' sel' : ''}${marked ? (selTracks.length ? ' mark rows' : ' mark') : ''}${ghosts.has(`${t.id}:${i}`) ? ' ghost' : ''}`}
+                            style={{ left: x0, width: Math.max(1, padX(c + 1) - x0 - PAD_GAP), top: (rowH - sq) / 2, height: sq, '--c': shown } as CSSProperties}
+                            onClick={() => padClicked(t, i)}
+                          >
+                            {st && (st.ratchet > 1 || st.chance < 100) && sq >= 30 && (
+                              <span className="rt">
+                                {st.ratchet > 1 ? `×${st.ratchet}` : ''}
+                                {st.chance < 100 ? ` ${st.chance}%` : ''}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                      {/* bar lines: half bar thin, bar, 4 bars green */}
+                      {Array.from({ length: cols - 1 }, (_, k) => {
+                        const c = k + 1,
+                          st = first + c;
+                        const cls = st % (spBar * 4) === 0 ? 'b4' : st % (spBar * 2) === 0 ? 'b2' : st % spBar === 0 ? 'b1' : st % (spBar / 2) === 0 && cols > 8 ? 'bh' : '';
+                        return cls ? <i key={`l${c}`} className={`bl ${cls}`} style={{ left: padX(c) - PAD_GAP / 2 }} /> : null;
+                      })}
+                      {cursor > first && cursor < first + cols && <i className="bl cur" style={{ left: padX(cursor - first) - PAD_GAP / 2 }} />}
+                    </div>
+                  )}
                 </div>
               );
             })}
           </div>
+        </>
+      )}
+
+      {/* tools row */}
+      <div className="bg-tools">
+        <span className="bg-scroll">
+          <ChromeButton aria-label="Scroll tracks up" onClick={() => gridRef.current?.scrollBy({ top: -(rowH + ROW_GAP) * 4, behavior: 'smooth' })}>
+            ▲
+          </ChromeButton>
+          <ChromeButton aria-label="Scroll tracks down" onClick={() => gridRef.current?.scrollBy({ top: (rowH + ROW_GAP) * 4, behavior: 'smooth' })}>
+            ▼
+          </ChromeButton>
+        </span>
+        <ChromeButton onClick={addTrack} data-hint="+ ADD TRACK: a new track; pick its sound.">
+          + ADD TRACK
+        </ChromeButton>
+        <span className="bt-anchor">
+          <ChromeButton
+            data-beat-tools
+            on={tools}
+            onClick={() => setTools(!tools)}
+            data-hint="BEAT TOOLS: Euclid rhythms for this track, and FILL / VARIATION Patterns."
+          >
+            BEAT TOOLS
+          </ChromeButton>
+          {tools && (
+            <BeatTools
+              song={song}
+              bi={bi}
+              trackId={track.id}
+              velocity={velPreset}
+              touch={touch}
+              onClose={() => setTools(false)}
+              selectPattern={selectPattern}
+              say={say}
+            />
           )}
-        </div>
-
-        {/* Footer controls: in the app footer on desktop; under the toolbar in Touch Mode (its footer holds the action bar). */}
-        {!touch && footSlot && createPortal(footer, footSlot)}
+        </span>
+        {!touch && showMix && (
+          <span className="bg-colors" role="radiogroup" aria-label="Pad colors">
+            <span className="plate">PAD COLORS</span>
+            {(['track', 'random', 'velocity'] as const).map((c) => (
+              <ChromeButton
+                key={c}
+                className="small"
+                on={padColors === c}
+                onClick={() => setPadColors(c)}
+                data-hint={c === 'velocity' ? 'PAD COLORS VELOCITY: brighter pads play harder.' : `PAD COLORS ${c.toUpperCase()}.`}
+              >
+                {c.toUpperCase()}
+              </ChromeButton>
+            ))}
+          </span>
+        )}
+        {showMix && (
+          <span className="bg-mix">
+            <ChromeButton
+              className={mutes ? 'amber' : ''}
+              on={mutes > 0}
+              onClick={() => store.edit('Clear all mutes', (d) => d.tracks.forEach((t) => (t.mute = false)))}
+              data-hint="CLEAR ALL MUTES: unmute every track."
+            >
+              CLEAR ALL MUTES
+            </ChromeButton>
+            <ChromeButton onClick={() => store.edit('Clear solos', (d) => d.tracks.forEach((t) => (t.solo = false)))} data-hint="CLEAR SOLOS: un-solo every track.">
+              CLEAR SOLOS
+            </ChromeButton>
+            <ChromeButton
+              className={bypassAll ? 'pink' : ''}
+              on={bypassAll}
+              onClick={() => store.edit(bypassAll ? 'Turn effects back on' : 'Disable all FX', (d) => void (d.console.fxBypassAll = !bypassAll))}
+              data-hint="DISABLE ALL FX: turns every effect off to compare (Ctrl+Alt+B). Sends stay as they are."
+            >
+              DISABLE ALL FX
+            </ChromeButton>
+          </span>
+        )}
+        {panelsInView && (
+          <ChromeButton className="bg-fold" onClick={() => setFolded(!folded)} data-hint="Fold the panels below the pads away for more pad room (tap again to bring them back).">
+            {folded ? '▸ SHOW PANELS' : '▾ HIDE PANELS'}
+          </ChromeButton>
+        )}
       </div>
 
-      <Inspector song={song} block={block} blockIndex={bi} track={track} selStep={mode === 'edit' ? selStep : null}
-        velPreset={velPreset} setVelPreset={setVelPreset} manifest={manifest} />
+      {!perform && (
+        <BuildPanels
+          song={song}
+          block={block}
+          bi={bi}
+          track={track}
+          step={selStep}
+          view={view}
+          folded={folded}
+          width={width}
+          velPreset={velPreset}
+          setVelPreset={setVelPresetPref}
+          velScopeAll={velScopeAll}
+          setVelScopeAll={setVelScopeAll}
+          say={say}
+        />
+      )}
     </div>
   );
 }
 
-function TrackStrip({ song, t, manifest, selected, bypass, onSelect }: {
-  song: Song; t: Song['tracks'][number]; manifest: Manifest | null; selected: boolean; bypass: boolean; onSelect: () => void;
+/** A track strip (Windows: colour bar, name + sound + badges, then volume, E, M, S, ⋯ from the right). */
+function Strip(p: {
+  t: Track;
+  song: Song;
+  w: number;
+  h: number;
+  inKit: boolean;
+  compact: boolean;
+  touch: boolean;
+  selected: boolean;
+  rowSel: boolean;
+  label: string;
+  bypass: boolean;
+  onSelect: () => void;
+  onRowSel: () => void;
+  onSound: () => void;
+  onMenu: (el: Element) => void;
+  say: (m: string) => void;
 }) {
-  const feel = t.groove.swingOn || t.groove.humanOn;
+  const { t } = p;
+  const long = useRef<number>(0);
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const down = (e: RPE<HTMLDivElement>) => {
+    if ((e.target as Element).closest('.bg-sbtn')) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    if ((e.ctrlKey || e.metaKey) && (e.clientX - r.left) / zoomOf() < 24 + (p.inKit ? 12 : 0)) {
+      p.onRowSel();
+      return;
+    }
+    if (e.button === 2) return;
+    p.onSelect();
+    start.current = { x: e.clientX, y: e.clientY };
+    window.clearTimeout(long.current);
+    long.current = window.setTimeout(() => {
+      start.current = null;
+      p.onSound();
+    }, 550);
+  };
+  const cancel = () => {
+    window.clearTimeout(long.current);
+    start.current = null;
+  };
+  const move = (e: RPE<HTMLDivElement>) => {
+    if (start.current && Math.hypot(e.clientX - start.current.x, e.clientY - start.current.y) > 10) cancel();
+  };
+  const frozen = !!t.freeze && frozenBlockFiles(t).size > 0;
+  const arp = t.pitched && arpOf(t).on;
+  const badges: [string, string][] = [];
+  if (p.inKit) badges.push(['KIT', 'kit']);
+  if (t.quickEq.lowCutOn && !p.bypass) badges.push(['LC', 'lc']);
+  if (t.quickEq.highCutOn && !p.bypass) badges.push(['HC', 'hc']);
+  if (t.groove.swingOn || t.groove.humanOn) badges.push(['FEEL', 'feel']);
+  if (arp) badges.push(['ARP', 'feel']);
+  if (frozen) badges.push(['FROZEN', 'frozen']);
+  if (t.originalInstrument) badges.push(['VST3', 'vst']);
+  const btn = Math.min(p.touch ? 48 : 34, p.h - 4);
   return (
-    <div className={`tstrip${selected ? ' sel' : ''}`} onClick={onSelect} data-hint={`Select ${t.name}.`}>
-      <span className="chip" style={{ background: t.color }} />
-      <div className="tinfo">
-        <div className="nm">{t.name}</div>
-        <div className="in">{instrumentLabel(t.instrument, manifest)}</div>
-        <div className="bd">
-          {t.kitId && <span className="badge kit">KIT</span>}
-          {t.quickEq.lowCutOn && !bypass && <span className="badge lc">LC</span>}
-          {t.quickEq.highCutOn && !bypass && <span className="badge hc">HC</span>}
-          {feel && <span className="badge feel">FEEL</span>}
-          {t.originalInstrument && <span className="badge vst" title="VST3 on Windows; a built-in sound here">VST3</span>}
+    <div
+      className={`bg-strip${p.selected ? ' sel' : ''}${p.rowSel ? ' rowsel' : ''}${p.inKit ? ' inkit' : ''}`}
+      style={{ width: p.w, height: p.h, '--c': t.color, '--btn': `${btn}px` } as CSSProperties}
+      onPointerDown={down}
+      onPointerUp={cancel}
+      onPointerLeave={cancel}
+      onPointerMove={move}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        cancel();
+        p.onSound();
+      }}
+      onDoubleClick={(e) => {
+        if ((e.target as Element).closest('.bg-sbtn')) return;
+        cancel();
+        p.onSound();
+      }}
+      data-hint="Right-click (or long-press) a track name to choose its sound. Ctrl+click the colour bar selects the whole row."
+    >
+      <i className="cbar" />
+      <div className="txt">
+        <div className="nm">
+          <b>{t.name}</b>
+          {badges.map(([b, c]) => (
+            <span key={b} className={`badge ${c}`}>
+              {b}
+            </span>
+          ))}
         </div>
+        {!p.compact && <div className="in">{p.label}</div>}
       </div>
-      <div className="ms" onClick={(e) => e.stopPropagation()}>
-        <ToggleChip label="M" showState={false} tone="mute" on={t.mute} hint={`Mute ${t.name}`} ariaLabel={`Mute ${t.name}`}
-          onToggle={() => store.edit(`${t.mute ? 'Unmute' : 'Mute'} ${t.name}`, (d) => { const x = d.tracks.find((y) => y.id === t.id)!; x.mute = !x.mute; })} />
-        <ToggleChip label="S" showState={false} tone="solo" on={t.solo} hint={`Solo ${t.name}`} ariaLabel={`Solo ${t.name}`}
-          onToggle={() => store.edit(`${t.solo ? 'Unsolo' : 'Solo'} ${t.name}`, (d) => { const x = d.tracks.find((y) => y.id === t.id)!; x.solo = !x.solo; })} />
+      <div className="bg-sbtns">
+        <VolKnob t={t} size={Math.min(p.touch ? 60 : 50, p.h - 2)} say={p.say} />
+        <TrackButtons t={t} bypass={p.bypass} say={p.say} onMenu={p.onMenu} />
       </div>
-      <span className="sr">{song.tracks.indexOf(t) + 1}</span>
     </div>
   );
 }
 
-/** Perform 4×4: big finger pads that play each track's sound live (recording comes later). */
-function PerformPads({ tracks, size, velocity }: { tracks: Song['tracks']; size: number; velocity: number }) {
-  const play = (i: number, on: boolean) => {
-    const t = tracks[i];
-    if (!t) return;
-    void ensureEngine().then((e) => (on ? e.noteOn(i, stepNoteFor(t), velocity / 127) : e.noteOff(i, stepNoteFor(t)))).catch(() => {});
-  };
+/** A tonal track with notes in this Pattern shows its notes, not pads (Windows `notelane::shows`). */
+function NoteLane(p: {
+  block: Block;
+  t: Track;
+  first: number;
+  cols: number;
+  spb: number;
+  pitch: number;
+  w: number;
+  h: number;
+  onSelect: () => void;
+  onOpen: () => void;
+}) {
+  const notes = p.block.parts.find((x) => x.trackId === p.t.id)?.notes ?? [];
+  let lo = Math.min(...notes.map((n) => n.pitch)),
+    hi = Math.max(...notes.map((n) => n.pitch));
+  if (hi - lo < 12) {
+    const mid = (hi + lo) / 2;
+    lo = Math.floor(mid - 6);
+    hi = lo + 12;
+  }
+  const span = hi - lo + 1,
+    nh = Math.max(5, (p.h - 8) / span);
+  const lastTap = useRef(0);
+  return (
+    <div
+      className="bg-lane"
+      style={{ width: p.w, height: p.h, '--c': p.t.color } as CSSProperties}
+      role="button"
+      aria-label={`${p.t.name}: ${notes.length} notes. Double-tap to edit them in PIANO GRID.`}
+      data-hint="Notes: this track plays notes here. Double-tap (or double-click) to edit them in PIANO GRID."
+      onPointerDown={() => {
+        const now = performance.now();
+        if (now - lastTap.current < 350) p.onOpen();
+        else p.onSelect();
+        lastTap.current = now;
+      }}
+    >
+      {notes.map((n, k) => {
+        const x = (n.start * p.spb - p.first) * p.pitch,
+          w = Math.max(3, n.length * p.spb * p.pitch - 2);
+        if (x + w < 0 || x > p.cols * p.pitch) return null;
+        return <i key={k} style={{ left: x, width: w, top: 4 + (hi - n.pitch) * ((p.h - 8 - nh) / Math.max(1, span - 1)), height: nh }} />;
+      })}
+    </div>
+  );
+}
+
+/** PERFORM: 4×4 finger pads, pad 1 bottom-left like hardware; they play the tracks in order. */
+function PerformPads({ tracks, velocity, width, onHit }: { tracks: Track[]; velocity: number; width: number; onHit: (t: Track, v: number) => void }) {
+  const size = Math.min(110, Math.floor((width - 30) / 4));
   return (
     <div className="perform-pads" style={{ '--fp': `${size}px` } as CSSProperties} data-hint="Finger pads: tap to play each track's sound.">
-      {tracks.slice(0, 16).map((t, i) => (
-        <button key={t.id} className="fpad" style={{ '--c': t.color } as CSSProperties} aria-label={`Play ${t.name}`}
-          onPointerDown={(e) => { e.currentTarget.classList.add('down'); play(i, true); }}
-          onPointerUp={(e) => { e.currentTarget.classList.remove('down'); play(i, false); }}
-          onPointerLeave={(e) => { if (e.currentTarget.classList.contains('down')) { e.currentTarget.classList.remove('down'); play(i, false); } }}>
-          <span>{t.name}</span>
-        </button>
-      ))}
+      {Array.from({ length: 16 }, (_, k) => {
+        const i = (3 - Math.floor(k / 4)) * 4 + (k % 4); // top row = pads 13–16
+        const t = tracks[i];
+        return (
+          <button
+            key={k}
+            className={`fpad${t ? '' : ' empty'}`}
+            disabled={!t}
+            style={{ '--c': t?.color ?? '#26282D' } as CSSProperties}
+            aria-label={t ? `Pad ${i + 1}: play ${t.name}` : `Pad ${i + 1}`}
+            onPointerDown={(e) => {
+              if (!t) return;
+              e.currentTarget.classList.add('down');
+              onHit(t, velocity);
+            }}
+            onPointerUp={(e) => e.currentTarget.classList.remove('down')}
+            onPointerLeave={(e) => e.currentTarget.classList.remove('down')}
+          >
+            <span>
+              {i + 1}
+              {t ? ` · ${t.name}` : ''}
+            </span>
+          </button>
+        );
+      })}
     </div>
   );
 }

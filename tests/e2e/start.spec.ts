@@ -26,8 +26,7 @@ test('power-up plays, can be skipped, and START opens a template with its tempo,
   await page.getByRole('button', { name: /^NOTES\s*F11$/ }).click();
   await expect(page.getByLabel('Mix style')).toHaveValue('Hip-Hop/Trap');
   await page.getByRole('button', { name: /BEAT GRID/ }).click();
-  await page.locator('.tstrip', { hasText: 'Bass Drum' }).click();
-  await expect(page.getByLabel('Sound')).toHaveValue('kit:2');
+  await expect(page.locator('.bg-strip', { hasText: 'Bass Drum' })).toContainText('Kit 2 · 808');
 });
 
 test('reduce animations skips the power-up', async ({ page }) => {
@@ -42,7 +41,7 @@ test('1989 Mode: 16 GM tracks, Parts and green LCDs', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: '1989 MODE' }).click();
   await page.getByTestId('new-song').click();
-  await expect(page.locator('.tstrip')).toHaveCount(16);
+  await expect(page.locator('.bg-strip')).toHaveCount(16);
   await expect(page.locator('.pl-lcd', { hasText: 'PART' })).toBeVisible();
   await expect(page.locator('html')).toHaveClass(/mode-1989/);
 });
@@ -114,8 +113,8 @@ test('import a MIDI file', async ({ page }) => {
   await expect(page.locator('.clip')).toHaveCount(1);
   await expect(page.locator('.lcds')).toContainText('100');
   await page.keyboard.press('F6');
-  await expect(page.locator('.tstrip')).toHaveCount(5); // 4 kit pieces + the piano channel
-  await expect(page.locator('.tstrip', { hasText: 'Acoustic Grand Piano' })).toHaveCount(1);
+  await expect(page.locator('.bg-strip')).toHaveCount(5); // 4 kit pieces + the piano channel
+  await expect(page.locator('.bg-strip', { hasText: 'Acoustic Grand Piano' })).toHaveCount(1);
 });
 
 test('the app can be installed: manifest and offline service worker', async ({ page }) => {

@@ -3,7 +3,7 @@
  * audio/, samples/, cover.png and optional versions/. Same format as the native app (decision 4).
  */
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
-import type { Instrument, Song, Track } from './types';
+import type { Block, Instrument, Song, Track } from './types';
 import { newSong } from './song';
 
 export interface PadlabContents {
@@ -79,6 +79,10 @@ export function normalizeSong(raw: unknown): { song: Song; standIns: string[] } 
     }
   });
   song.blocks.forEach((b) => {
+    // Windows keeps the chord lane as `chordLane`; the web works with `chords` (older web files used that name).
+    const lane = (b as Block & { chordLane?: Block['chords'] }).chordLane;
+    if (Array.isArray(lane) && !b.chords?.length) b.chords = lane;
+    delete (b as Block & { chordLane?: unknown }).chordLane;
     fill(b, { parts: [], chords: [], voicing: {}, stepsPerBeat: 4, lengthSteps: 16 });
     b.parts.forEach((p) => fill(p, { steps: [], notes: [] }));
   });
@@ -92,6 +96,11 @@ export function songForFile(song: Song): unknown {
     if (!t.originalInstrument) return t;
     const { originalInstrument, ...rest } = t;
     return { ...rest, instrument: originalInstrument, webStandIn: t.instrument } as WebTrack;
+  });
+  // the chord lane goes back under its Windows name
+  out.blocks = out.blocks.map((b) => {
+    const { chords, ...rest } = b;
+    return { ...rest, chordLane: chords ?? [] } as unknown as Block;
   });
   return out;
 }

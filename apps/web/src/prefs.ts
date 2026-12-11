@@ -72,3 +72,24 @@ export function useTouchMode() {
   }, [on]);
   return { on, setting, setSetting };
 }
+
+/** A per-device screen setting kept in localStorage (Windows keeps these in its settings file). */
+export function usePref<T>(key: string, def: T): [T, (v: T) => void] {
+  const [v, setV] = useState<T>(() => {
+    const raw = read(key);
+    if (raw === null) return def;
+    try {
+      return JSON.parse(raw) as T;
+    } catch {
+      return def;
+    }
+  });
+  const set = useCallback(
+    (x: T) => {
+      setV(x);
+      write(key, JSON.stringify(x));
+    },
+    [key],
+  );
+  return [v, set];
+}

@@ -203,7 +203,7 @@ void Engine::scan(double c0, double c1) {
         if (jump && mode == PlayMode::Song) {   // after play or a loop wrap: audio clips already under way start mid-clip
             for (uint32_t i = 0; i < snap->nAudio; ++i) {
                 const AudioClipInfo& a = snap->audio[i];
-                if (pos > a.startTick && pos < double(a.startTick) + a.lengthTicks && (snap->tracks[a.track].flags & kAudible))
+                if (!a.inBlock && pos > a.startTick && pos < double(a.startTick) + a.lengthTicks && (snap->tracks[a.track].flags & kAudible))
                     pushPending({ sampleAtContTick(c), a.track, i, 127, kAudio, -1, false, pos - a.startTick });
             }
         }
@@ -225,7 +225,7 @@ void Engine::emitRange(double p0, double p1, double base) {
     }
     for (uint32_t i = 0; i < snap->nAudio; ++i) {
         const AudioClipInfo& a = snap->audio[i];
-        if (a.startTick >= p0 && a.startTick < p1 && (snap->tracks[a.track].flags & kAudible))
+        if (!a.inBlock && a.startTick >= p0 && a.startTick < p1 && (snap->tracks[a.track].flags & kAudible))
             pushPending({ sampleAtContTick(base + a.startTick), a.track, i, 127, kAudio, -1, false, 0.0 });
     }
     const double barT = bar();
@@ -259,6 +259,10 @@ void Engine::emitBlock(const BlockInfo& b, uint32_t bi, double from, double to, 
 void Engine::schedule(const EventInfo& e, const BlockInfo& b, uint32_t bi, double cont) {
     const TrackInfo& tr = snap->tracks[e.track];
     if (!(tr.flags & kAudible)) return;
+    if (e.audio) {   // FREEZE: the Pattern's render, from its start
+        pushPending({ sampleAtContTick(cont), e.track, e.pitch, 127, kAudio, -1, false, 0.0 });
+        return;
+    }
     const uint32_t seed = hashMix(hashMix(tr.seed, uint32_t(std::llround(cont))), (e.pitch << 8) ^ bi);
     if (e.chance < 100 && hashUnit(hashMix(seed, 0xC4A1)) * 100.0 >= e.chance) return;
 

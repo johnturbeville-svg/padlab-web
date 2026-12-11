@@ -4,9 +4,10 @@ test.use({ viewport: { width: 1920, height: 1080 } });
 
 test('every track has a strip with its name; renaming updates it', async ({ page }) => {
   await page.goto('/');
-  await page.locator('.tstrip', { hasText: 'Hats' }).click();
-  await page.getByLabel('Name', { exact: true }).fill('Shaker');
   await page.getByRole('button', { name: /MIXER/ }).click();
+  await page.locator('.strip .nm', { hasText: 'Hats' }).dblclick();
+  await page.getByLabel('Rename Hats').fill('Shaker');
+  await page.keyboard.press('Enter');
   await expect(page.locator('.strip .nm')).toContainText(['Bass Drum', 'Snare', 'Shaker']);
   await expect(page.locator('.strip:not(.ret):not(.master)')).toHaveCount(12);
 });

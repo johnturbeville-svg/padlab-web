@@ -38,10 +38,39 @@ match Windows.
    (Not wanted now: MUTATE-style guidance extras beyond What chord next?, MELODY STARTER, Smart Play bands.)
 
 ## Build order (batches, each tested and published)
-1. Names + layout ✅, BEAT GRID, PIANO GRID
+1. Names + layout ✅, BEAT GRID ✅, PIANO GRID ✅ (2026-12-11, see below)
 2. SONG
 3. MIXER
 4. LIVE PADS + keyboard / MIDI + recording
 5. Sounds + starter song
 6. Files / projects
 7. NOTES desk, FINISH pro, startup
+
+## Batch 1 done (2026-12-11)
+**BEAT GRID** (`apps/web/src/build/`, model `packages/model/src/build.ts`): views 1–8 (Alt+1…8: FULL, PADS ONLY,
+PADS + STEP, GROOVE, MIX, BIG PADS, OVERVIEW, PERFORM with pad 1 bottom-left); PAGE / PAD ZOOM (½, 1, 2, 4 bars;
+Shift/Ctrl+wheel) / LENGTH −+ and menu (8–32 steps, +16/+32/+64, 1–16 bars) / RES (1/4–1/32 + triplets, hits keep
+their time or move to the pad before); KEY · FROM NOTES, PATTERN NAME, + NEW, COPY; position bar (green playhead,
+amber cursor); step ruler (tap = cursor, drag = select), Ctrl+A/C/X/V, Delete, Esc, cut ghosts, Ctrl+click a
+colour bar = row selection; pads a 1/16 square tall and as wide as their time; tap toggles + selects the step,
+SHIFT (key or touch latch) + drag draws a run; strips with volume knob, E (green / red), M, S, ⋯ (solo, mute,
+change sound, FREEZE / UNFREEZE, BOUNCE IN PLACE, remove); right-click / long-press / double-click = sound
+picker; tonal tracks with notes show a note lane (double-tap opens PIANO GRID); tools row ▲▼, + ADD TRACK,
+BEAT TOOLS (Euclid + 12 presets, FILL, VARIATION, MUTATE SUBTLE / MEDIUM / WILD with KEEP / BACK), PAD COLORS,
+CLEAR ALL MUTES, CLEAR SOLOS, DISABLE ALL FX, HIDE PANELS; panels STEP, GROOVE, QUICK EQ, SET ALL VELOCITIES,
+ARP & FX. ARP plays in the engine (`arpRender`, same rules as Windows Arp.cpp). FREEZE renders each Pattern
+(engine: event flag bit 9 = audio, clip flag bit 1 = in-Pattern render); track rename moved to MIXER
+(double-click or right-click the name), as on Windows.
+
+**PIANO GRID** (`apps/web/src/piano/PianoGrid.tsx`, model `pianoGrid.ts` + `guidance.ts`): views 1–8 (FULL,
+NOTES ONLY, NOTES + VEL, CHORDS, KEY & SCALE, ARP, WIDE, TOUCH BIG); INSTRUMENT menu (every track, drums too,
+note counts) + volume / E / M / S / ⋯; SHOWING, ZOOM (1–16 bars), ROWS (12–40 px), LENGTH; foldable rows EDIT
+(Draw/Select/Erase/Slice, SNAP, QUANTIZE + strength, Swing, Human Feel), KEY (ROOT, 6 scales, 2nd/6th/7th, NOTES
+KEY — changing it MOVES notes, `forcedFrom` dashed), CHORDS (text, ½–4 bars each, PLACE CHORDS after the last bar
+with notes, chips "Am7 = A C E G", BUILD CHORD), TRANSPOSE (track / all, totals kept for Reset, chord names
+follow), ARP; grid with keys, bar ruler (cursor + range), chord lane, WHAT CHORD NEXT? chips, grey ghost notes,
+BEAT GRID pads shown as PAD notes, velocity lane; CHORD MODE; copy / cut / paste at the cursor, Ctrl+D/B,
+Ctrl+Q, arrows; wheel = keys, Shift = rows, Ctrl = bars, Alt = sideways; two-finger scroll; touch hold adds to
+the selection; + TRACK. Kept from the web: stretch from either end.
+
+**File format:** the chord lane is written as `chordLane` (Windows' name) and read from either name.

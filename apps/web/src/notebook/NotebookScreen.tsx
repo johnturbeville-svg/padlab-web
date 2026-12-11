@@ -12,6 +12,7 @@ import {
   tapTempo,
   type SongKey,
 } from '@padlab/model';
+import { setPianoTrack } from '../actions';
 import { store, useSong } from '../state';
 import { ensureEngine, getEngine } from '../transport';
 import { download, exportToGoogle } from '../vault/session';
@@ -163,6 +164,7 @@ export function NotebookScreen({
       `${placed} chords written to ${block.name} on ${track.name}, one bar each.` +
         (unknown.length ? ` Not understood: ${unknown.join(', ')}.` : ''),
     );
+    setPianoTrack(chordTrack);
     onGo('piano');
   };
 

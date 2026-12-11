@@ -43,6 +43,24 @@ export interface Track {
   fader: number;
   pan: number;
   automixLocked: boolean;
+  /** Arpeggiator (pitched tracks), same fields as the Windows app's `arp` child. */
+  arp?: ArpSettings;
+  /**
+   * FREEZE (Windows `freeze` child): while set, the track plays these renders instead of its instrument.
+   * `frozenBlocks` = "patternId=path;…" (one loop render per Pattern), `frozenSong` = the whole-song render.
+   * Web paths point inside the .padlab (freeze/…); a render that can't be found plays the instrument live.
+   */
+  freeze?: { frozenSong?: string; frozenBlocks?: string };
+}
+
+/** Windows arp: mode 0 UP 1 DOWN 2 UP-DOWN 3 DOWN-UP 4 RANDOM 5 AS PLAYED 6 CHORD; rate 0–6 (1/4 … 1/16 T). */
+export interface ArpSettings {
+  on: boolean;
+  mode: number;
+  rate: number;
+  octaves: number;
+  gate: number;
+  latch: boolean;
 }
 
 export interface Step {
@@ -58,13 +76,17 @@ export interface Note {
   start: number;
   length: number;
   vel: number;
-  /** Set when Force to Key moved the note (drawn with a dashed outline). */
+  /** Set when Force to Key moved the note (drawn with a dashed outline). Older web songs. */
   forced?: boolean;
+  /** Windows: the pitch the note had before Force to Key moved it (dashed outline). */
+  forcedFrom?: number;
 }
 export interface Part {
   trackId: string;
   steps: Step[];
   notes: Note[];
+  /** PIANO GRID TRANSPOSE total in semitones (Reset takes it back), as on Windows. */
+  transpose?: number;
 }
 export interface ChordMark {
   name: string;
@@ -80,6 +102,8 @@ export interface Block {
   stepsPerBeat: number;
   parts: Part[];
   chords?: ChordMark[];
+  /** TRANSPOSE total of the chord names (Reset takes it back). */
+  chordTranspose?: number;
   /** Re-voice: trackId → instrument id used for this Block only. */
   voicing: Record<string, string>;
 }

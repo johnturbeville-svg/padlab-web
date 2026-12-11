@@ -38,14 +38,16 @@ struct TrackInfo {
 };
 struct BlockInfo { uint32_t lengthSteps = 16, stepsPerBeat = 4, firstEvent = 0, eventCount = 0; };
 struct ClipInfo { uint32_t blockIndex = 0, startBar = 0, lengthBars = 1, offsetSteps = 0; };
-struct AudioClipInfo { uint32_t track = 0, sample = 0, startTick = 0, lengthTicks = 0, srcOffset = 0, fadeIn = 0, fadeOut = 0; float gain = 1, rate = 1; bool reverse = false; };
+/** inBlock: a FREEZE render of one Pattern; it starts from that Pattern's audio event, never from the song timeline. */
+struct AudioClipInfo { uint32_t track = 0, sample = 0, startTick = 0, lengthTicks = 0, srcOffset = 0, fadeIn = 0, fadeOut = 0; float gain = 1, rate = 1; bool reverse = false, inBlock = false; };
 struct ReturnInfo { uint32_t type = 0; float levelDb = 0, pan = 0, eqLow = 0, eqHigh = 0, p[8]{}; };
 struct FinishInfo { uint32_t flags = 0; float toneLow = 0, toneHigh = 0, glue = 0, warmth = 0, width = 0, gainDb = 0, ceilingDb = -1; };
 struct ConsoleInfo { ReturnInfo ret[2]; float masterDb = 0, masterLow = 0, masterHigh = 0, width = 1, balance = 0, drumsDb = 0; FinishInfo finish; };
 struct InsertInfo { uint32_t owner = 0, type = 0, sidechain = 0xFFFFFFFF; bool bypass = false; float p[8]{}; };
 struct AutoLane { uint32_t track = 0, param = 0, first = 0, count = 0; };
 struct AutoPoint { uint32_t tick = 0; float value = 0; };
-struct EventInfo { uint32_t track = 0, tick = 0, durTicks = 0, pitch = 60, vel = 100, chance = 100, ratchet = 1; bool isStep = true; int32_t nudgeMs = 0; };
+/** audio: plays audio clip `pitch` (a FREEZE render) instead of a note. */
+struct EventInfo { uint32_t track = 0, tick = 0, durTicks = 0, pitch = 60, vel = 100, chance = 100, ratchet = 1; bool isStep = true, audio = false; int32_t nudgeMs = 0; };
 
 struct Snapshot {
     float bpm = 120;
@@ -68,7 +70,7 @@ struct Snapshot {
             const uint64_t e = uint64_t(clips[i].startBar + clips[i].lengthBars) * barTicks();
             if (e > end) end = e;
         }
-        for (uint32_t i = 0; i < nAudio; ++i) { const uint64_t e = uint64_t(audio[i].startTick) + audio[i].lengthTicks; if (e > end) end = e; }
+        for (uint32_t i = 0; i < nAudio; ++i) { if (audio[i].inBlock) continue; const uint64_t e = uint64_t(audio[i].startTick) + audio[i].lengthTicks; if (e > end) end = e; }
         return end;
     }
 
@@ -105,13 +107,13 @@ struct Snapshot {
         for (uint32_t i = 0; i < ne; ++i, p += 8) {
             EventInfo& e = events[i];
             e.track = p[0]; e.tick = p[1]; e.durTicks = p[2]; e.pitch = p[3]; e.vel = p[4]; e.chance = p[5];
-            e.ratchet = (p[6] & 0xFF) ? (p[6] & 0xFF) : 1; e.isStep = (p[6] >> 8) & 1; e.nudgeMs = int32_t(p[7]);
-            if (e.track >= nt) return false;
+            e.ratchet = (p[6] & 0xFF) ? (p[6] & 0xFF) : 1; e.isStep = (p[6] >> 8) & 1; e.audio = (p[6] >> 9) & 1; e.nudgeMs = int32_t(p[7]);
+            if (e.track >= nt || (e.audio && e.pitch >= na)) return false;
         }
         for (uint32_t i = 0; i < na; ++i, p += 12) {
             AudioClipInfo& a = audio[i];
             a.track = p[0]; a.sample = p[1]; a.startTick = p[2]; a.lengthTicks = p[3]; a.srcOffset = p[4]; a.gain = fl(p[5]);
-            a.fadeIn = p[6]; a.fadeOut = p[7]; a.rate = fl(p[8]); a.reverse = (p[9] & 1) != 0;
+            a.fadeIn = p[6]; a.fadeOut = p[7]; a.rate = fl(p[8]); a.reverse = (p[9] & 1) != 0; a.inBlock = (p[9] & 2) != 0;
             if (a.track >= nt || !(a.rate > 0.01f && a.rate < 100.f)) return false;
         }
         for (uint32_t i = 0; i < nl; ++i, p += 4) {

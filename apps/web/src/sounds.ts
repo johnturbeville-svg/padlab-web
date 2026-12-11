@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { SoundLibrary, instrumentFromKey, type Engine } from '@padlab/engine';
-import type { Instrument } from '@padlab/model';
+import { frozenBlockFiles, type Instrument } from '@padlab/model';
 import type { InstrumentEntry } from '@padlab/soundlib';
 import { projectFiles, store } from './state';
 
@@ -59,7 +59,11 @@ export const audioSlotFor = (engine: Engine) => (path: string) => stateOf(engine
 /** Decodes and hands to the engine every audio file the song's clips use (once each). */
 export async function loadSongAudio(engine: Engine, onLoaded: () => void) {
   const { audioSlots, audioLoading } = stateOf(engine);
-  const paths = new Set(store.get().arrange.clips.flatMap((c) => (c.audio ? [c.audio] : [])));
+  const song = store.get();
+  const paths = new Set([
+    ...song.arrange.clips.flatMap((c) => (c.audio ? [c.audio] : [])),
+    ...song.tracks.flatMap((t) => [...frozenBlockFiles(t).values()]), // FREEZE renders
+  ]);
   for (const path of paths) {
     if (audioSlots.has(path) || audioLoading.has(path)) continue;
     const bytes = projectFiles.get(path);

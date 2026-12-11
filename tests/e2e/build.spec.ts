@@ -1,44 +1,153 @@
 import { expect, test, type Page } from '@playwright/test';
 
-/** A tap: pointer down on the pad, pointer up again. */
-async function tap(page: Page, track: string, step: number) {
-  const p = page.getByRole('button', { name: `${track} step ${step}`, exact: true });
-  await p.dispatchEvent('pointerdown');
-  await p.dispatchEvent('pointerup');
-}
+test.use({ viewport: { width: 1280, height: 1000 } });
 
-test('make a 1-bar beat by tapping pads, then undo a hit', async ({ page }) => {
+const pad = (page: Page, track: string, step: number) => page.getByRole('button', { name: `${track} step ${step}`, exact: true });
+const lit = (page: Page, track: string) => page.locator(`[aria-label^="${track} step "][aria-pressed="true"]`);
+
+test('tap pads to make a beat, tap again to delete, undo a hit', async ({ page }) => {
   await page.goto('/');
-  for (const s of [1, 9]) await tap(page, 'Bass Drum', s);
-  for (const s of [5, 13]) await tap(page, 'Snare', s);
-  for (let s = 1; s <= 16; s += 2) await tap(page, 'Hats', s);
+  for (const s of [1, 9]) await pad(page, 'Bass Drum', s).click();
+  for (const s of [5, 13]) await pad(page, 'Snare', s).click();
+  for (let s = 1; s <= 16; s += 2) await pad(page, 'Hats', s).click();
   await expect(page.locator('.pl-pad.lit')).toHaveCount(12);
-  await page.keyboard.press('Control+z');
+  await pad(page, 'Hats', 3).click(); // a second tap deletes the hit
   await expect(page.locator('.pl-pad.lit')).toHaveCount(11);
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('.pl-pad.lit')).toHaveCount(12);
+  // the tapped step is the one the STEP panel edits
+  await pad(page, 'Snare', 5).click();
+  await pad(page, 'Snare', 5).click();
+  await expect(page.getByRole('region', { name: /^STEP 5 · SNARE/ })).toContainText('100');
+  await page.getByRole('button', { name: 'VELOCITY up' }).click();
+  await expect(page.getByRole('region', { name: /^STEP 5 · SNARE/ })).toContainText('105');
+});
+
+test('SHIFT + drag draws a run in one row, as one undo step', async ({ page }) => {
+  await page.goto('/');
+  const a = (await pad(page, 'Hats', 1).boundingBox())!;
+  const z = (await pad(page, 'Hats', 8).boundingBox())!;
+  await page.keyboard.down('Shift');
+  await page.mouse.move(a.x + 5, a.y + 5);
+  await page.mouse.down();
+  await page.mouse.move(z.x + 5, z.y + 5, { steps: 6 });
+  await page.mouse.up();
+  await page.keyboard.up('Shift');
+  await expect(lit(page, 'Hats')).toHaveCount(8);
+  await page.keyboard.press('Control+z');
+  await expect(lit(page, 'Hats')).toHaveCount(0);
+});
+
+test('LENGTH, select all, copy and paste at the ruler cursor', async ({ page }) => {
+  await page.goto('/');
+  for (const s of [1, 5, 9, 13]) await pad(page, 'Bass Drum', s).click();
+  await page.getByRole('button', { name: 'Pattern length' }).click();
+  await page.getByRole('menuitemcheckbox', { name: /^2 BARS/ }).click();
+  await expect(page.getByRole('button', { name: 'Pattern length' })).toContainText('2 BARS');
+  await page.getByRole('button', { name: 'Show more bars' }).click(); // 2 bars on screen
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Control+c');
+  const r = (await page.getByLabel('Step ruler').boundingBox())!;
+  await page.mouse.click(r.x + r.width - 4, r.y + 10); // the last step…
+  await page.mouse.click(r.x + r.width / 2 + 4, r.y + 10); // …then bar 2, step 1
+  await page.keyboard.press('Control+v');
+  await expect(page.getByRole('button', { name: 'Pattern length' })).toContainText('3 BARS');
+  await expect(page.getByText(/Pasted\. The Pattern is 3 bars now/)).toBeVisible();
+});
+
+test('RES: 1/8 keeps hits that fit and moves the others to the pad before', async ({ page }) => {
+  await page.goto('/');
+  for (const s of [1, 2, 3]) await pad(page, 'Hats', s).click();
+  await page.getByRole('button', { name: 'Step size' }).click();
+  await page.getByRole('menuitemcheckbox', { name: '1/8', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Step size' })).toContainText('1/8');
+  await expect(lit(page, 'Hats')).toHaveCount(2); // steps 1 and 3 land on 1/8 pads 1 and 2; step 2 joins pad 1
+});
+
+test('track ⋯ menu removes a track (undoable); + ADD TRACK picks a sound', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Cymbals track menu' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'REMOVE TRACK' }).click();
+  await expect(page.locator('.bg-strip', { hasText: 'Cymbals' })).toHaveCount(0);
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('.bg-strip', { hasText: 'Cymbals' })).toHaveCount(1);
+  await page.getByRole('button', { name: '+ ADD TRACK' }).click();
+  await page.getByLabel('Search sounds').fill('vibraphone');
+  await page.locator('.sp-item', { hasText: 'Vibraphone' }).first().getByRole('button').first().click();
+  await expect(page.locator('.bg-strip', { hasText: 'Vibraphone' })).toHaveCount(1);
 });
 
 test('Clear All Mutes is one undoable step', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Mute Bass Drum' }).click();
   await page.getByRole('button', { name: 'Mute Snare' }).click();
-  await expect(page.getByRole('button', { name: /CLEAR ALL MUTES \(2\)/ })).toBeVisible();
-  await page.getByRole('button', { name: /CLEAR ALL MUTES/ }).click();
+  await page.getByRole('button', { name: 'CLEAR ALL MUTES' }).click();
   await expect(page.getByRole('button', { name: 'Mute Bass Drum' })).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('button', { name: 'Mute Snare' })).toHaveAttribute('aria-pressed', 'false');
   await page.keyboard.press('Control+z');
-  await expect(page.getByRole('button', { name: /CLEAR ALL MUTES \(2\)/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Mute Snare' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('BEAT TOOLS: Euclid on a track, FILL makes a new Pattern', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('.bg-strip', { hasText: 'Hats' }).locator('.txt').click();
+  await page.getByRole('button', { name: 'BEAT TOOLS' }).click();
+  await page.getByRole('button', { name: 'PRESETS ▾' }).click();
+  await page.getByRole('menuitemcheckbox', { name: /^Tresillo/ }).click();
+  await page.getByRole('button', { name: 'APPLY TO HATS' }).click();
+  await expect(lit(page, 'Hats')).toHaveCount(6); // 3 against 8, twice in a bar
+  await page.getByRole('button', { name: 'FILL', exact: true }).click();
+  await expect(page.getByLabel('Pattern name')).toHaveValue(/ Fill$/);
+});
+
+test('views: PERFORM shows 16 finger pads, PADS ONLY hides the panels', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('region', { name: 'SET ALL VELOCITIES' })).toBeVisible();
+  await page.keyboard.press('Alt+2');
+  await expect(page.getByRole('region', { name: 'SET ALL VELOCITIES' })).toHaveCount(0);
+  await page.keyboard.press('Alt+8');
+  await expect(page.locator('.fpad')).toHaveCount(16);
+  await page.getByRole('button', { name: '1 FULL' }).click();
+  await expect(page.getByRole('button', { name: /HIDE PANELS/ })).toBeVisible();
 });
 
 test('swing settings save with the song', async ({ page }) => {
   await page.goto('/');
-  await page.locator('.tstrip', { hasText: 'Hats' }).click();
+  await page.locator('.bg-strip', { hasText: 'Hats' }).locator('.txt').click();
   await page.getByRole('button', { name: 'SWING OFF' }).click();
-  await page.getByRole('button', { name: 'SWING up' }).click();
+  await page.getByRole('button', { name: 'Swing up' }).click();
   await page.keyboard.press('F5'); // screen change → autosave
   await page.keyboard.press('F6');
   await page.waitForTimeout(800);
   await page.reload();
   await page.getByRole('button', { name: 'CONTINUE THIS SONG' }).click();
-  await page.locator('.tstrip', { hasText: 'Hats' }).click();
+  await page.locator('.bg-strip', { hasText: 'Hats' }).locator('.txt').click();
   await expect(page.getByRole('button', { name: 'SWING ON' })).toBeVisible();
-  await expect(page.locator('.pl-knob', { hasText: 'SWING' }).locator('.pl-knob-lcd')).toHaveText('31%');
+  await expect(page.getByRole('region', { name: /^GROOVE · HATS/ })).toContainText('35%');
+});
+
+test('FREEZE plays the track from a render; UNFREEZE brings the instrument back', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.goto('/');
+  for (const s of [1, 9]) await pad(page, 'Bass Drum', s).click();
+  await page.getByRole('button', { name: 'Bass Drum track menu' }).click();
+  await page.getByRole('menuitemcheckbox', { name: /^FREEZE/ }).click();
+  await expect(page.locator('.bg-strip', { hasText: 'Bass Drum' }).locator('.badge', { hasText: 'FROZEN' })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('button', { name: 'Bass Drum track menu' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'UNFREEZE' }).click();
+  await expect(page.locator('.bg-strip', { hasText: 'Bass Drum' }).locator('.badge', { hasText: 'FROZEN' })).toHaveCount(0);
+});
+
+test('MUTATE tries one version at a time; BACK puts the drums back', async ({ page }) => {
+  await page.goto('/');
+  for (const s of [1, 5, 9, 13]) await pad(page, 'Bass Drum', s).click();
+  for (const s of [5, 13]) await pad(page, 'Snare', s).click();
+  for (let s = 1; s <= 16; s += 2) await pad(page, 'Hats', s).click();
+  const before = await page.locator('.pl-pad.lit').count();
+  await page.getByRole('button', { name: 'BEAT TOOLS' }).click();
+  await page.getByRole('button', { name: 'WILD' }).click();
+  await page.getByRole('button', { name: 'WILD' }).click(); // the first try is undone first
+  await page.getByRole('button', { name: 'BACK' }).click();
+  await expect(page.locator('.pl-pad.lit')).toHaveCount(before);
+  await expect(page.getByRole('button', { name: 'KEEP' })).toBeDisabled();
 });

@@ -87,8 +87,7 @@ test('Re-voice creates a Pattern with the same notes and new sounds', async ({ p
   await page.goto('/');
   // a hit on the Piano track first
   const pad = page.getByRole('button', { name: 'Piano step 1', exact: true });
-  await pad.dispatchEvent('pointerdown');
-  await pad.dispatchEvent('pointerup');
+  await pad.click();
   await page.getByRole('button', { name: /SONG/ }).click();
   await page.getByRole('button', { name: 'RE-VOICE' }).click();
   await page.getByLabel('Sound for Piano').selectOption('gm:5');

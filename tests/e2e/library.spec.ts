@@ -13,11 +13,9 @@ test('typing "bass" finds HALO SUBS, GM basses and bass presets', async ({ page 
 
 test('hearting in another screen shows under ♥ Hearted, and SOUNDS adds a new track', async ({ page }) => {
   await page.goto('/');
-  await page.locator('.tstrip', { hasText: 'Piano' }).first().click();
-  await page
-    .locator('.inspector')
-    .getByRole('button', { name: /^Heart / })
-    .click();
+  await page.locator('.bg-strip', { hasText: 'Piano' }).first().locator('.txt').click({ button: 'right' });
+  await page.locator('.sp-item.on').getByRole('button', { name: /^Heart / }).click();
+  await page.keyboard.press('Escape');
   await page.keyboard.press('F8');
   await page.getByRole('button', { name: /♥ Hearted/ }).click();
   const row = page.locator('.lib-row').first();
@@ -29,9 +27,9 @@ test('hearting in another screen shows under ♥ Hearted, and SOUNDS adds a new 
   await page.locator('.lib-row', { hasText: 'Cello' }).first().getByRole('button', { name: 'ADD' }).click();
   await page.getByRole('button', { name: '+ NEW TRACK' }).click();
   await page.keyboard.press('F6');
-  await expect(page.locator('.tstrip', { hasText: 'Cello' })).toHaveCount(1);
+  await expect(page.locator('.bg-strip', { hasText: 'Cello' })).toHaveCount(1);
   await page.keyboard.press('Control+z');
-  await expect(page.locator('.tstrip', { hasText: 'Cello' })).toHaveCount(0);
+  await expect(page.locator('.bg-strip', { hasText: 'Cello' })).toHaveCount(0);
 });
 
 test('effects and presets go on a track; ▶ previews a sound', async ({ page }) => {

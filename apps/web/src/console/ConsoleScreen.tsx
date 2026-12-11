@@ -232,6 +232,7 @@ export function ConsoleScreen() {
   const [manifest, setManifest] = useState<Manifest | null>(null);
   const [panel, setPanel] = useState<FxTarget | null>(null);
   const [adding, setAdding] = useState<FxTarget['owner'] | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
   // Short screens (the Dell at 150 %) can't show knobs, inserts and a full fader at once: FADERS folds the top half away.
   const [short, setShort] = useState(() => window.innerHeight < 900);
   const [view, setView] = useState<'full' | 'faders'>(() => (window.innerHeight < 900 ? 'faders' : 'full'));
@@ -419,8 +420,40 @@ export function ConsoleScreen() {
     const silent = anySolo ? !t.solo : t.mute;
     return (
       <div key={t.id} className={`strip${silent ? ' silent' : ''}`}>
-        <div className="scribble" style={{ borderTopColor: t.color }}>
-          <div className="nm">{t.name}</div>
+        <div
+          className="scribble"
+          style={{ borderTopColor: t.color }}
+          data-hint="Double-click (or right-click) the name to rename the track."
+          onDoubleClick={() => setRenaming(t.id)}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            setRenaming(t.id);
+          }}
+        >
+          {renaming === t.id ? (
+            <input
+              className="input nm-edit"
+              autoFocus
+              defaultValue={t.name}
+              maxLength={30}
+              aria-label={`Rename ${t.name}`}
+              onFocus={(e) => e.currentTarget.select()}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.currentTarget.blur();
+                if (e.key === 'Escape') {
+                  e.currentTarget.value = t.name;
+                  e.currentTarget.blur();
+                }
+              }}
+              onBlur={(e) => {
+                const n = e.currentTarget.value.trim().slice(0, 30);
+                setRenaming(null);
+                if (n && n !== t.name) editTrack(t, `Rename ${t.name} to ${n}`, (x) => (x.name = n));
+              }}
+            />
+          ) : (
+            <div className="nm">{t.name}</div>
+          )}
           <div className="sb">{instrumentLabel(t.instrument, manifest)}</div>
         </div>
         <div className="two">

@@ -11,8 +11,7 @@ async function beat(page: Page) {
   ] as const) {
     for (const s of steps) {
       const p = page.getByRole('button', { name: `${t} step ${s}`, exact: true });
-      await p.dispatchEvent('pointerdown');
-      await p.dispatchEvent('pointerup');
+      await p.click();
     }
   }
 }

@@ -15,3 +15,5 @@ export * from './notebook';
 export * from './templates';
 export * from './midi';
 export * from './catalog';
+export * from './build';
+export * from './guidance';

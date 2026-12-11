@@ -92,7 +92,7 @@ transport is `pd_play / pd_stop / pd_set_block / pd_set_loop / pd_set_metronome`
 `pd_note_on(track, pitch, vel)`; audio comes from `pd_process(frames)` and status (playhead, meters) from
 `pd_status()` — layout in `engine.h` (StatusIndex) and `protocol.ts` (ST). The snapshot layout (v2: + audio clips, automation) is in
 packages/dsp/src/engine/snapshot.h (v3 console + inserts, v4 FINISH chain); change `snapshot.ts` and `snapshot.h` together.
-Track kinds: 20 = library sampler (program = engine slot), 21 = synth (program = GM program), 22 = 808 kit, 0–12 = test voices (still used for HALO SUBS / CONGA LINE until `vrfx_core`). Library instruments load through `pd_alloc / pd_set_sample / pd_load_instrument` (layout in `sampler.h`).
+FREEZE: an event with flag bit 9 plays audio clip `pitch` (a Pattern render); audio clips with flag bit 1 are those renders and never start from the song timeline. Track kinds: 20 = library sampler (program = engine slot), 21 = synth (program = GM program), 22 = 808 kit, 0–12 = test voices (still used for HALO SUBS / CONGA LINE until `vrfx_core`). Library instruments load through `pd_alloc / pd_set_sample / pd_load_instrument` (layout in `sampler.h`).
 
 ## Module status
 
@@ -103,8 +103,8 @@ Track kinds: 20 = library sampler (program = engine slot), 21 = synth (program =
 | W02 Song model, file format, Undo, autosave | Built (docs/modules/W02_MODEL.md)                                                                                                     |
 | W03 Audio engine & transport                | Built — desktop dropout test pending (docs/modules/W03_ENGINE.md)                                                                     |
 | W04 Instruments                             | Built — 28 library instruments (incl. timpani, Kit 3) + synth for every GM program; by-ear check pending (docs/modules/W04_SOUNDS.md) |
-| W05 BUILD                                   | Built — device checks pending (docs/modules/W05_BUILD.md)                                                                             |
-| W06 PIANO GRID                              | Built — device checks pending (docs/modules/W06_PIANO_GRID.md)                                                                        |
+| W05 BUILD                                   | Rebuilt to the Windows BEAT GRID (PARITY_PLAN batch 1) — device checks pending (docs/modules/W05_BUILD.md)                             |
+| W06 PIANO GRID                              | Rebuilt to the Windows PIANO GRID (PARITY_PLAN batch 1) — device checks pending (docs/modules/W06_PIANO_GRID.md)                       |
 | W07 SONG                                    | Built — listen check pending (docs/modules/W07_ARRANGE.md)                                                                            |
 | W08 CONSOLE                                 | Built — listen check pending (docs/modules/W08_CONSOLE.md)                                                                            |
 | W09 FINISH                                  | Built — listen check pending (docs/modules/W09_FINISH.md)                                                                             |

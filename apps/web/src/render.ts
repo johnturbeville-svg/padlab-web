@@ -21,12 +21,14 @@ export interface RenderOptions {
   cancelled?: () => boolean;
   /** Render exactly this many seconds (before the tail) — SOUNDS previews. */
   seconds?: number;
+  /** 'block' loops the Pattern even when the song has an arrangement (FREEZE renders). */
+  mode?: 'block' | 'song';
 }
 
 export async function renderOffline(song: Song, opts: RenderOptions = {}): Promise<AudioBuffer> {
   const sr = opts.sampleRate ?? getEngine()?.context.sampleRate ?? 48000;
   const barSecs = (60 / song.transport.bpm) * barBeats(song);
-  const hasSong = song.arrange.clips.length > 0;
+  const hasSong = opts.mode ? opts.mode === 'song' : song.arrange.clips.length > 0;
   const bi = Math.min(opts.pattern ?? 0, song.blocks.length - 1);
   const loop = song.transport.loop;
   const useLoop = opts.range === 'loop' && loop.endBar > loop.startBar;
