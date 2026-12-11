@@ -1,16 +1,16 @@
 // The song snapshot the engine plays from. Built on the main thread by packages/engine/src/snapshot.ts
 // and parsed here into fixed-size arrays (no allocation on the audio thread).
 // Binary layout (little-endian 32-bit words) — keep in sync with snapshot.ts and docs/modules/W03_ENGINE.md:
-//   header : magic 'PDSN', version 3, bpm(f32), beatsPerBar, nTracks, nBlocks, nClips, nEvents,
+//   header : magic 'PDSN', version 5, bpm(f32), beatsPerBar, nTracks, nBlocks, nClips, nEvents,
 //            nAudioClips, nAutoLanes, nAutoPoints, nInserts                                  (12 words)
 //   track  : 24 words  kind, flags, gain(f32), pan(f32), swing(f32), human(f32), lowCutHz(f32), highCutHz(f32),
 //                      stepNote, seed, program, sendA(f32), sendB(f32), eqLow, eqMid, eqHigh (dB, f32), route (0 master, 1 drums bus), 7 reserved
 //   block  : 4 words   lengthSteps, stepsPerBeat, firstEvent, eventCount
-//   clip   : 4 words   blockIndex, startBar, lengthBars, offsetSteps
+//   clip   : 4 words   blockIndex, startTick, lengthTicks, offsetTicks (v5: ticks, so clips can start on a beat)
 //   event  : 8 words   track, tick, durTicks, pitch, vel, chance, flags (ratchet | isStep<<8), nudgeMs(i32)
 //   audio  : 12 words  track, sampleSlot, startTick, lengthTicks, srcOffsetFrames, gain(f32), fadeInTicks,
 //                      fadeOutTicks, rate(f32), flags (bit 0 reverse), 2 reserved
-//   lane   : 4 words   track, param (0 fader dB, 1 pan, 2 low cut Hz, 3 high cut Hz), firstPoint, pointCount
+//   lane   : 4 words   track, param (0 fader dB, 1 pan, 2 low cut Hz, 3 high cut Hz, 4 send A, 5 send B, 6 master dB), firstPoint, pointCount
 //   point  : 2 words   tick, value(f32)
 //   console: 44 words  return A and B (16 each: effect type, level dB, pan, eqLow, eqHigh, 8 params, 3 reserved),
 //                      master (8: fader dB, eqLow, eqHigh, width 0–2, balance −1…1, 3 reserved), drums bus (4: fader dB, 3 reserved)
@@ -23,7 +23,7 @@
 namespace padlab {
 
 constexpr uint32_t kSnapshotMagic = 0x4E534450; // "PDSN"
-constexpr uint32_t kSnapshotVersion = 4;
+constexpr uint32_t kSnapshotVersion = 5;
 constexpr int kMaxInserts = 512;
 constexpr uint32_t kOwnerDrums = 64, kOwnerMaster = 65;
 constexpr int kMaxAudioClips = 1024;
@@ -37,7 +37,7 @@ struct TrackInfo {
     float gain = 1, pan = 0, swing = 0, human = 0, lowCutHz = 50, highCutHz = 16000, sendA = 0, sendB = 0, eqLow = 0, eqMid = 0, eqHigh = 0;
 };
 struct BlockInfo { uint32_t lengthSteps = 16, stepsPerBeat = 4, firstEvent = 0, eventCount = 0; };
-struct ClipInfo { uint32_t blockIndex = 0, startBar = 0, lengthBars = 1, offsetSteps = 0; };
+struct ClipInfo { uint32_t blockIndex = 0, startTick = 0, lengthTicks = 1, offsetTicks = 0; };
 /** inBlock: a FREEZE render of one Pattern; it starts from that Pattern's audio event, never from the song timeline. */
 struct AudioClipInfo { uint32_t track = 0, sample = 0, startTick = 0, lengthTicks = 0, srcOffset = 0, fadeIn = 0, fadeOut = 0; float gain = 1, rate = 1; bool reverse = false, inBlock = false; };
 struct ReturnInfo { uint32_t type = 0; float levelDb = 0, pan = 0, eqLow = 0, eqHigh = 0, p[8]{}; };
@@ -67,7 +67,7 @@ struct Snapshot {
     uint64_t songEndTicks() const {
         uint64_t end = 0;
         for (uint32_t i = 0; i < nClips; ++i) {
-            const uint64_t e = uint64_t(clips[i].startBar + clips[i].lengthBars) * barTicks();
+            const uint64_t e = uint64_t(clips[i].startTick) + clips[i].lengthTicks;
             if (e > end) end = e;
         }
         for (uint32_t i = 0; i < nAudio; ++i) { if (audio[i].inBlock) continue; const uint64_t e = uint64_t(audio[i].startTick) + audio[i].lengthTicks; if (e > end) end = e; }
@@ -101,7 +101,7 @@ struct Snapshot {
         }
         for (uint32_t i = 0; i < nc; ++i, p += 4) {
             ClipInfo& c = clips[i];
-            c.blockIndex = p[0]; c.startBar = p[1]; c.lengthBars = p[2] ? p[2] : 1; c.offsetSteps = p[3];
+            c.blockIndex = p[0]; c.startTick = p[1]; c.lengthTicks = p[2] ? p[2] : 1; c.offsetTicks = p[3];
             if (c.blockIndex >= nb) return false;
         }
         for (uint32_t i = 0; i < ne; ++i, p += 8) {
@@ -119,7 +119,7 @@ struct Snapshot {
         for (uint32_t i = 0; i < nl; ++i, p += 4) {
             AutoLane& l = lanes[i];
             l.track = p[0]; l.param = p[1]; l.first = p[2]; l.count = p[3];
-            if (l.track >= nt || l.param > 3 || l.first + l.count > np) return false;
+            if (l.track >= nt || l.param > 6 || l.first + l.count > np) return false;
         }
         for (uint32_t i = 0; i < np; ++i, p += 2) { points[i].tick = p[0]; points[i].value = fl(p[1]); }
         for (int r = 0; r < 2; ++r, p += 16) {

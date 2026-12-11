@@ -24,26 +24,102 @@ function wav(): Buffer {
 
 test.use({ viewport: { width: 1920, height: 1080 } });
 
-async function lane(page: Page, id: string) {
-  return (await page.locator(`[data-lane="${id}"]`).boundingBox())!;
+/* eslint-disable @typescript-eslint/no-explicit-any -- song data read back from the page */
+type Dbg = {
+  padlab: {
+    store: { get(): any; edit(label: string, fn: (d: any) => void): void };
+    audioSlot(p: string): number | undefined;
+  };
+};
+/* eslint-enable @typescript-eslint/no-explicit-any */
+const song = (page: Page) => page.evaluate(() => (globalThis as unknown as Dbg).padlab.store.get());
+async function row(page: Page, key: string) {
+  return (await page.locator(`[data-row="${key}"]`).boundingBox())!;
 }
-/** Width of one bar on screen. */
+/** Width of one bar on screen (the ruler spans the whole timeline). */
 async function barWidth(page: Page) {
-  return page
-    .locator('.tl-bars.ruler')
-    .evaluate((el) => el.getBoundingClientRect().width / el.querySelectorAll('.tl-bar').length);
+  const bars = Number((await page.getByTestId('song-bars').textContent())!.replace(/\D/g, ''));
+  return (await page.locator('.tl-bars.ruler').boundingBox())!.width / bars;
+}
+async function openSong(page: Page) {
+  await page.goto('/?debug');
+  await page.getByRole('button', { name: /SONG/ }).first().click();
 }
 
-test('build a 24-bar song from 5 Patterns plus an audio clip and automation', async ({ page }) => {
-  await page.goto('/?debug');
-  await page.getByRole('button', { name: /SONG/ }).click();
+test('SONG has 8 Pattern rows and 256 bars to start; placing on a spare row makes it', async ({ page }) => {
+  await openSong(page);
+  await expect(page.locator('[data-kind="block"]')).toHaveCount(8);
+  await expect(page.getByTestId('song-bars')).toHaveText('256 BARS');
+  await expect(page.getByTestId('song-zoom')).toHaveText('24 BARS');
+  const r = await row(page, 'b5'),
+    w = await barWidth(page);
+  await page.mouse.click(r.x + 2 * w + 5, r.y + 10); // ROW 6, bar 3
+  const s = await song(page);
+  const blockRows = s.arrange.lanes.filter((l: { type: string }) => l.type === 'block');
+  expect(blockRows.length).toBeGreaterThanOrEqual(6);
+  expect(s.arrange.clips).toMatchObject([{ laneId: blockRows[5].id, startBar: 2, lengthBars: 1 }]);
+  // A taken spot is refused (Windows): with BEAT snap, a 1-bar Pattern at bar 2, beat 3 would run into it
+  await page.getByRole('button', { name: 'BEAT', exact: true }).click();
+  await page.mouse.click(r.x + 1.6 * w, r.y + 10);
+  await expect(page.locator('.arr-status')).toContainText('That spot is taken');
+  // SONG length: tap for more bars
+  await page.getByRole('button', { name: 'Song length' }).click();
+  await page.getByRole('menuitemcheckbox', { name: '+ 64 MORE BARS' }).click();
+  await expect(page.getByTestId('song-bars')).toHaveText('320 BARS');
+});
+
+test('clips stretch, move to another row and copy with Ctrl; BEAT snap places on a beat', async ({
+  page,
+}) => {
+  await openSong(page);
+  await page.getByRole('button', { name: 'Show fewer bars' }).click(); // 16 bars across
+  const r = await row(page, 'b0'),
+    w = await barWidth(page);
+  await page.mouse.click(r.x + 5, r.y + 10);
+  // stretch from the right edge to 3 bars
+  await page.mouse.move(r.x + w - 4, r.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(r.x + 3 * w, r.y + 10, { steps: 5 });
+  await page.mouse.up();
+  expect((await song(page)).arrange.clips[0]).toMatchObject({ startBar: 0, lengthBars: 3 });
+  // move it to ROW 2, bar 5
+  const r2 = await row(page, 'b1');
+  await page.mouse.move(r.x + w, r.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(r2.x + 5 * w, r2.y + 10, { steps: 8 });
+  await page.mouse.up();
+  let s = await song(page);
+  expect(s.arrange.clips).toHaveLength(1);
+  expect(s.arrange.clips[0]).toMatchObject({
+    laneId: s.arrange.lanes.filter((l: { type: string }) => l.type === 'block')[1].id,
+    startBar: 4,
+  });
+  // Ctrl+drag copies it 4 bars later
+  await page.keyboard.down('Control');
+  await page.mouse.move(r2.x + 5 * w, r2.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(r2.x + 9 * w, r2.y + 10, { steps: 8 });
+  await page.mouse.up();
+  await page.keyboard.up('Control');
+  s = await song(page);
+  expect(s.arrange.clips.map((c: { startBar: number }) => c.startBar).sort()).toEqual([4, 8]);
+  // BEAT snap: a Pattern lands on beat 2 of bar 1 on ROW 3
+  await page.getByRole('button', { name: 'BEAT', exact: true }).click();
+  const r3 = await row(page, 'b2');
+  await page.mouse.click(r3.x + w * 0.3, r3.y + 10);
+  s = await song(page);
+  expect(s.arrange.clips[2].startBar).toBeCloseTo(0.25);
+  // Ctrl+Z takes the last one back
+  await page.keyboard.press('Control+z');
+  expect((await song(page)).arrange.clips).toHaveLength(2);
+});
+
+test('build a song from 5 Patterns plus an audio clip and automation, and play it', async ({ page }) => {
+  await openSong(page);
   for (let i = 0; i < 4; i++) await page.getByRole('button', { name: '+ NEW' }).click(); // 5 Patterns in all
   await expect(page.locator('.bitem')).toHaveCount(5);
-  await page.locator('.arrange').getByRole('button', { name: 'Zoom out' }).click();
-  await page.locator('.arrange').getByRole('button', { name: 'Zoom out' }).click();
-  const L1 = await lane(page, 'L1'),
+  const L1 = await row(page, 'b0'),
     barW = await barWidth(page);
-  // Place Blocks 1–5 along lane 1: bars 1, 5, 9, 13, 17, and Block 1 again at bar 24.
   for (const [i, bar] of [
     [0, 0],
     [1, 4],
@@ -55,68 +131,92 @@ test('build a 24-bar song from 5 Patterns plus an audio clip and automation', as
     await page.locator('.bitem').nth(i).click();
     await page.mouse.click(L1.x + bar * barW + 10, L1.y + 20);
   }
-  await expect(page.getByTestId('song-bars')).toHaveText('24 BARS');
+  expect((await song(page)).arrange.clips).toHaveLength(6);
   // Audio clip
   await page
     .locator('input[type=file]')
     .setInputFiles({ name: 'tone.wav', mimeType: 'audio/wav', buffer: wav() });
   await expect(page.locator('.clip.audio')).toHaveCount(1);
-  // Automation on the Bass Drum volume: two points
-  await page.getByLabel('Add automation lane').selectOption('t1.fader');
-  const auto = (await page.locator('.autolane').boundingBox())!;
-  await page.mouse.click(auto.x + 20, auto.y + 10);
-  await page.mouse.click(auto.x + 600, auto.y + auto.height - 10);
+  // Automation on the Bass Drum volume: it starts with one point at the MIXER level, then add one
+  await page.getByRole('button', { name: '+ AUTOMATION' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Volume' }).first().click();
+  await expect(page.locator('.autolane circle')).toHaveCount(1);
+  const auto = (await row(page, 'x0'))!;
+  await page.mouse.click(auto.x + 8 * barW, auto.y + auto.height - 8);
   await expect(page.locator('.autolane circle')).toHaveCount(2);
-  // It plays as a song
-  await page.getByRole('button', { name: '▶ PLAY SONG' }).click();
+  // It plays as a song (SONG is the play mode on this screen once Patterns are placed)
+  await expect(page.getByRole('button', { name: 'SONG', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /PLAY/ }).first().click();
   await expect(page.getByTestId('position')).not.toHaveText('1.1.1', { timeout: 5000 });
-  // The engine has the audio file (its clip sits at bar 1 of the first audio lane).
   await expect
-    .poll(() =>
-      page.evaluate(() =>
-        (globalThis as unknown as { padlab: { audioSlot(p: string): number | undefined } }).padlab.audioSlot(
-          'audio/tone.wav',
-        ),
-      ),
-    )
+    .poll(() => page.evaluate(() => (globalThis as unknown as Dbg).padlab.audioSlot('audio/tone.wav')))
     .toBeGreaterThanOrEqual(12288);
   await page.getByTestId('stop').click();
 });
 
-test('Re-voice creates a Pattern with the same notes and new sounds', async ({ page }) => {
+test('Re-voice makes a Pattern with the same notes and new sounds', async ({ page }) => {
   await page.goto('/');
-  // a hit on the Piano track first
-  const pad = page.getByRole('button', { name: 'Piano step 1', exact: true });
-  await pad.click();
-  await page.getByRole('button', { name: /SONG/ }).click();
+  await page.getByRole('button', { name: 'Piano step 1', exact: true }).click();
+  await page.getByRole('button', { name: /SONG/ }).first().click();
   await page.getByRole('button', { name: 'RE-VOICE' }).click();
-  await page.getByLabel('Sound for Piano').selectOption('gm:5');
+  await page.getByRole('button', { name: 'Sound for Piano' }).click(); // next sound in the family
+  await expect(page.getByRole('button', { name: 'Sound for Piano' })).toContainText('Bright Acoustic');
   await page.getByRole('button', { name: 'CREATE PATTERN' }).click();
   await expect(page.locator('.bitem')).toHaveCount(2);
   await expect(page.locator('.bitem').nth(1)).toContainText('Pattern 1 (re-voiced)');
-  await expect(page.locator('.bitem').nth(1)).toContainText('re-voiced');
 });
 
-test('moving a section moves every clip inside it', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('button', { name: /SONG/ }).click();
-  await page.getByRole('button', { name: '+ PATTERN LANE' }).click();
-  const L1 = await lane(page, 'L1'),
-    L2 = await lane(page, 'L2'),
+test('a Marker added from the menu moves every clip inside it', async ({ page }) => {
+  await openSong(page);
+  const L1 = await row(page, 'b0'),
+    L2 = await row(page, 'b1'),
     w = await barWidth(page);
   await page.mouse.click(L1.x + 10, L1.y + 20); // bar 1
   await page.mouse.click(L2.x + 2 * w + 10, L2.y + 20); // bar 3
-  const sec = (await page.locator('.tl-bars.sections').boundingBox())!;
-  await page.mouse.click(sec.x + 10, sec.y + 20); // Verse, bars 1–4
-  await page.getByRole('button', { name: 'SELECT' }).click();
-  await page.mouse.move(sec.x + 30, sec.y + 20);
+  const m = (await page.locator('.tl-bars.sections').boundingBox())!;
+  await page.mouse.click(m.x + 10, m.y + 10);
+  await page.getByRole('menuitemcheckbox', { name: 'ADD VERSE AT BAR 1' }).click();
+  await expect(page.locator('.section')).toHaveText('VERSE');
+  await page.mouse.move(m.x + 30, m.y + 10);
   await page.mouse.down();
-  await page.mouse.move(sec.x + 30 + 4 * w, sec.y + 20, { steps: 6 });
+  await page.mouse.move(m.x + 30 + 4 * w, m.y + 10, { steps: 6 });
   await page.mouse.up();
-  const lefts = await page
-    .locator('.clip')
-    .evaluateAll((els) =>
-      els.map((e) => Math.round(parseFloat((e as HTMLElement).style.left))).sort((a, b) => a - b),
-    );
-  expect(lefts).toEqual([4 * 64 + 1, 6 * 64 + 1]); // bars 5 and 7 at the default 64 px per bar
+  const starts = (await song(page)).arrange.clips.map((c: { startBar: number }) => c.startBar).sort();
+  expect(starts).toEqual([4, 6]);
+});
+
+test('takes: swipe across a take to comp it', async ({ page }) => {
+  await openSong(page);
+  // Two recorded takes, put in through the song (the recorder itself is tested in song-rec.spec.ts)
+  await page.evaluate(() => {
+    const st = (globalThis as unknown as Dbg).padlab.store;
+    st.edit('Test takes', (d) => {
+      d.tracks.push({ ...d.tracks[0], id: 'a1', name: 'Vox', instrument: { type: 'audio', id: 'audio' } });
+      d.arrange.lanes.push({
+        id: 'A1',
+        name: 'Vox',
+        type: 'audio',
+        trackId: 'a1',
+        takesOpen: true,
+        takes: [
+          { id: 'T1', name: 'Take 1', audio: 'audio/t1.wav', startBar: 0, lengthBars: 4, pass: 1 },
+          { id: 'T2', name: 'Take 2', audio: 'audio/t2.wav', startBar: 0, lengthBars: 4, pass: 2 },
+        ],
+        compSegs: [{ startBar: 0, endBar: 4, takeId: 'T2' }],
+      });
+    });
+  });
+  const t1 = await row(page, 'A1.T1'),
+    w = await barWidth(page);
+  await page.mouse.move(t1.x + 1 * w + 2, t1.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(t1.x + 2 * w + 10, t1.y + 10, { steps: 5 });
+  await page.mouse.up();
+  const lane = (await song(page)).arrange.lanes.find((l: { id: string }) => l.id === 'A1');
+  expect(lane.compSegs).toEqual([
+    { startBar: 0, endBar: 1, takeId: 'T2' },
+    { startBar: 1, endBar: 3, takeId: 'T1' },
+    { startBar: 3, endBar: 4, takeId: 'T2' },
+  ]);
+  await expect(page.locator('.arr-status')).toContainText('Take 1 now plays bars 2 to 4');
 });

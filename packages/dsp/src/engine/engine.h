@@ -95,6 +95,7 @@ private:
     Biquad hp[kMaxTracks][2], lp[kMaxTracks][2];
     float hpHz[kMaxTracks]{}, lpHz[kMaxTracks]{};
     float gainL[kMaxTracks]{}, gainR[kMaxTracks]{};
+    float sendNow[kMaxTracks][2]{};   // send A / B levels now (automation can move them)
     bool jump = true;      // next scan segment starts after a jump (play / loop wrap): resume audio clips mid-way
     bool automated = false;
     float trackBuf[kMaxTracks][2][kChunk];

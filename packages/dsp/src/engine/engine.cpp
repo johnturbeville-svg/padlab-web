@@ -93,7 +93,9 @@ void Engine::restoreBaseMix() {
         const TrackInfo& ti = snap->tracks[t];
         setTrackFilters(t, (ti.flags & kLowCutOn) ? ti.lowCutHz : 0.f, (ti.flags & kHighCutOn) ? ti.highCutHz : 0.f);
         applyTrackMix(t, ti.gain, ti.pan);
+        sendNow[t][0] = ti.sendA; sendNow[t][1] = ti.sendB;
     }
+    masterG = dbToGain(snap->console.masterDb);
     automated = false;
 }
 
@@ -118,6 +120,9 @@ void Engine::applyAutomation() {
         case 1: applyTrackMix(l.track, ti.gain, v); break;
         case 2: setTrackFilters(l.track, v, (ti.flags & kHighCutOn) ? ti.highCutHz : 0.f); break;
         case 3: setTrackFilters(l.track, (ti.flags & kLowCutOn) ? ti.lowCutHz : 0.f, v); break;
+        case 4: sendNow[l.track][0] = v; break;
+        case 5: sendNow[l.track][1] = v; break;
+        case 6: masterG = dbToGain(v); break;   // master fader (track word unused)
         }
     }
     automated = true;
@@ -228,15 +233,14 @@ void Engine::emitRange(double p0, double p1, double base) {
         if (!a.inBlock && a.startTick >= p0 && a.startTick < p1 && (snap->tracks[a.track].flags & kAudible))
             pushPending({ sampleAtContTick(base + a.startTick), a.track, i, 127, kAudio, -1, false, 0.0 });
     }
-    const double barT = bar();
     for (uint32_t i = 0; i < snap->nClips; ++i) {
         const ClipInfo& cl = snap->clips[i];
-        const double cs = cl.startBar * barT, ce = (cl.startBar + cl.lengthBars) * barT;
+        const double cs = cl.startTick, ce = double(cl.startTick) + cl.lengthTicks;
         const double a = std::fmax(p0, cs), z = std::fmin(p1, ce);
         if (a >= z) continue;
         const BlockInfo& b = snap->blocks[cl.blockIndex];
-        const double stepT = double(kPPQ) / b.stepsPerBeat, lb = double(snap->blockTicks(b));
-        const double origin = cs - cl.offsetSteps * stepT;          // song position of the block's tick 0 (first pass)
+        const double lb = double(snap->blockTicks(b));
+        const double origin = cs - double(cl.offsetTicks);          // song position of the block's tick 0 (first pass)
         // Every pass k of the looping block that overlaps [a, z).
         for (double k = std::floor((a - origin) / lb); origin + k * lb < z; k += 1.0) {
             const double passStart = origin + k * lb;
@@ -426,7 +430,7 @@ void Engine::renderChunk(int64_t s0, int n, float* L, float* R) {
         const bool toDrums = ti.route == 1;
         float* oL = toDrums ? dL : L; float* oR = toDrums ? dR : R;
         drumsUsed |= toDrums;
-        const float sa = ti.sendA, sb = ti.sendB;
+        const float sa = sendNow[t][0], sb = sendNow[t][1];
         for (int i = 0; i < n; ++i) {
             const float l = bl[i] * gainL[t], r = br[i] * gainR[t];
             oL[i] += l; oR[i] += r;

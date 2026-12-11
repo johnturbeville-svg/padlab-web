@@ -39,7 +39,7 @@ match Windows.
 
 ## Build order (batches, each tested and published)
 1. Names + layout ✅, BEAT GRID ✅, PIANO GRID ✅ (2026-12-11, see below)
-2. SONG
+2. SONG ✅ (2026-12-11, see below)
 3. MIXER
 4. LIVE PADS + keyboard / MIDI + recording
 5. Sounds + starter song
@@ -74,3 +74,21 @@ Ctrl+Q, arrows; wheel = keys, Shift = rows, Ctrl = bars, Alt = sideways; two-fin
 the selection; + TRACK. Kept from the web: stretch from either end.
 
 **File format:** the chord lane is written as `chordLane` (Windows' name) and read from either name.
+
+## Batch 2 done (2026-12-11)
+**SONG** (`apps/web/src/arrange/ArrangeScreen.tsx`, `recorder.ts`; model `packages/model/src/arrange.ts`), laid out as
+the Windows ArrangeScreen: header ◂ PATTERNS (fold), DRAW (P) / SELECT (E) / ERASE (D) / SLICE (C), BAR / BEAT / OFF
+snap, ZOOM − 8…256 BARS +, PUNCH, LOOP, LOOP LCD, SONG LCD (256 bars to start; tap for 64–2048 or + 64 MORE);
+left column PATTERNS list (double-tap = BEAT GRID), + NEW, COPY, RE-VOICE (inline, tap a part to try the next sound
+of its family), EDIT IN BEAT GRID; bottom + PATTERN ROW, −, + AUDIO ROW, + AUTOMATION, IMPORT AUDIO and a status line.
+Timeline: SONG MAP, BAR ruler (drag = loop, tap = play from there, right-click = loop menu), MARKERS (tap = add
+INTRO…OUTRO, drag moves everything inside, Ctrl/SHIFT copies, right-click = rename / length / delete), 8 Pattern rows
+"ROW n" with colours (spare rows made when used or named), audio rows (● arm, IN 1 / 2 / 1+2, TAKES ▸ n), take rows
+(swipe to comp, menu USE ALL / DELETE), automation rows (master volume, track volume / pan / send A / send B; Windows
+fader law 0.8 = 0 dB). Clips draw their Pattern's steps and notes; a taken spot is refused; drag moves into free space
+(also to another row), right edge stretches, an audio clip's left edge trims; clip menu = EDIT IN BEAT GRID / DUPLICATE
+AFTER, or GAIN / FADES / REVERSE / FIT TO TEMPO for audio. ● REC (transport, R) records armed rows while the song
+plays: each loop pass becomes a take (Windows TakeEdits port), PUNCH keeps the loop range and plays straight through.
+Engine snapshot v5: clips in ticks (beat-snapped clips play), automation of sends and the master.
+Known differences: audio fades and automation points are stored in beats on the web (bars / seconds on Windows);
+no input-latency calibration beyond what the browser reports.

@@ -27,7 +27,7 @@ struct W {
         for (auto& t : tracks) { uint32_t r[24] = { t.kind, t.flags, f(t.gain), f(t.pan), f(t.swing), f(t.human), f(t.lowCut), f(t.highCut), t.stepNote, t.seed, t.program, f(t.sendA), f(t.sendB), f(t.eqLow), f(t.eqMid), f(t.eqHigh), t.route }; w.insert(w.end(), r, r + 24); }
         uint32_t first = 0;
         for (auto& b : blocks) { uint32_t r[4] = { b.lengthSteps, b.stepsPerBeat, first, uint32_t(b.ev.size()) }; w.insert(w.end(), r, r + 4); first += uint32_t(b.ev.size()); }
-        for (auto& c : clips) { uint32_t r[4] = { c.block, c.startBar, c.lengthBars, c.offsetSteps }; w.insert(w.end(), r, r + 4); }
+        for (auto& c : clips) { const uint32_t stepT = kPPQ / blocks[c.block].stepsPerBeat; uint32_t r[4] = { c.block, c.startBar * 4 * kPPQ, c.lengthBars * 4 * kPPQ, c.offsetSteps * stepT }; w.insert(w.end(), r, r + 4); }
         for (auto& b : blocks) for (auto& e : b.ev) {
             uint32_t r[8] = { e.track, e.tick, e.durTicks, e.pitch, e.vel, e.chance, (e.ratchet & 0xFF) | (e.isStep ? 0x100u : 0u), uint32_t(e.nudgeMs) };
             w.insert(w.end(), r, r + 8);

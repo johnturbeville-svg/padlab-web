@@ -13,6 +13,8 @@ const listeners = new Set<() => void>();
 let lastError = '';
 
 export const getEngine = () => engine;
+/** Where SONG playback starts (tap the bar ruler on SONG), in ticks. */
+export const songCursor = { tick: 0 };
 
 /** FINISH A/B: 'A' plays the pre-AutoMix mix, unmastered and level-matched. A listening aid, not a song edit. */
 let listenMode: 'A' | 'B' = 'B';
@@ -40,7 +42,12 @@ export function ensureEngine(): Promise<Engine> {
           const s = store.get();
           e.setSong(s, { resolve: resolverFor(e), audioSlot: audioSlotFor(e), listen: listenMode });
           e.setMetronome(s.transport.metronome);
-          e.setLoop(s.transport.loop.on, s.transport.loop.startBar, s.transport.loop.endBar);
+          // PUNCH: record only inside the loop range and play straight through it (Windows).
+          e.setLoop(
+            s.transport.loop.on && !s.transport.loop.punch,
+            s.transport.loop.startBar,
+            s.transport.loop.endBar,
+          );
         };
         resync = sync;
         sync();

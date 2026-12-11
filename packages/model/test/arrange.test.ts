@@ -5,6 +5,9 @@ import {
   moveSection,
   newSong,
   placeBlock,
+  trimClipStart,
+  autoFaderDb,
+  automationNow,
   revoiceBlock,
   sliceClip,
   songLength,
@@ -32,15 +35,39 @@ const song = () => {
 };
 
 describe('ARRANGE (native M07)', () => {
-  it('places a Block for its length and replaces what was under it', () => {
+  it('places a Pattern for its length, only on an empty spot (Windows)', () => {
     const s = song();
-    placeBlock(s, 'L1', 'b1', 0);
+    expect(placeBlock(s, 'L1', 'b1', 0)).toBe(0);
     expect(s.arrange.clips[0]).toMatchObject({ startBar: 0, lengthBars: 2 });
-    placeBlock(s, 'L1', 'b2', 1); // lands on the second bar of b1
+    expect(placeBlock(s, 'L1', 'b2', 1)).toBe(-1); // bar 2 is still b1's
+    expect(placeBlock(s, 'L1', 'b2', 2)).toBe(1);
     expect(s.arrange.clips.map((c) => [c.blockId, c.startBar, c.lengthBars])).toEqual([
-      ['b1', 0, 1],
-      ['b2', 1, 1],
+      ['b1', 0, 2],
+      ['b2', 2, 1],
     ]);
+  });
+
+  it('trims an audio clip from the left, never before the file start', () => {
+    const s = song();
+    s.arrange.clips.push({ laneId: 'A1', audio: 'a.wav', startBar: 4, lengthBars: 4, trimStart: 0 });
+    const c = s.arrange.clips[0]!;
+    trimClipStart(s, c, 5);
+    expect(c).toMatchObject({ startBar: 5, lengthBars: 3 });
+    expect(c.trimStart).toBeCloseTo((60 / s.transport.bpm) * 4);
+    trimClipStart(s, c, 0); // can only go back to where the file starts
+    expect(c).toMatchObject({ startBar: 4, lengthBars: 4, trimStart: 0 });
+  });
+
+  it('automation uses the Windows fader law and starts where the MIXER is', () => {
+    expect(autoFaderDb(0.8)).toBe(0);
+    expect(autoFaderDb(1)).toBeCloseTo(6);
+    expect(autoFaderDb(0)).toBe(-60);
+    const s = song();
+    const t = s.tracks[0]!;
+    t.fader = -15;
+    expect(autoFaderDb(automationNow(s, `${t.id}.fader`))).toBeCloseTo(-15);
+    t.pan = 0.5;
+    expect(automationNow(s, `${t.id}.pan`)).toBe(0.75);
   });
 
   it('slices a clip and keeps what plays in place', () => {

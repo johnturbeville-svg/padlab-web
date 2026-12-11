@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActionBar,
   type ActionBarHandlers,
@@ -41,7 +41,8 @@ import {
   restoreCurrentFile,
   saveToDevice,
 } from './vault/session';
-import { ensureEngine, getEngine, readCountIn, useEngineStatus, writeCountIn } from './transport';
+import { ensureEngine, getEngine, readCountIn, songCursor, useEngineStatus, writeCountIn } from './transport';
+import { recNote, setRecording, useRecState } from './arrange/recorder';
 
 export function App() {
   return (
@@ -85,7 +86,7 @@ function Shell() {
         e.play({ mode: 'block', block: bi, countIn });
         return;
       }
-      e.play({ mode: playMode, block: bi, countIn });
+      e.play({ mode: playMode, block: bi, countIn, startTick: playMode === 'song' ? songCursor.tick : 0 });
     } catch {
       say('Audio could not start. Check that this browser tab is allowed to play sound.');
     }
@@ -137,6 +138,22 @@ function Shell() {
     setScreen(id);
     void autosaver.onScreenChange();
   }, []);
+  // On SONG, PLAY plays the song once it has Patterns placed.
+  const hasClips = useSong((s) => s.arrange.clips.length > 0);
+  useEffect(() => {
+    if (screen === 'arrange' && hasClips) setPlayMode('song');
+  }, [screen, hasClips]);
+  // ● REC (Windows R): records armed SONG audio rows while the song plays.
+  const rec = useRecState();
+  const wasRec = useRef(false);
+  useEffect(() => {
+    if (wasRec.current && !rec && recNote()) say(recNote());
+    wasRec.current = rec;
+  }, [rec, say]);
+  const toggleRec = useCallback(() => {
+    if (!rec) setPlayMode('song');
+    void setRecording(!rec).then((m) => m && say(m));
+  }, [rec, say]);
   const undo = useCallback(() => {
     const l = store.undo();
     say(l ? `Undone: ${l}` : 'Nothing to undo.');
@@ -221,6 +238,11 @@ function Shell() {
         togglePlay();
         return;
       }
+      if (!ctrl && !e.altKey && k === 'r') {
+        e.preventDefault();
+        toggleRec();
+        return;
+      }
       if (ctrl && k === 'z') {
         e.preventDefault();
         if (e.shiftKey) redo();
@@ -234,7 +256,7 @@ function Shell() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [go, undo, redo, zoom, setZoom, togglePlay, say]);
+  }, [go, undo, redo, zoom, setZoom, togglePlay, toggleRec, say]);
 
   const nextTouch: Record<TouchSetting, TouchSetting> = { auto: 'on', on: 'off', off: 'auto' };
 
@@ -254,6 +276,15 @@ function Shell() {
           <PlayButton onPlay={() => void play()} />
           <ChromeButton onClick={stop} data-testid="stop" data-hint="Stop.">
             ■ STOP
+          </ChromeButton>
+          <ChromeButton
+            on={rec}
+            className={rec ? 'rec on' : 'rec'}
+            onClick={toggleRec}
+            data-testid="rec"
+            data-hint="● REC (R): arm an audio row (●) on SONG, then PLAY. With LOOP on, every pass becomes a take."
+          >
+            ● REC
           </ChromeButton>
           <ChromeButton
             on={playMode === 'song'}
@@ -382,10 +413,12 @@ function Shell() {
               }}
             />
           )}
-          {screen === 'build' && <BuildScreen blockIndex={bi} touch={touch.on} setBlockIndex={setBlockIndex} onGo={go} />}
+          {screen === 'build' && (
+            <BuildScreen blockIndex={bi} touch={touch.on} setBlockIndex={setBlockIndex} onGo={go} />
+          )}
           {screen === 'piano' && <PianoGrid blockIndex={bi} touch={touch.on} />}
           {screen === 'arrange' && (
-            <ArrangeScreen blockIndex={bi} setBlockIndex={setBlockIndex} touch={touch.on} />
+            <ArrangeScreen blockIndex={bi} setBlockIndex={setBlockIndex} touch={touch.on} onGo={go} />
           )}
           {screen === 'console' && <ConsoleScreen />}
           {screen === 'finish' && <FinishScreen blockIndex={bi} />}

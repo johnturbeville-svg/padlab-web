@@ -134,7 +134,8 @@ export interface Song {
   transport: {
     bpm: number;
     timeSig: [number, number];
-    loop: { on: boolean; startBar: number; endBar: number };
+    /** punch: record only inside the loop range (and play through instead of looping). */
+    loop: { on: boolean; startBar: number; endBar: number; punch?: boolean };
     metronome: boolean;
   };
   forceToKey: {
@@ -153,6 +154,8 @@ export interface Song {
     clips: ArrangeClip[];
     sections: Section[];
     automation: AutomationLane[];
+    /** The timeline length in bars (Windows: 256 to start; tap SONG to make it longer). */
+    timelineBars?: number;
   };
   /** CONSOLE state. `fxBypassAll` is the DISABLE ALL FX switch (quick EQ and inserts off, sends kept). */
   console: ConsoleState;
@@ -248,6 +251,26 @@ export interface ArrangeLane {
   type: 'block' | 'audio';
   /** Audio lanes play through their own track (instrument type 'audio') so CONSOLE has a channel for them. */
   trackId?: string;
+  /** Recording (Windows takes::): armed, input "1" | "2" | "1+2", Take Stack shown. */
+  arm?: boolean;
+  input?: '1' | '2' | '1+2';
+  takesOpen?: boolean;
+  /** Every recorded take; `compSegs` says which one plays where (sorted, never overlapping). */
+  takes?: Take[];
+  compSegs?: CompSeg[];
+}
+export interface Take {
+  id: string;
+  name: string;
+  audio: string;
+  startBar: number;
+  lengthBars: number;
+  pass: number;
+}
+export interface CompSeg {
+  startBar: number;
+  endBar: number;
+  takeId: string;
 }
 
 export interface ArrangeClip {
@@ -269,6 +292,8 @@ export interface ArrangeClip {
   trimStart?: number;
   /** Fit to tempo: the file's own tempo; playback speed becomes song BPM ÷ this (varispeed — pitch follows). */
   sourceBpm?: number;
+  /** Made from a lane's comp (edit it in the Take Stack, not by hand). */
+  takeId?: string;
 }
 
 export interface Section {

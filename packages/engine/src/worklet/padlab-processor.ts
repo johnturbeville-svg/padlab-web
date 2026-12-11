@@ -30,6 +30,8 @@ interface DspExports {
 }
 
 const wasiStubs = new Proxy({}, { get: () => () => 0 });
+/** Song tick of the block just played (−1 when no song is playing): the recorder stamps its input with it. */
+let songTickNow = -1;
 const STATUS_EVERY = 4; // ~10 ms at 48 kHz when no shared memory
 
 class PadlabProcessor extends AudioWorkletProcessor {
@@ -201,6 +203,8 @@ class PadlabProcessor extends AudioWorkletProcessor {
       l.set(this.left.subarray(0, n));
       r.set(this.right.subarray(0, n));
     }
+    songTickNow =
+      this.status[ST.playing] === 1 && this.status[ST.mode] === 1 ? this.status[ST.songTick]! : -1;
     if (this.shared) this.shared.set(this.status);
     else if (++this.blocks % STATUS_EVERY === 0) {
       this.copy.set(this.status);
@@ -211,3 +215,36 @@ class PadlabProcessor extends AudioWorkletProcessor {
 }
 
 registerProcessor('padlab-engine', PadlabProcessor);
+
+/**
+ * SONG recording (Windows Recorder): copies its input into a shared ring of 128-frame slots, each stamped with
+ * the song tick, while `head[1]` is 1. The main thread drains the ring (recorder.ts). No allocation here.
+ */
+class PadlabRecorder extends AudioWorkletProcessor {
+  private data: Float32Array;
+  private ticks: Float32Array;
+  private head: Int32Array;
+  constructor(options?: {
+    processorOptions?: { data: SharedArrayBuffer; ticks: SharedArrayBuffer; head: SharedArrayBuffer };
+  }) {
+    super();
+    const po = options!.processorOptions!;
+    this.data = new Float32Array(po.data);
+    this.ticks = new Float32Array(po.ticks);
+    this.head = new Int32Array(po.head);
+  }
+  process(inputs: Float32Array[][]): boolean {
+    const inp = inputs[0];
+    if (!inp?.length || Atomics.load(this.head, 1) === 0 || songTickNow < 0) return true;
+    const slots = this.ticks.length,
+      n = Math.min(128, inp[0]!.length),
+      q = Atomics.load(this.head, 0),
+      at = (q % slots) * 256;
+    this.data.set(inp[0]!.subarray(0, n), at);
+    this.data.set((inp[1] ?? inp[0]!).subarray(0, n), at + 128);
+    this.ticks[q % slots] = songTickNow;
+    Atomics.store(this.head, 0, q + 1);
+    return true;
+  }
+}
+registerProcessor('padlab-recorder', PadlabRecorder);

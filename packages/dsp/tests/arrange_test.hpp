@@ -50,5 +50,18 @@ static void testAudioClipsAndAutomation() {
     renderInto(*e4, int(barS * 2));
     CHECK(peak(int(barS * 0.4), int(barS * 0.6)) > 0.4f, "automation: full level in bar 1");
     CHECK(peak(int(barS * 1.8), int(barS * 1.9)) < 0.01f, "automation: faded out by the end of bar 2 (%g)", peak(int(barS * 1.8), int(barS * 1.9)));
+
+    // Master automation (param 6, v5): the master fader drops to −60 dB at bar 2.
+    W wm = wa; wm.lanes = { { 0, 6, { { 0, 0.f }, { 3840, 0.f }, { 3840 + 1, -60.f } } } };
+    auto e5 = mk(wm);
+    e5->play(PlayMode::Song, 0, 0, false);
+    renderInto(*e5, int(barS * 2));
+    CHECK(peak(int(barS * 0.4), int(barS * 0.6)) > 0.4f, "master automation: full level in bar 1");
+    CHECK(peak(int(barS * 1.4), int(barS * 1.6)) < 0.01f, "master automation: silent in bar 2 (%g)", peak(int(barS * 1.4), int(barS * 1.6)));
+    // Stopping puts the song's own master level back.
+    e5->stop(); e5->play(PlayMode::Song, 0, 0, false); wm.lanes.clear();
+    auto e6 = mk(wm); e6->play(PlayMode::Song, 0, 3840, false);
+    renderInto(*e6, int(barS * 0.5));
+    CHECK(peak(int(barS * 0.1), int(barS * 0.4)) > 0.4f, "without automation bar 2 plays at full level");
     (void)spt;
 }

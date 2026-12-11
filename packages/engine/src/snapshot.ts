@@ -3,6 +3,7 @@
  * Layout must match packages/dsp/src/engine/snapshot.h — see docs/modules/W03_ENGINE.md.
  */
 import {
+  autoFaderDb,
   TARGETS,
   arpOf,
   arpRender,
@@ -21,7 +22,7 @@ import { EFFECTS, FX_CODE, knobValues, presetKnobs, type EffectId } from './effe
 
 export const PPQ = 960;
 const MAGIC = 0x4e534450; // "PDSN"
-const VERSION = 4;
+const VERSION = 5;
 
 /** Engine voice kinds (W03 test voices; W04 swaps in the real instruments). Mirrors voices.h. */
 export const VoiceKind = {
@@ -130,15 +131,18 @@ export function instrumentFromKey(key: string, kitPiece = 36): Instrument {
   }
 }
 
-const AUTO_PARAM: Record<string, number> = { fader: 0, pan: 1, lowCut: 2, highCut: 3 };
+const AUTO_PARAM: Record<string, number> = { fader: 0, pan: 1, lowCut: 2, highCut: 3, sendA: 4, sendB: 5 };
 /** Automation value 0–1 → the engine's units (fader dB, pan −1…1, cut-off Hz). */
 function automationValue(param: string, v: number): number {
   const x = Math.max(0, Math.min(1, v));
   switch (param) {
     case 'fader':
-      return x <= 0 ? -60 : -60 + x * 66; // −60 … +6 dB, 0.909 ≈ 0 dB
+      return autoFaderDb(x); // Windows law: 0.8 = 0 dB
     case 'pan':
       return x * 2 - 1;
+    case 'sendA':
+    case 'sendB':
+      return x; // send level 0–1, as on the MIXER
     case 'lowCut':
       return 20 * Math.pow(400 / 20, x); // 20 … 400 Hz
     default:
@@ -233,7 +237,18 @@ export function buildSnapshot(song: Song, opts: SnapshotOptions | SlotResolver =
       if (ti === undefined) continue;
       const frozen = frozenAt.get(`${b.id}|${p.trackId}`);
       if (frozen !== undefined) {
-        evs.push({ track: frozenAudio[frozen]!.track, tick: 0, dur: 0, pitch: frozen, vel: 127, chance: 100, ratchet: 1, isStep: false, nudge: 0, audio: true });
+        evs.push({
+          track: frozenAudio[frozen]!.track,
+          tick: 0,
+          dur: 0,
+          pitch: frozen,
+          vel: 127,
+          chance: 100,
+          ratchet: 1,
+          isStep: false,
+          nudge: 0,
+          audio: true,
+        });
         continue;
       }
       for (const s of p.steps) {
@@ -317,12 +332,13 @@ export function buildSnapshot(song: Song, opts: SnapshotOptions | SlotResolver =
     .slice(0, 1024 - frozenAudio.length);
   const audio: AudioRow[] = [...frozenAudio, ...songAudio];
 
-  // Automation lanes: "t3.fader" etc. on a song track; points [beat, 0–1] → [tick, engine units].
+  // Automation lanes: "t3.fader" etc. on a song track, or "master.fader"; points [beat, 0–1] → [tick, engine units].
   const auto = song.arrange.automation
     .flatMap((a) => {
       const [trackId = '', param = ''] = a.target.split('.');
-      const ti = index.get(trackId),
-        code = AUTO_PARAM[param];
+      const master = a.target === 'master.fader';
+      const ti = master ? (song.tracks.length ? 0 : undefined) : index.get(trackId),
+        code = master ? 6 : AUTO_PARAM[param];
       if (ti === undefined || code === undefined || !a.points.length) return [];
       const pts = [...a.points]
         .sort((x, y) => x[0] - y[0])
@@ -426,9 +442,10 @@ export function buildSnapshot(song: Song, opts: SnapshotOptions | SlotResolver =
   });
   for (const c of clips) {
     u[w] = blockIndex.get(c.blockId!)!;
-    u[w + 1] = c.startBar;
-    u[w + 2] = Math.max(1, c.lengthBars);
-    u[w + 3] = c.offsetSteps ?? 0;
+    const b = blocks[blockIndex.get(c.blockId!)!]!;
+    u[w + 1] = Math.round(c.startBar * barTicks);
+    u[w + 2] = Math.max(1, Math.round(c.lengthBars * barTicks));
+    u[w + 3] = Math.round((c.offsetSteps ?? 0) * (PPQ / (b.stepsPerBeat || 4)));
     w += 4;
   }
   for (const evs of perBlock)
@@ -446,8 +463,8 @@ export function buildSnapshot(song: Song, opts: SnapshotOptions | SlotResolver =
   for (const a of audio) {
     u[w] = a.track;
     u[w + 1] = a.slot;
-    u[w + 2] = a.start;
-    u[w + 3] = a.length;
+    u[w + 2] = Math.round(a.start);
+    u[w + 3] = Math.round(a.length);
     u[w + 4] = a.offset;
     f[w + 5] = a.gain;
     u[w + 6] = a.fadeIn;
