@@ -14,7 +14,7 @@ namespace {
 using namespace padlab;
 // The largest snapshot Snapshot::parse accepts (keep in step with its size check).
 constexpr uint32_t kSnapshotCapacity = 4u * (12 + kMaxTracks * 24 + kMaxBlocks * 4 + kMaxClips * 4 + kMaxEvents * 8 +
-                                             kMaxAudioClips * 12 + kMaxAutoLanes * 4 + kMaxAutoPoints * 2 + 56 + kMaxInserts * 12);
+                                             kMaxAudioClips * 12 + kMaxAutoLanes * 4 + kMaxAutoPoints * 2 + kConsoleWords + kMaxInserts * kInsertWords);
 alignas(16) uint8_t gSnapshot[kSnapshotCapacity];
 alignas(16) float gLeft[padlab::kMaxBlockFrames];
 alignas(16) float gRight[padlab::kMaxBlockFrames];

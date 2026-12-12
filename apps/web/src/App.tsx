@@ -26,6 +26,7 @@ import { BuildScreen } from './build/BuildScreen';
 import { PianoGrid } from './piano/PianoGrid';
 import { ArrangeScreen } from './arrange/ArrangeScreen';
 import { ConsoleScreen } from './console/ConsoleScreen';
+import { MixerWindowHost } from './console/popout';
 import { FinishScreen } from './finish/FinishScreen';
 import { BounceScreen } from './bounce/BounceScreen';
 import { ScreenActionsContext, shiftLatch } from './actions';
@@ -425,7 +426,7 @@ function Shell() {
           {screen === 'arrange' && (
             <ArrangeScreen blockIndex={bi} setBlockIndex={setBlockIndex} touch={touch.on} onGo={go} />
           )}
-          {screen === 'console' && <ConsoleScreen />}
+          {screen === 'console' && <ConsoleScreen touch={touch.on} />}
           {screen === 'finish' && <FinishScreen blockIndex={bi} />}
           {screen === 'bounce' && <BounceScreen blockIndex={bi} />}
           {screen === 'library' && <LibraryScreen />}
@@ -463,6 +464,7 @@ function Shell() {
       )}
       {powerUp && <PowerUp onDone={() => setPowerUp(false)} />}
       <MenuHost />
+      <MixerWindowHost touch={touch.on} />
       <SoundPickerHost />
 
       <footer className="foot">

@@ -5,6 +5,7 @@
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import type { Block, Instrument, Song, Track } from './types';
 import { newSong } from './song';
+import { upgradeMixes } from './console';
 
 export interface PadlabContents {
   song: Song;
@@ -86,6 +87,7 @@ export function normalizeSong(raw: unknown): { song: Song; standIns: string[] } 
     fill(b, { parts: [], chords: [], voicing: {}, stepsPerBeat: 4, lengthSteps: 16 });
     b.parts.forEach((p) => fill(p, { steps: [], notes: [] }));
   });
+  upgradeMixes(song); // old SNAPSHOT A / B → named snapshots
   return { song, standIns };
 }
 

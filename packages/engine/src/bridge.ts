@@ -32,10 +32,20 @@ export interface EngineStatus {
   lufsS: number;
   lufsI: number;
   trackPeak(trackIndex: number): number;
-  /** 0 drums bus, 1 return A, 2 return B (linear peak). */
+  /** 0 drums bus, 1 return A, 2 return B, 3 + k user bus k (linear peak). */
   busPeak(i: number): number;
-  /** Linear master peak. */
+  /** Linear master peak, and per side. */
   masterPeak: number;
+  masterPeakL: number;
+  masterPeakR: number;
+  /** Linear master RMS (both sides). */
+  masterRms: number;
+}
+
+/** The master output, left and right, for spectrum / scope meters (live engine only). */
+export interface MasterAnalysers {
+  left: AnalyserNode;
+  right: AnalyserNode;
 }
 
 export interface PlayOptions {
@@ -65,6 +75,8 @@ export interface Engine {
   noteOn(track: number, pitch: number, velocity?: number): void;
   noteOff(track: number, pitch: number): void;
   status(): EngineStatus;
+  /** Undefined for offline renders. */
+  readonly analysers?: MasterAnalysers;
   onError(fn: (message: string) => void): void;
   close(): Promise<void>;
 }
@@ -105,6 +117,21 @@ export async function createEngine(
     processorOptions: { wasm, status: sharedBuf },
   });
   node.connect(context.destination);
+  // MIXER master meter styles read these (spectrum, scope, spectrogram); analysers cost nothing until read.
+  let analysers: MasterAnalysers | undefined;
+  if (!offline) {
+    const split = context.createChannelSplitter(2);
+    const mk = () => {
+      const a = context.createAnalyser();
+      a.fftSize = 4096;
+      a.smoothingTimeConstant = 0.6;
+      return a;
+    };
+    analysers = { left: mk(), right: mk() };
+    node.connect(split);
+    split.connect(analysers.left, 0);
+    split.connect(analysers.right, 1);
+  }
 
   const errorHandlers: Array<(m: string) => void> = [];
   const loadWaiters = new Map<number, (ok: boolean) => void>();
@@ -148,6 +175,7 @@ export async function createEngine(
   return {
     context,
     info,
+    analysers,
     setSong(song, opts) {
       const bytes = buildSnapshot(song, { sampleRate: context.sampleRate, ...opts });
       send({ type: 'snapshot', bytes }, [bytes]);
@@ -220,6 +248,9 @@ export async function createEngine(
         trackPeak: (i) => s[ST.tracks + i * 2] ?? 0,
         busPeak: (i) => s[ST.buses + i] ?? 0,
         masterPeak: Math.max(s[ST.masterPeakL]!, s[ST.masterPeakR]!),
+        masterPeakL: s[ST.masterPeakL]!,
+        masterPeakR: s[ST.masterPeakR]!,
+        masterRms: s[ST.masterRms]!,
       };
     },
     onError: (fn) => {

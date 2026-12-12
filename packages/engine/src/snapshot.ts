@@ -22,7 +22,11 @@ import { EFFECTS, FX_CODE, knobValues, presetKnobs, type EffectId } from './effe
 
 export const PPQ = 960;
 const MAGIC = 0x4e534450; // "PDSN"
-const VERSION = 5;
+const VERSION = 6;
+const OWNER_BUS0 = 66;
+const MAX_BUSES = 8;
+const CONSOLE_WORDS = 56 + MAX_BUSES * 4;
+const INSERT_WORDS = 16;
 
 /** Engine voice kinds (W03 test voices; W04 swaps in the real instruments). Mirrors voices.h. */
 export const VoiceKind = {
@@ -353,7 +357,7 @@ export function buildSnapshot(song: Song, opts: SnapshotOptions | SlotResolver =
   const nEvents = perBlock.reduce((n, e) => n + e.length, 0);
   if (nEvents > 65536) throw new Error('This song has more notes than the engine can hold (65,536).');
   // Inserts: every strip's stock effects (VST3 inserts can't run here yet), drums bus (64) and master (65).
-  const fxRows: { owner: number; code: number; bypass: boolean; sc: number; p: number[] }[] = [];
+  const fxRows: { owner: number; code: number; bypass: boolean; sc: number; p: number[]; mix: number }[] = [];
   const addInserts = (owner: number, list: Insert[] | undefined) => {
     for (const ins of list ?? []) {
       const id = ins.id as EffectId;
@@ -364,7 +368,8 @@ export function buildSnapshot(song: Song, opts: SnapshotOptions | SlotResolver =
         knobValues(id, ins.params ?? (ins.preset ? presetKnobs(id, ins.preset) : undefined)),
       );
       if (id === 'comp') p[7] = sc !== undefined ? 1 : 0;
-      fxRows.push({ owner, code, bypass: ins.bypass || bypass, sc: sc ?? 0xffffffff, p });
+      const mix = Math.max(0, Math.min(1, ins.mix ?? 1));
+      fxRows.push({ owner, code, bypass: ins.bypass || bypass, sc: sc ?? 0xffffffff, p, mix });
     }
   };
   // a frozen track's render already has its effects in it
@@ -372,6 +377,10 @@ export function buildSnapshot(song: Song, opts: SnapshotOptions | SlotResolver =
   const con = song.console;
   addInserts(64, (con.drums ?? defaultDrums()).inserts);
   addInserts(65, (con.master ?? defaultMaster()).inserts);
+  // User buses 1–8 (Windows C7): tracks route to "bus:<id>"; a missing bus plays through the master.
+  const buses = (con.buses ?? []).slice(0, MAX_BUSES);
+  buses.forEach((b, k) => addInserts(OWNER_BUS0 + k, b.inserts));
+  const busIndex = new Map(buses.map((b, k) => [`bus:${b.id}`, k]));
   const fxUsed = fxRows.slice(0, 512);
   const words =
     12 +
@@ -382,8 +391,8 @@ export function buildSnapshot(song: Song, opts: SnapshotOptions | SlotResolver =
     audio.length * 12 +
     auto.length * 4 +
     nPoints * 2 +
-    56 +
-    fxUsed.length * 12;
+    CONSOLE_WORDS +
+    fxUsed.length * INSERT_WORDS;
   const buf = new ArrayBuffer(words * 4);
   const u = new Uint32Array(buf),
     f = new Float32Array(buf),
@@ -428,7 +437,9 @@ export function buildSnapshot(song: Song, opts: SnapshotOptions | SlotResolver =
     f[w + 13] = t.eq?.low ?? 0;
     f[w + 14] = t.eq?.mid ?? 0;
     f[w + 15] = t.eq?.high ?? 0;
-    u[w + 16] = routeOf(t) === 'drums' ? 1 : 0;
+    const route = routeOf(t);
+    u[w + 16] = route === 'drums' ? 1 : busIndex.has(route) ? 2 + busIndex.get(route)! : 0;
+    f[w + 17] = Math.max(200, Math.min(8000, t.eq?.midHz ?? 1000));
     w += 24;
   }
   let first = 0;
@@ -494,7 +505,7 @@ export function buildSnapshot(song: Song, opts: SnapshotOptions | SlotResolver =
     const id = r.effect as EffectId,
       def = EFFECTS[id];
     u[w] = def ? FX_CODE[id] : 0;
-    f[w + 1] = r.level;
+    f[w + 1] = r.mute ? -200 : r.level;
     f[w + 2] = r.pan;
     f[w + 3] = r.eqLow ?? 0;
     f[w + 4] = r.eqHigh ?? 0;
@@ -510,8 +521,11 @@ export function buildSnapshot(song: Song, opts: SnapshotOptions | SlotResolver =
   f[w + 2] = m.eqHigh;
   f[w + 3] = m.width;
   f[w + 4] = m.balance;
+  u[w + 5] = m.monoBass ? 1 : 0;
   w += 8;
-  f[w] = (con.drums ?? defaultDrums()).fader;
+  const dr = con.drums ?? defaultDrums();
+  f[w] = dr.mute ? -200 : dr.fader;
+  u[w + 1] = buses.length;
   w += 4;
   // FINISH chain (v4). A/B "A" turns it off and only applies the level match.
   const fin = song.finish;
@@ -531,13 +545,20 @@ export function buildSnapshot(song: Song, opts: SnapshotOptions | SlotResolver =
   f[w + 6] = original ? (fin.matchDb ?? 0) : on ? (fin.gainDb ?? 0) : 0;
   f[w + 7] = TARGETS[fin.target ?? 'stream'].ceiling;
   w += 12;
+  for (let k = 0; k < MAX_BUSES; k++) {
+    const b = buses[k];
+    f[w] = !b ? 0 : b.mute ? -200 : b.fader;
+    f[w + 1] = b ? Math.max(-1, Math.min(1, b.pan)) : 0;
+    w += 4;
+  }
   for (const r of fxUsed) {
     u[w] = r.owner;
     u[w + 1] = r.code;
     u[w + 2] = r.bypass ? 1 : 0;
     u[w + 3] = r.sc;
     for (let k = 0; k < 8; k++) f[w + 4 + k] = r.p[k] ?? 0;
-    w += 12;
+    f[w + 12] = r.mix;
+    w += INSERT_WORDS;
   }
   return buf;
 }

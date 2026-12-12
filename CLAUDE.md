@@ -91,31 +91,32 @@ tests/e2e/           Playwright
 transport is `pd_play / pd_stop / pd_set_block / pd_set_loop / pd_set_metronome`; live pads use
 `pd_note_on(track, pitch, vel)`; audio comes from `pd_process(frames)` and status (playhead, meters) from
 `pd_status()` — layout in `engine.h` (StatusIndex) and `protocol.ts` (ST). The snapshot layout (v2: + audio clips, automation) is in
-packages/dsp/src/engine/snapshot.h (v3 console + inserts, v4 FINISH chain, v5 clips in ticks + send / master automation); change `snapshot.ts` and `snapshot.h` together.
+packages/dsp/src/engine/snapshot.h (v3 console + inserts, v4 FINISH chain, v5 clips in ticks + send / master automation, v6 user buses 1–8 (owner 66 + k, route 2 + k), insert MIX, MONO BASS, mid SWEEP); change `snapshot.ts` and `snapshot.h` together.
+MIXER: strip keys `track:<id>` / `return:A|B` / `drums` / `bus:<id>` / `master` (`insertsOf`, `stripName` in packages/model/src/console.ts); bus peaks in status are 0 drums, 1–2 returns, 3 + k user bus k; the master's left / right output feeds `engine.analysers` for the MASTER METER. POP OUT draws the MIXER into a second window through a React portal (apps/web/src/console/popout.tsx), so it shares the store, Undo and the engine.
 SONG recording: the `padlab-recorder` processor (same worklet module) copies its input into a shared ring stamped with the song tick; `apps/web/src/arrange/recorder.ts` drains it and writes takes.
 FREEZE: an event with flag bit 9 plays audio clip `pitch` (a Pattern render); audio clips with flag bit 1 are those renders and never start from the song timeline. Track kinds: 20 = library sampler (program = engine slot), 21 = synth (program = GM program), 22 = 808 kit, 0–12 = test voices (still used for HALO SUBS / CONGA LINE until `vrfx_core`). Library instruments load through `pd_alloc / pd_set_sample / pd_load_instrument` (layout in `sampler.h`).
 
 ## Module status
 
-| Module                                      | Status                                                                                                                                |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| W00 Project setup                           | Built — vrfx_core, Cloudflare project and device checks still open (docs/modules/W00_SETUP.md)                                        |
-| W01 Design system & UI shell                | Built — device checks pending (docs/modules/W01_SHELL.md)                                                                             |
-| W02 Song model, file format, Undo, autosave | Built (docs/modules/W02_MODEL.md)                                                                                                     |
-| W03 Audio engine & transport                | Built — desktop dropout test pending (docs/modules/W03_ENGINE.md)                                                                     |
-| W04 Instruments                             | Built — 28 library instruments (incl. timpani, Kit 3) + synth for every GM program; by-ear check pending (docs/modules/W04_SOUNDS.md) |
-| W05 BUILD                                   | Rebuilt to the Windows BEAT GRID (PARITY_PLAN batch 1) — device checks pending (docs/modules/W05_BUILD.md)                             |
-| W06 PIANO GRID                              | Rebuilt to the Windows PIANO GRID (PARITY_PLAN batch 1) — device checks pending (docs/modules/W06_PIANO_GRID.md)                       |
-| W07 SONG                                    | Rebuilt to the Windows SONG (PARITY_PLAN batch 2) incl. takes — listen + mic check pending (docs/modules/W07_ARRANGE.md)                |
-| W08 CONSOLE                                 | Built — listen check pending (docs/modules/W08_CONSOLE.md)                                                                            |
-| W09 FINISH                                  | Built — listen check pending (docs/modules/W09_FINISH.md)                                                                             |
-| W10 BOUNCE                                  | Built — WAV + MP3 to this device (docs/modules/W10_BOUNCE.md)                                                                         |
-| W11 VAULT                                   | Built — Google Drive needs John's client ID; device checks pending (docs/modules/W11_VAULT.md)                                        |
-| W12 NOTEBOOK + song key                     | Built (docs/modules/W12_NOTEBOOK.md)                                                                                                  |
-| W13 START + install                         | Built — install/offline device check pending (docs/modules/W13_START.md)                                                              |
-| W15 LIBRARY + hearts                        | Built (docs/modules/W15_LIBRARY.md)                                                                                                   |
-| W14 Akai Fire + MIDI                        | Set aside                                                                                                                             |
-| W16 Later features                          | Not scheduled                                                                                                                         |
+| Module                                      | Status                                                                                                                                             |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| W00 Project setup                           | Built — vrfx_core, Cloudflare project and device checks still open (docs/modules/W00_SETUP.md)                                                     |
+| W01 Design system & UI shell                | Built — device checks pending (docs/modules/W01_SHELL.md)                                                                                          |
+| W02 Song model, file format, Undo, autosave | Built (docs/modules/W02_MODEL.md)                                                                                                                  |
+| W03 Audio engine & transport                | Built — desktop dropout test pending (docs/modules/W03_ENGINE.md)                                                                                  |
+| W04 Instruments                             | Built — 28 library instruments (incl. timpani, Kit 3) + synth for every GM program; by-ear check pending (docs/modules/W04_SOUNDS.md)              |
+| W05 BUILD                                   | Rebuilt to the Windows BEAT GRID (PARITY_PLAN batch 1) — device checks pending (docs/modules/W05_BUILD.md)                                         |
+| W06 PIANO GRID                              | Rebuilt to the Windows PIANO GRID (PARITY_PLAN batch 1) — device checks pending (docs/modules/W06_PIANO_GRID.md)                                   |
+| W07 SONG                                    | Rebuilt to the Windows SONG (PARITY_PLAN batch 2) incl. takes — listen + mic check pending (docs/modules/W07_ARRANGE.md)                           |
+| W08 CONSOLE                                 | Rebuilt to the Windows MIXER (PARITY_PLAN batch 3) incl. buses, snapshots, MONO BASS, pop-out — listen check pending (docs/modules/W08_CONSOLE.md) |
+| W09 FINISH                                  | Built — listen check pending (docs/modules/W09_FINISH.md)                                                                                          |
+| W10 BOUNCE                                  | Built — WAV + MP3 to this device (docs/modules/W10_BOUNCE.md)                                                                                      |
+| W11 VAULT                                   | Built — Google Drive needs John's client ID; device checks pending (docs/modules/W11_VAULT.md)                                                     |
+| W12 NOTEBOOK + song key                     | Built (docs/modules/W12_NOTEBOOK.md)                                                                                                               |
+| W13 START + install                         | Built — install/offline device check pending (docs/modules/W13_START.md)                                                                           |
+| W15 LIBRARY + hearts                        | Built (docs/modules/W15_LIBRARY.md)                                                                                                                |
+| W14 Akai Fire + MIDI                        | Set aside                                                                                                                                          |
+| W16 Later features                          | Not scheduled                                                                                                                                      |
 
 ## Reference
 

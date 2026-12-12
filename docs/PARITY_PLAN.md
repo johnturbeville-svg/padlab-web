@@ -41,7 +41,7 @@ match Windows.
 1. Names + layout ✅, BEAT GRID ✅, PIANO GRID ✅ (2026-12-11, see below)
 2. SONG ✅ (2026-12-11, see below)
 2b. FL Studio additions to the finished screens ✅ (2026-12-11, items 3–8, 10a, see below)
-3. MIXER (+ FL items 1, 10b)
+3. MIXER ✅ (2026-12-11, + FL items 1, 10b, see below)
 4. LIVE PADS + keyboard / MIDI + recording
 5. Sounds + starter song
 6. Files / projects
@@ -103,9 +103,32 @@ for a right-click that didn't move (Chrome on Linux / Mac sends it on press, so 
 SONG PIANO GRID panel shows NOTES ONLY, centred on the notes, with the Pattern's first track that has notes. Tests:
 `tests/e2e/fl.spec.ts`. Known limit: on 1280 × 720 the panel needs a page scroll to see the whole timeline.
 
+## Batch 3 done (2026-12-11)
+**MIXER** (`apps/web/src/console/`: ConsoleScreen, parts, meters, MasterMeter, popout; model `packages/model/src/console.ts`),
+laid out as Windows: header CLEAR ALL MUTES · CLEAR SOLOS · DISABLE ALL FX · FADERS TO 0 dB · SNAPSHOTS ▾ … ▸ EQ · ▸ KNOBS ·
+▾ INSERTS (folds, kept per device; a 1280 × 720 screen starts with EQ and KNOBS folded) · STRIPS − NARROW / NORMAL / WIDE + ·
+POP OUT. MASTER METER on the left with nine styles (LARGE LED default, LED BARS, ANALOG VU, LED SPECTRUM ↕ / ↔, SPECTRUM
+CURVE, STEREO SCOPE, LOUDNESS HISTORY, SPECTROGRAM; kept per device) and PEAK / LUFS readouts. Strips: tracks, RETURN A /
+B, DRUMS BUS, user buses, + BUS, MASTER. Each strip: scribble (whole name and sound on two lines, colour bar, **E** = green
+while any effect is on, tap = all off / on), EQ (LC / HC with − + while on, HIGH 8 kHz shelf, LOW 100 Hz shelf, MID ±15 dB
+with SWEEP 200 Hz – 8 kHz), KNOBS (PAN, SENDS A / B), INSERTS (green / red light = on / off, tap = open, right-click or hold =
+OPEN · BYPASS · MIX 100 / 75 / 50 / 25 % · MOVE UP / DOWN · REMOVE; SC ← badge; + FX), fader zone (M / S / ● stacked, 32-segment
+LED meter of 2 dB with peak hold and an OVER light that stays until tapped, idle bar red / blue / green, long-throw fader with
+the Windows law: 0 dB at ¾, +6 dB at the top), dB readout + ⋮ track menu, → output (MASTER, DRUMS BUS, BUS n, + NEW BUS).
+**User buses** (up to 8, Windows `console.buses`, track route "bus:<id>"; mixed before the returns, own fader, pan, mute and
+effects; ⋮ RENAME / REMOVE BUS). **Named snapshots** (Windows `console.mixes`: SAVE, recall, UPDATE, RENAME, DELETE; old A / B
+load as "Snapshot A / B"). **Insert MIX** (wet / dry per effect, engine-side, also an INSERT MIX knob in the effect panel).
+**MONO BASS** on the master (side high-passed at 120 Hz after the master fader; AutoMix turns it on, RESET restores it).
+**AUTOMIX: WHY?** on the master once AutoMix has mixed: every strip's `automixWhy` lines; each strip's hint shows its own.
+FL 1: drag an effect slot onto another strip = a copy with its settings (touch: hold, then drag). FL 10b: POP OUT = the
+MIXER in its own window that follows the song live (same Undo; Space, R, Ctrl+Z work there; BRING BACK closes it).
+Engine snapshot v6. Not changed: the return strips still run one effect each (Windows has insert chains on the returns).
+The effect-allocation review note: effects are created when a snapshot arrives, between audio blocks, never inside
+`process()`; a fixed pool would cost megabytes up front, so it stays as it is.
+
 ## FL Studio adoptions (John, 2026-12-11, one question at a time after he shared three FL tutorials)
 Keep the PADLAB DNA and names; these FL habits come in:
-1. **MIXER:** drag an effect slot onto another channel = a copy with its settings (touch: long-press + drag). → batch 3
+1. **MIXER:** drag an effect slot onto another channel = a copy with its settings (touch: long-press + drag). ✅ batch 3
 2. **CUT ITSELF** in the track ⋮ menu: a new note stops the previous one's tail; on by default for 808 / sub / bass
    tracks, off elsewhere. → batch 5 (engine)
 3. **BEAT GRID** track ⋮ menu: FILL EACH 2 / 4 / 8 STEPS and CLEAR ROW, one undo step each. → 2b
@@ -120,7 +143,7 @@ Keep the PADLAB DNA and names; these FL habits come in:
 8. **Hints:** every hint ends with its shortcut key, e.g. "… (Ctrl+B)", from one shared list of keys. → 2b, then each batch
 9. **PC keyboard playing** uses PADLAB for Windows' own key map (not FL's). → batch 4
 10. **Side by side:** (a) double-tap a clip on SONG opens its notes in a PIANO GRID panel under the timeline → 2b;
-    (b) a pop-out MIXER window for a second monitor that follows the song live → batch 3. Otherwise one screen at a time.
+    (b) a pop-out MIXER window for a second monitor that follows the song live ✅ batch 3. Otherwise one screen at a time.
 Already in PADLAB (no change): Pattern / Song play switch, tap again to delete, Ctrl/Shift+arrows, Ctrl+B, ghost notes,
 scale highlight, velocity lane, track volume / pan, per-track MIXER channels (no routing step needed), WAV / MP3 export.
 Not taken: FL's "typing keyboard" layout, the song-building category guide (John declined guidance extras earlier).

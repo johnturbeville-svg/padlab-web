@@ -554,7 +554,16 @@ export function applyAutoMix(song: Song, styleName: string, intensity: number): 
         params: { depth: Math.round(st.pump * k * 70), att: 10, rel: 45, thr: 40, mix: 100 },
       } as Insert);
     }
+    t.automixWhy = whyLines(t, role, st.name, comp, k);
     changed++;
+  }
+  // MONO BASS keeps the low end in the middle (Windows: AutoMix turns it on; RESET puts the old value back).
+  const m = song.console.master;
+  if (m && m.monoBassBefore === undefined) m.monoBassBefore = !!m.monoBass;
+  if (m) {
+    m.monoBass = true;
+    m.automixWhy =
+      'MONO BASS on: everything under 120 Hz plays in the middle, so the low end stays solid on every speaker.';
   }
   const f = song.finish;
   f.style = st.name;
@@ -573,12 +582,54 @@ export function applyAutoMix(song: Song, styleName: string, intensity: number): 
   return changed;
 }
 
+const signed = (db: number) => `${db > 0 ? '+' : db < 0 ? '−' : ''}${Math.abs(db).toFixed(1)} dB`;
+const panWord = (p: number) =>
+  Math.abs(p) < 0.01 ? 'centre' : `${p < 0 ? 'L' : 'R'}${Math.round(Math.abs(p) * 100)}`;
+
+/** WHY? — one line per AutoMix move on a track, in plain words (shown on the MIXER strip and in AUTOMIX: WHY?). */
+function whyLines(t: Track, role: Role, style: string, comp: string, k: number): string {
+  const what = ROLE_LABEL[role].toLowerCase();
+  const out = [
+    `${style}: treated as ${what}.`,
+    `Level ${signed(t.fader)}: where ${what} sits in a ${style} mix.`,
+  ];
+  out.push(
+    Math.abs(t.pan) < 0.01
+      ? 'Pan centre: it anchors the mix.'
+      : `Pan ${panWord(t.pan)}: room for the parts around it.`,
+  );
+  if (t.quickEq.lowCutOn && !['kick', 'sub', 'bass'].includes(role))
+    out.push(
+      `Low cut ${t.quickEq.lowCutHz} Hz: clears rumble it doesn't need, so the bass and kick stay clean.`,
+    );
+  const eq = t.eq;
+  if (eq && (Math.abs(eq.low) >= 0.1 || Math.abs(eq.mid) >= 0.1 || Math.abs(eq.high) >= 0.1))
+    out.push(
+      `EQ low ${signed(eq.low)}, mid ${signed(eq.mid)}, high ${signed(eq.high)}: its own space in the mix.`,
+    );
+  if (t.sends.A > 0.001) out.push(`Reverb send ${Math.round(t.sends.A * 100)} %: a room around it.`);
+  if (t.sends.B > 0.001) out.push(`Delay send ${Math.round(t.sends.B * 100)} %: echoes that fill the gaps.`);
+  if (comp && k > 0.15) out.push(`Compressor "${comp}": a steadier level.`);
+  if (t.inserts.some((i) => i.auto && i.id === 'ducker'))
+    out.push('Sidechain Ducker keyed by the kick: it dips on each kick so the low end stays clear.');
+  return out.join('\n');
+}
+
 /** RESET MIX: back to the mix before AutoMix (AutoMix's own inserts go; the user's stay). */
 export function resetAutoMix(song: Song) {
   const o = song.finish.original;
   if (!o) return;
   restoreMix(song, o);
-  for (const t of song.tracks) t.inserts = t.inserts.filter((i) => !i.auto);
+  for (const t of song.tracks) {
+    t.inserts = t.inserts.filter((i) => !i.auto);
+    delete t.automixWhy;
+  }
+  const m = song.console.master;
+  if (m) {
+    if (m.monoBassBefore !== undefined) m.monoBass = m.monoBassBefore;
+    delete m.monoBassBefore;
+    delete m.automixWhy;
+  }
   delete song.finish.original;
   delete song.finish.applied;
   delete song.finish.tone;

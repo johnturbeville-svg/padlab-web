@@ -1,10 +1,19 @@
 import { useEffect, useRef } from 'react';
 import { ChromeButton, ChromeKnob, HeartButton } from '@padlab/ui-kit';
 import { setHeart, useHearts } from '../library/hearts';
-import { defaultReturns, ensureConsole, type Insert, type ReturnBus, type Song } from '@padlab/model';
+import {
+  defaultReturns,
+  ensureConsole,
+  insertsOf,
+  stripName,
+  type Insert,
+  type ReturnBus,
+  type Song,
+} from '@padlab/model';
 import { EFFECTS, knobValues, presetKnobs, type EffectId } from '@padlab/engine';
 import { store } from '../state';
 
+/** owner: "A" / "B" for a return's effect, else the strip key ("track:<id>", "drums", "bus:<id>", "master"). */
 export interface FxTarget {
   owner: string;
   index: number;
@@ -14,13 +23,7 @@ export interface FxTarget {
 function fxAt(song: Song, t: FxTarget): { fx: Insert | ReturnBus; isReturn: boolean } | null {
   if (t.owner === 'A' || t.owner === 'B')
     return { fx: song.console.returns?.[t.owner] ?? defaultReturns()[t.owner], isReturn: true };
-  const list =
-    t.owner === 'master'
-      ? song.console.master?.inserts
-      : t.owner === 'drums'
-        ? song.console.drums?.inserts
-        : song.tracks.find((x) => x.id === t.owner)?.inserts;
-  const fx = list?.[t.index];
+  const fx = insertsOf(song, t.owner)?.[t.index];
   return fx ? { fx, isReturn: false } : null;
 }
 
@@ -55,13 +58,7 @@ export function EffectPanel({
   }, [onClose]);
   if (!found || !def) return null;
   const { fx, isReturn } = found;
-  const ownerName = isReturn
-    ? `Return ${target.owner}`
-    : target.owner === 'master'
-      ? 'Master'
-      : target.owner === 'drums'
-        ? 'Drums bus'
-        : (song.tracks.find((t) => t.id === target.owner)?.name ?? '');
+  const ownerName = isReturn ? `RETURN ${target.owner}` : stripName(song, target.owner);
   const edit = (label: string, fn: (f: Insert | ReturnBus) => void) =>
     store.edit(label, (d) => {
       ensureConsole(d as Song);
@@ -189,7 +186,7 @@ export function EffectPanel({
               >
                 <option value="">{id === 'ducker' ? 'Choose a track…' : 'Off (uses its own signal)'}</option>
                 {song.tracks
-                  .filter((t) => t.id !== target.owner)
+                  .filter((t) => `track:${t.id}` !== target.owner)
                   .map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.name}
@@ -220,6 +217,24 @@ export function EffectPanel({
                 onCommit={() => store.commit()}
               />
             ))}
+            {!isReturn && (
+              <ChromeKnob
+                label="INSERT MIX"
+                value={Math.round(((fx as Insert).mix ?? 1) * 100)}
+                min={0}
+                max={100}
+                format={(v) => `${Math.round(v)} %`}
+                hint="INSERT MIX: how much of this effect you hear (100 % = all effect, 0 % = dry)."
+                onBegin={() => store.begin(`${def.name} insert mix`)}
+                onChange={(v) =>
+                  edit(`${def.name} insert mix`, (f) => {
+                    if (v >= 100) delete (f as Insert).mix;
+                    else (f as Insert).mix = Math.max(0, v) / 100;
+                  })
+                }
+                onCommit={() => store.commit()}
+              />
+            )}
           </div>
           <div className="row" style={{ marginTop: 12 }}>
             {isReturn && (
@@ -251,13 +266,7 @@ export function EffectPanel({
                 onClick={() => {
                   store.edit(`Remove ${def.name}`, (d) => {
                     ensureConsole(d as Song);
-                    const list =
-                      target.owner === 'master'
-                        ? d.console.master!.inserts
-                        : target.owner === 'drums'
-                          ? d.console.drums!.inserts
-                          : d.tracks.find((x) => x.id === target.owner)!.inserts;
-                    list.splice(target.index, 1);
+                    insertsOf(d as Song, target.owner)?.splice(target.index, 1);
                   });
                   onClose();
                 }}

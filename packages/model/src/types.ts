@@ -36,10 +36,12 @@ export interface Track {
   inserts: Insert[];
   /** Post-fader sends to Return A (reverb) and Return B (delay), 0–1. */
   sends: { A: number; B: number };
-  /** CONSOLE strip EQ: HIGH / MID / LOW in dB (±12). Missing = flat. */
-  eq?: { low: number; mid: number; high: number };
-  /** Where the strip goes: the master, or the drums bus (kit pieces by default). */
-  route?: 'master' | 'drums';
+  /** MIXER strip EQ: HIGH / MID / LOW in dB (±15); MID sweeps 200 Hz–8 kHz (`midHz`, missing = 1 kHz). Missing = flat. */
+  eq?: { low: number; mid: number; high: number; midHz?: number };
+  /** Where the strip goes: the master, the drums bus (kit pieces by default) or a user bus "bus:<id>". */
+  route?: 'master' | 'drums' | `bus:${string}`;
+  /** What AutoMix did to this strip and why, one line per move (Windows `automixWhy`); RESET removes it. */
+  automixWhy?: string;
   fader: number;
   pan: number;
   automixLocked: boolean;
@@ -178,6 +180,8 @@ export interface Insert {
   preset?: string;
   /** Sidechain key: another track's id (Compressor, Sidechain Ducker). */
   sidechain?: string;
+  /** Wet / dry blend of this insert, 0–1 (Windows insert `mix`). Missing = 1 (fully wet). */
+  mix?: number;
 }
 
 export interface ReturnBus {
@@ -188,6 +192,34 @@ export interface ReturnBus {
   pan: number;
   eqLow?: number;
   eqHigh?: number;
+  mute?: boolean;
+}
+
+/** A user bus on the MIXER (Windows `console.buses`, strip key "bus:<id>"): tracks routed here mix, then go to the master. */
+export interface UserBus {
+  id: string;
+  name: string;
+  fader: number;
+  pan: number;
+  mute: boolean;
+  inserts: Insert[];
+}
+
+/** One strip's values in a mix snapshot (strip keys as on Windows: "track:<id>", "return:A", "drums", "bus:<id>", "master"). */
+export interface StripMix {
+  fader: number;
+  pan?: number;
+  sendA?: number;
+  sendB?: number;
+  eq?: Track['eq'];
+  mute?: boolean;
+  solo?: boolean;
+}
+/** A named mix snapshot (Windows `console.mixes`). */
+export interface MixSnapshot {
+  id: string;
+  name: string;
+  strips: Record<string, StripMix>;
 }
 export interface MixState {
   tracks: Record<
@@ -205,7 +237,7 @@ export interface MixState {
   >;
   master: { fader: number };
 }
-/** CONSOLE: returns A/B, master, drums bus, A/B mix snapshots and the DISABLE ALL FX switch. */
+/** MIXER: returns A/B, master, drums bus, user buses, named mix snapshots and the DISABLE ALL FX switch. */
 export interface ConsoleState {
   fxBypassAll?: boolean;
   returns?: { A: ReturnBus; B: ReturnBus };
@@ -216,8 +248,20 @@ export interface ConsoleState {
     width: number;
     balance: number;
     inserts: Insert[];
+    /** MONO BASS: the side signal is high-passed at 120 Hz after the master fader (works with FINISH off). */
+    monoBass?: boolean;
+    /** MONO BASS before AutoMix switched it on (RESET puts it back). */
+    monoBassBefore?: boolean;
+    /** AutoMix's note for the master strip (WHY?). */
+    automixWhy?: string;
   };
-  drums?: { fader: number; inserts: Insert[] };
+  drums?: { fader: number; inserts: Insert[]; mute?: boolean };
+  /** Up to 8 user buses (`MAX_BUSES`). */
+  buses?: UserBus[];
+  /** Named mix snapshots; `mixCurrent` is the one recalled or saved last. */
+  mixes?: MixSnapshot[];
+  mixCurrent?: string;
+  /** Old A / B snapshots (read once into `mixes`, then kept untouched). */
   snapshots?: { A?: MixState; B?: MixState; current?: 'A' | 'B' };
   [key: string]: unknown;
 }

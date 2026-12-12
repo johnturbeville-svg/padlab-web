@@ -14,7 +14,10 @@ test('typing "bass" finds HALO SUBS, GM basses and bass presets', async ({ page 
 test('hearting in another screen shows under ♥ Hearted, and SOUNDS adds a new track', async ({ page }) => {
   await page.goto('/');
   await page.locator('.bg-strip', { hasText: 'Piano' }).first().locator('.txt').click({ button: 'right' });
-  await page.locator('.sp-item.on').getByRole('button', { name: /^Heart / }).click();
+  await page
+    .locator('.sp-item.on')
+    .getByRole('button', { name: /^Heart / })
+    .click();
   await page.keyboard.press('Escape');
   await page.keyboard.press('F8');
   await page.getByRole('button', { name: /♥ Hearted/ }).click();
@@ -34,7 +37,11 @@ test('hearting in another screen shows under ♥ Hearted, and SOUNDS adds a new 
 
 test('effects and presets go on a track; ▶ previews a sound', async ({ page }) => {
   await page.goto('/');
-  await page.keyboard.press('F8');
+  // the F-keys work once the app has started (a key pressed during the first paint can be missed)
+  await expect(async () => {
+    await page.keyboard.press('F8');
+    await expect(page.getByLabel('Search the library')).toBeVisible({ timeout: 1000 });
+  }).toPass();
   await page.getByLabel('Search the library').fill('vocal plate');
   await page.locator('.lib-row', { hasText: 'Vocal Plate' }).first().click();
   await page.getByLabel('Track').selectOption({ label: 'Strings' });

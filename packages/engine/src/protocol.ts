@@ -55,7 +55,7 @@ export const ST = {
   lufsI: 14,
   blockIndex: 15,
   tracks: 32,
-  /** Peaks of the drums bus, return A, return B. */
+  /** Peaks of the drums bus, return A, return B, then user buses 1–8. */
   buses: 32 + 64 * 2,
-  size: 32 + 64 * 2 + 4,
+  size: 32 + 64 * 2 + 12,
 } as const;

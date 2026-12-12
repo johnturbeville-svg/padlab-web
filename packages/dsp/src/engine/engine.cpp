@@ -16,6 +16,7 @@ void Engine::prepare(double sampleRate) {
     masterEq.prepare(sr);
     for (auto& m : busMeter) m.prepare(sr);
     finish.prepare(sr);
+    sideHp.set(sr, 120, 0.7071, true);
     for (int t = 0; t < kMaxTracks; ++t) { hpHz[t] = lpHz[t] = -1; gainL[t] = gainR[t] = 0; }
     st[kStSampleRate] = float(sr);
 }
@@ -34,16 +35,16 @@ bool Engine::loadSnapshot(const uint8_t* data, uint32_t bytes) {
 
 /** Creates, keeps or removes effect instances to match the snapshot; an effect keeps its state (tails) if its type is unchanged. */
 void Engine::configureMixer() {
-    int count[66]{};
+    int count[kOwners]{};
     for (uint32_t i = 0; i < snap->nInserts; ++i) {
         const InsertInfo& in = snap->inserts[i];
-        const uint32_t o = in.owner; if (o >= 66) continue;
+        const uint32_t o = in.owner; if (o >= uint32_t(kOwners)) continue;
         const int k = count[o]++; if (k >= kSlots) continue;
         if (!fx[o][k] || fx[o][k]->type != in.type) { fx[o][k] = makeEffect(in.type); if (fx[o][k]) fx[o][k]->prepare(sr); }
         if (fx[o][k]) fx[o][k]->setParams(in.p, snap->bpm);
-        fxBypass[o][k] = in.bypass; fxSc[o][k] = in.sidechain < snap->nTracks ? in.sidechain : 0xFFFFFFFFu;
+        fxBypass[o][k] = in.bypass; fxMix[o][k] = in.mix; fxSc[o][k] = in.sidechain < snap->nTracks ? in.sidechain : 0xFFFFFFFFu;
     }
-    for (int o = 0; o < 66; ++o) {
+    for (int o = 0; o < kOwners; ++o) {
         fxCount[o] = count[o] < kSlots ? count[o] : kSlots;
         for (int k = fxCount[o]; k < kSlots; ++k) fx[o][k].reset();
         float tail = 0; for (int k = 0; k < fxCount[o]; ++k) if (fx[o][k] && !fxBypass[o][k]) tail = std::fmax(tail, fx[o][k]->tail());
@@ -57,8 +58,13 @@ void Engine::configureMixer() {
         const float g = dbToGain(ri.levelDb); const double a = (std::fmax(-1.f, std::fmin(1.f, ri.pan)) + 1.0) * kPi / 4.0;
         retGL[r] = g * float(std::cos(a) * std::sqrt(2.0)); retGR[r] = g * float(std::sin(a) * std::sqrt(2.0));
     }
-    for (uint32_t t = 0; t < snap->nTracks; ++t) eq[t].set(snap->tracks[t].eqLow, snap->tracks[t].eqMid, snap->tracks[t].eqHigh);
+    for (uint32_t t = 0; t < snap->nTracks; ++t) eq[t].set(snap->tracks[t].eqLow, snap->tracks[t].eqMid, snap->tracks[t].eqHigh, snap->tracks[t].eqMidHz);
     const ConsoleInfo& c = snap->console;
+    for (int b = 0; b < kMaxUserBuses; ++b) {
+        const float g = dbToGain(c.bus[b].db); const double a = (std::fmax(-1.f, std::fmin(1.f, c.bus[b].pan)) + 1.0) * kPi / 4.0;
+        userGL[b] = g * float(std::cos(a) * std::sqrt(2.0)); userGR[b] = g * float(std::sin(a) * std::sqrt(2.0));
+    }
+    monoBass = c.monoBass;
     masterEq.set(c.masterLow, 0, c.masterHigh);
     masterG = dbToGain(c.masterDb); drumsG = dbToGain(c.drumsDb); widthK = std::fmax(0.f, std::fmin(2.f, c.width));
     balL = c.balance > 0 ? 1.f - c.balance : 1.f; balR = c.balance < 0 ? 1.f + c.balance : 1.f;
@@ -71,7 +77,11 @@ void Engine::runInserts(uint32_t owner, float* l, float* r, int n) {
         Effect* e = fx[owner][k].get();
         if (!e || fxBypass[owner][k]) continue;
         const uint32_t src = fxSc[owner][k];
+        const float mix = fxMix[owner][k];
+        if (mix < 0.999f) { std::memcpy(dryL, l, sizeof(float) * n); std::memcpy(dryR, r, sizeof(float) * n); }
         e->process(l, r, n, src < snap->nTracks ? scLevel[src] : nullptr);
+        if (mix < 0.999f)
+            for (int i = 0; i < n; ++i) { l[i] = dryL[i] + (l[i] - dryL[i]) * mix; r[i] = dryR[i] + (r[i] - dryR[i]) * mix; }
     }
 }
 
@@ -409,6 +419,7 @@ void Engine::renderChunk(int64_t s0, int n, float* L, float* R) {
     // ---- mixer: strips → drums bus / sends → returns → master ----
     float* dL = busBuf[0][0]; float* dR = busBuf[0][1];
     for (int b = 0; b < 3; ++b) { std::memset(busBuf[b][0], 0, sizeof(float) * n); std::memset(busBuf[b][1], 0, sizeof(float) * n); }
+    bool userUsed[kMaxUserBuses]{};
     for (int i = 0; i < n; ++i) { L[i] = 0; R[i] = 0; }
     const int64_t end = s0 + n;
     // Sidechain keys: each track's raw level before any processing.
@@ -428,8 +439,12 @@ void Engine::renderChunk(int64_t s0, int n, float* L, float* R) {
         runInserts(t, bl, br, n);
         const TrackInfo& ti = snap->tracks[t];
         const bool toDrums = ti.route == 1;
-        float* oL = toDrums ? dL : L; float* oR = toDrums ? dR : R;
+        const uint32_t ub = ti.route >= 2 ? ti.route - 2 : uint32_t(kMaxUserBuses);
+        if (ub < uint32_t(kMaxUserBuses) && !userUsed[ub]) { std::memset(userBuf[ub][0], 0, sizeof(float) * n); std::memset(userBuf[ub][1], 0, sizeof(float) * n); }
+        float* oL = toDrums ? dL : ub < uint32_t(kMaxUserBuses) ? userBuf[ub][0] : L;
+        float* oR = toDrums ? dR : ub < uint32_t(kMaxUserBuses) ? userBuf[ub][1] : R;
         drumsUsed |= toDrums;
+        if (ub < uint32_t(kMaxUserBuses)) userUsed[ub] = true;
         const float sa = sendNow[t][0], sb = sendNow[t][1];
         for (int i = 0; i < n; ++i) {
             const float l = bl[i] * gainL[t], r = br[i] * gainR[t];
@@ -453,6 +468,21 @@ void Engine::renderChunk(int64_t s0, int n, float* L, float* R) {
         for (int i = 0; i < n; ++i) { dL[i] *= drumsG; dR[i] *= drumsG; L[i] += dL[i]; R[i] += dR[i]; busMeter[0].push(std::fmax(std::fabs(dL[i]), std::fabs(dR[i]))); }
         if (raw > 1e-7f) tailUntil[kOwnerDrums] = end + int64_t((fxTail[kOwnerDrums] + 0.05f) * sr);
     } else for (int i = 0; i < n; ++i) busMeter[0].push(0.f);
+    // User buses (mixed with the drums bus, before the returns, as on Windows)
+    for (uint32_t b = 0; b < uint32_t(kMaxUserBuses); ++b) {
+        const uint32_t owner = kOwnerBus0 + b;
+        const bool ringing = b < snap->console.nBuses && tailUntil[owner] > s0;
+        if (!userUsed[b] && !ringing) { for (int i = 0; i < n; ++i) busMeter[3 + b].push(0.f); continue; }
+        float* bl = userBuf[b][0]; float* br = userBuf[b][1];
+        if (!userUsed[b]) { std::memset(bl, 0, sizeof(float) * n); std::memset(br, 0, sizeof(float) * n); }
+        float raw = 0; for (int i = 0; i < n; ++i) raw += std::fabs(bl[i]) + std::fabs(br[i]);
+        runInserts(owner, bl, br, n);
+        for (int i = 0; i < n; ++i) {
+            const float l = bl[i] * userGL[b], r = br[i] * userGR[b];
+            L[i] += l; R[i] += r; busMeter[3 + b].push(std::fmax(std::fabs(l), std::fabs(r)));
+        }
+        if (raw > 1e-7f) tailUntil[owner] = end + int64_t((fxTail[owner] + 0.05f) * sr);
+    }
     // Returns A and B (their effect runs fully wet)
     for (int r = 0; r < 2; ++r) {
         float* xl = busBuf[1 + r][0]; float* xr = busBuf[1 + r][1];
@@ -470,6 +500,11 @@ void Engine::renderChunk(int64_t s0, int n, float* L, float* R) {
     }
     runInserts(kOwnerMaster, L, R, n);
     for (int i = 0; i < n; ++i) { L[i] *= masterG; R[i] *= masterG; }
+    if (monoBass)
+        for (int i = 0; i < n; ++i) {
+            const float m = 0.5f * (L[i] + R[i]), sd = sideHp.process(0.5f * (L[i] - R[i]));
+            L[i] = m + sd; R[i] = m - sd;
+        }
     finish.process(L, R, n);   // FINISH mastering chain (W09)
     // Safety limiter at −1 dBFS (instant attack, 100 ms release). W09's FINISH chain replaces it.
     const float ceiling = 0.891f;
@@ -536,7 +571,7 @@ void Engine::publish() {
     st[kStMasterRms] = 0.5f * (masterMeterL.rms() + masterMeterR.rms());
     st[kStTruePeak] = tp.peak > 1e-6f ? 20.f * std::log10(tp.peak) : -120.f;
     st[kStLufsM] = float(loud.momentaryLufs()); st[kStLufsS] = float(loud.shortTermLufs()); st[kStLufsI] = float(loud.integratedCached());
-    for (int b = 0; b < 3; ++b) st[kStBuses + b] = busMeter[b].peak;
+    for (int b = 0; b < 3 + kMaxUserBuses; ++b) st[kStBuses + b] = busMeter[b].peak;
     for (uint32_t t = 0; t < kMaxTracks; ++t) {
         st[kStTracks + t * 2] = t < snap->nTracks ? trackMeter[t].peak : 0.f;
         st[kStTracks + t * 2 + 1] = t < snap->nTracks ? trackMeter[t].rms() : 0.f;

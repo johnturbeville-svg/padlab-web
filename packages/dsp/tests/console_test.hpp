@@ -104,4 +104,54 @@ static void testConsole() {
         CHECK(tp2 <= -0.7f, "true peak %.2f dBTP is over the −1 dBTP ceiling", tp2);
         CHECK(l2 > l0 + 4.f, "limited version should still be louder (%.1f vs %.1f LUFS)", l2, l0);
     }
+
+    // 10. User bus (v6): a track routed to BUS 2 follows that bus's fader and its inserts; other buses don't touch it.
+    {
+        auto busRun = [&](float busDb, bool withComp) {
+            W w; W::T t; t.kind = kSynth; t.program = 81; t.route = 2 + 1; w.tracks.push_back(t); w.blocks.push_back(blk);
+            w.buses = { W::Bus{ -60 }, W::Bus{ busDb } };
+            if (withComp) { W::Ins c{ kOwnerBus0 + 1, FxComp }; float cp[8] = { -30.f, 10.f, 1.f, 50.f, 0.f, 0.f, 1.f, 0.f }; std::memcpy(c.p, cp, sizeof cp); w.inserts.push_back(c); }
+            auto e = mk(w); e->noteOn(0, 69, 1.f); run(*e, int(sr * 0.5)); return peak(int(sr * 0.3), int(sr * 0.5));
+        };
+        const float at0 = busRun(0, false), atMinus12 = busRun(-12, false), comp = busRun(0, true);
+        CHECK(at0 > 0.1f, "bus at 0 dB should pass the track (%g)", at0);
+        CHECK(std::fabs(20 * std::log10(atMinus12 / at0) + 12) < 0.5f, "bus fader −12 dB gave %+.1f dB", 20 * std::log10(atMinus12 / at0));
+        CHECK(comp < at0 * 0.7f, "the bus's compressor should work on the routed track (%g vs %g)", comp, at0);
+        W bad; W::T t; t.route = 2 + 3; bad.tracks.push_back(t); bad.blocks.push_back(blk); bad.buses = { W::Bus{}, W::Bus{} };
+        auto e = std::make_unique<Engine>(); e->prepare(sr); auto by = bad.bytes();
+        CHECK(!e->loadSnapshot(by.data(), uint32_t(by.size())), "a route to a bus that isn't there must be refused");
+    }
+    // 11. Insert MIX (v6): a delay at mix 0 is dry, at 0.5 its echo is half as loud as fully wet.
+    {
+        auto echo = [&](float mix) {
+            W w; W::T t; t.kind = kDrumSynth; w.tracks.push_back(t); w.blocks.push_back(blk);
+            W::Ins d{ 0, FxDelay }; float dp[8] = { 1.f, 0.5f, 0.5f, 0.f, 20.f, 18000.f, 0.f, 0.f }; std::memcpy(d.p, dp, sizeof dp); d.mix = mix; w.inserts.push_back(d);
+            auto e = mk(w); e->noteOn(0, 37, 1.f); run(*e, int(sr * 0.6)); return peak(int(sr * 0.49), int(sr * 0.56));
+        };
+        const float wet = echo(1), half = echo(0.5f), dry = echo(0);
+        CHECK(dry < 1e-4f, "mix 0 should leave no echo (%g)", dry);
+        CHECK(std::fabs(half / wet - 0.5f) < 0.08f, "mix 0.5 echo should be half of fully wet (%g / %g)", half, wet);
+    }
+    // 12. MONO BASS (v6): a hard-left bass comes out with the lows in the middle; the highs stay wide.
+    {
+        auto side = [&](bool mono, uint32_t pitch) {
+            W w; W::T t; t.kind = kSynth; t.program = 81; t.pan = -1; t.gain = 0.3f; w.tracks.push_back(t); w.blocks.push_back(blk); w.monoBass = mono;
+            auto e = mk(w); e->noteOn(0, pitch, 1.f); run(*e, int(sr * 0.6));
+            double s = 0, m = 0; for (int i = int(sr * 0.3); i < int(sr * 0.6); ++i) { s += std::fabs(L[i] - R[i]); m += std::fabs(L[i] + R[i]); }
+            return s / m;   // 1 = hard left, 0 = centre
+        };
+        CHECK(side(false, 33) > 0.9, "without MONO BASS the bass stays left (%g)", side(false, 33));
+        CHECK(side(true, 33) < 0.35, "MONO BASS should pull a 55 Hz bass to the middle (%g)", side(true, 33));
+        CHECK(side(true, 93) > 0.8, "MONO BASS must leave a 1.8 kHz part wide (%g)", side(true, 93));
+    }
+    // 13. Mid SWEEP (v6): +12 dB on the mid moves with eqMidHz.
+    {
+        auto lvl = [&](float hz, float gain) {
+            W w; W::T t; t.kind = kSynth; t.program = 81; t.eqMid = gain; t.eqMidHz = hz; t.gain = 0.1f; w.tracks.push_back(t); w.blocks.push_back(blk);
+            auto e = mk(w); e->noteOn(0, 45, 1.f); run(*e, int(sr * 0.4)); return peak(int(sr * 0.2), int(sr * 0.4));   // 110 Hz square
+        };
+        const double near = 20 * std::log10(lvl(220, 12) / lvl(220, 0)), far = 20 * std::log10(lvl(6000, 12) / lvl(6000, 0));
+        CHECK(near > 3, "mid boost swept near the tone should lift it (%+.1f dB)", near);
+        CHECK(near > far + 2, "sweeping away should lift it less (%+.1f vs %+.1f dB)", near, far);
+    }
 }

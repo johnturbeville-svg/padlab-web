@@ -15,8 +15,8 @@ enum StatusIndex {
     kStPlaying = 0, kStMode, kStSongTick, kStBar, kStBeat, kStStep, kStCountIn, kStSampleRate,
     kStMasterPeakL, kStMasterPeakR, kStMasterRms, kStTruePeak, kStLufsM, kStLufsS, kStLufsI, kStBlockIndex,
     kStTracks = 32,   // then [peak, rms] per track
-    kStBuses = kStTracks + kMaxTracks * 2,   // drums bus, return A, return B peaks
-    kStatusSize = kStBuses + 4
+    kStBuses = kStTracks + kMaxTracks * 2,   // drums bus, return A, return B, then user buses 1–8 peaks
+    kStatusSize = kStBuses + 3 + kMaxUserBuses + 1
 };
 
 /** For tests: every note-on the engine triggers. */
@@ -102,18 +102,23 @@ private:
     float pluckBuf[kMaxVoices][kPluckLen];
     // ---- mixer (W08) ----
     static constexpr int kSlots = 8;
-    std::unique_ptr<Effect> fx[66][kSlots];
-    bool fxBypass[66][kSlots]{};
-    uint32_t fxSc[66][kSlots]{};
-    int fxCount[66]{};
-    float fxTail[66]{};
-    int64_t tailUntil[66]{};
+    std::unique_ptr<Effect> fx[kOwners][kSlots];
+    bool fxBypass[kOwners][kSlots]{};
+    float fxMix[kOwners][kSlots]{};   // wet / dry per insert (MIX)
+    uint32_t fxSc[kOwners][kSlots]{};
+    int fxCount[kOwners]{};
+    float fxTail[kOwners]{};
+    int64_t tailUntil[kOwners]{};
+    float dryL[kChunk], dryR[kChunk];
     std::unique_ptr<Effect> retFx[2];
     StripEQ eq[kMaxTracks], retEq[2], masterEq;
     float retGL[2]{}, retGR[2]{}, masterG = 1, widthK = 1, balL = 1, balR = 1, drumsG = 1;
     float busBuf[3][2][kChunk];       // drums bus, send A, send B
+    float userBuf[kMaxUserBuses][2][kChunk];
+    float userGL[kMaxUserBuses]{}, userGR[kMaxUserBuses]{};
+    bool monoBass = false; Biquad sideHp;   // MONO BASS: side signal high-passed at 120 Hz after the master fader
     float scLevel[kMaxTracks][kChunk];
-    LevelMeter busMeter[3];
+    LevelMeter busMeter[3 + kMaxUserBuses];
     FinishChain finish;
     float clickBuf[kChunk];
     bool trackActive[kMaxTracks]{};

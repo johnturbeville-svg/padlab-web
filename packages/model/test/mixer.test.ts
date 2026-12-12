@@ -1,0 +1,149 @@
+import { describe, expect, it } from 'vitest';
+import {
+  addBus,
+  applyAutoMix,
+  copyInsert,
+  deleteMix,
+  ensureConsole,
+  MAX_BUSES,
+  newSong,
+  normalizeSong,
+  recallMix,
+  removeBus,
+  renameMix,
+  resetAutoMix,
+  routeName,
+  saveMix,
+  toggleStripEffects,
+  updateMix,
+  type Song,
+} from '../src';
+
+const song = (): Song => {
+  const s = newSong();
+  ensureConsole(s);
+  return s;
+};
+
+describe('MIXER (batch 3)', () => {
+  it('adds up to 8 buses named BUS n; removing one sends its tracks back to MASTER', () => {
+    const s = song();
+    const ids = Array.from({ length: MAX_BUSES }, () => addBus(s));
+    expect(s.console.buses!.map((b) => b.name)).toEqual(ids.map((_, i) => `BUS ${i + 1}`));
+    expect(addBus(s)).toBe('');
+    const t = s.tracks[0]!;
+    t.route = `bus:${ids[2]}`;
+    expect(routeName(s, t.route)).toBe('BUS 3');
+    removeBus(s, ids[2]!);
+    expect(t.route).toBe('master');
+    expect(addBus(s)).not.toBe(''); // a free slot again, named after the gap
+    expect(s.console.buses!.at(-1)!.name).toBe('BUS 3');
+  });
+
+  it('copies an insert with its settings to another strip, never onto itself or past 8', () => {
+    const s = song();
+    const [a, b] = s.tracks;
+    a!.inserts.push({
+      type: 'stock',
+      id: 'reverb',
+      bypass: false,
+      preset: 'Hall',
+      params: { mix: 40 },
+      mix: 0.5,
+      auto: true,
+    });
+    expect(copyInsert(s, `track:${a!.id}`, 0, `track:${b!.id}`)).toBe(0);
+    expect(b!.inserts[0]).toEqual({
+      type: 'stock',
+      id: 'reverb',
+      bypass: false,
+      preset: 'Hall',
+      params: { mix: 40 },
+      mix: 0.5,
+    });
+    b!.inserts[0]!.params!.mix = 10; // a real copy, not shared
+    expect(a!.inserts[0]!.params!.mix).toBe(40);
+    expect(copyInsert(s, `track:${a!.id}`, 0, `track:${a!.id}`)).toBe(-1);
+    let n = 0;
+    while (copyInsert(s, `track:${a!.id}`, 0, 'master') >= 0) n++;
+    expect(n).toBeGreaterThan(0);
+    expect(s.console.master!.inserts).toHaveLength(8);
+  });
+
+  it('E turns every effect off when any is on, then all on', () => {
+    const s = song();
+    const t = s.tracks[0]!;
+    expect(toggleStripEffects(s, `track:${t.id}`)).toBe(false);
+    t.inserts.push({ type: 'stock', id: 'eq', bypass: true }, { type: 'stock', id: 'comp', bypass: false });
+    toggleStripEffects(s, `track:${t.id}`);
+    expect(t.inserts.map((i) => i.bypass)).toEqual([true, true]);
+    toggleStripEffects(s, `track:${t.id}`);
+    expect(t.inserts.map((i) => i.bypass)).toEqual([false, false]);
+  });
+
+  it('named snapshots save, recall, update, rename and delete', () => {
+    const s = song();
+    const t = s.tracks[0]!;
+    t.fader = -6;
+    const id = saveMix(s);
+    expect(s.console.mixes![0]!.name).toBe('Mix 1');
+    t.fader = 2;
+    t.mute = true;
+    s.console.master!.fader = -3;
+    expect(recallMix(s, id)).toBe(true);
+    expect([t.fader, t.mute, s.console.master!.fader]).toEqual([-6, false, 0]);
+    t.fader = -1;
+    updateMix(s, id);
+    t.fader = 4;
+    recallMix(s, id);
+    expect(t.fader).toBe(-1);
+    renameMix(s, id, '  Chorus loud  ');
+    expect(s.console.mixes![0]!.name).toBe('Chorus loud');
+    deleteMix(s, id);
+    expect(s.console.mixes).toEqual([]);
+    expect(s.console.mixCurrent).toBeUndefined();
+  });
+
+  it('old SNAPSHOT A / B load as "Snapshot A" / "Snapshot B"', () => {
+    const s = song();
+    const t = s.tracks[0]!;
+    s.console.snapshots = {
+      A: {
+        tracks: { [t.id]: { fader: -9, pan: 0.5, sends: { A: 0.2, B: 0 }, mute: false, solo: false } },
+        master: { fader: -2 },
+      },
+      current: 'A',
+    };
+    const { song: loaded } = normalizeSong(JSON.parse(JSON.stringify(s)));
+    expect(loaded.console.mixes!.map((m) => m.name)).toEqual(['Snapshot A']);
+    recallMix(loaded, loaded.console.mixes![0]!.id);
+    expect([loaded.tracks[0]!.fader, loaded.tracks[0]!.pan, loaded.console.master!.fader]).toEqual([
+      -9, 0.5, -2,
+    ]);
+    expect(loaded.console.snapshots?.A).toBeDefined(); // kept untouched for Windows
+  });
+
+  it('AutoMix writes WHY? lines and MONO BASS; RESET takes both back', () => {
+    const s = song();
+    s.console.master!.monoBass = false;
+    applyAutoMix(s, 'Pop', 100);
+    expect(s.console.master!.monoBass).toBe(true);
+    const why = s.tracks[0]!.automixWhy!.split('\n');
+    expect(why[0]).toMatch(/^Pop: treated as /);
+    expect(why.some((l) => l.startsWith('Level '))).toBe(true);
+    resetAutoMix(s);
+    expect(s.console.master!.monoBass).toBe(false);
+    expect(s.tracks.every((t) => t.automixWhy === undefined)).toBe(true);
+  });
+});
+
+describe('fader law (Windows)', () => {
+  it('0 dB at 3/4, +6 dB at the top, off at the bottom, and round-trips', async () => {
+    const { faderDb, faderPos } = await import('../src');
+    expect(faderPos(0)).toBe(75);
+    expect(faderPos(6)).toBe(100);
+    expect(faderPos(-120)).toBe(0);
+    expect(faderDb(0)).toBe(-120);
+    for (const db of [-48, -12, -3.5, 0, 2.5, 6]) expect(faderDb(faderPos(db))).toBeCloseTo(db, 6);
+  });
+});

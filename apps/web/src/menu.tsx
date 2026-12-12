@@ -13,14 +13,23 @@ interface Open {
   y: number;
   /** Bottom of the anchor: the menu opens below it, or above when there is no room. */
   below: number;
+  /** The anchor's document: the main window, or the pop-out MIXER window. */
+  doc: Document;
 }
 
 let show: ((o: Open | null) => void) | null = null;
 
 /** Opens a menu under an element (a button, an LCD). Big rows for fingers; Esc or a tap outside closes it. */
 export function openMenu(anchor: Element | { x: number; y: number }, items: MenuItem[]) {
-  const r = anchor instanceof Element ? anchor.getBoundingClientRect() : { left: anchor.x, top: anchor.y, bottom: anchor.y };
-  show?.({ items, x: r.left, y: r.top, below: r.bottom });
+  const el = typeof (anchor as Element).getBoundingClientRect === 'function' ? (anchor as Element) : null; // works across windows
+  const r = el
+    ? el.getBoundingClientRect()
+    : {
+        left: (anchor as { x: number }).x,
+        top: (anchor as { y: number }).y,
+        bottom: (anchor as { y: number }).y,
+      };
+  show?.({ items, x: r.left, y: r.top, below: r.bottom, doc: el?.ownerDocument ?? document });
 }
 
 /** Mount once (App): draws the open menu. */
@@ -36,14 +45,18 @@ export function MenuHost() {
   }, []);
   useLayoutEffect(() => {
     if (!open || !box.current) return setPos(null);
-    const zoom = Number(document.body.style.zoom || 1);
+    const win = open.doc.defaultView ?? window;
+    const zoom = Number(open.doc.body.style.zoom || 1);
     const h = box.current.offsetHeight * zoom,
       w = box.current.offsetWidth * zoom;
-    const vh = window.innerHeight,
-      vw = window.innerWidth;
+    const vh = win.innerHeight,
+      vw = win.innerWidth;
     const roomBelow = vh - open.below - 8,
       roomAbove = open.y - 8;
-    const top = h <= roomBelow || roomBelow >= roomAbove ? open.below + 2 : Math.max(8, open.y - 2 - Math.min(h, roomAbove));
+    const top =
+      h <= roomBelow || roomBelow >= roomAbove
+        ? open.below + 2
+        : Math.max(8, open.y - 2 - Math.min(h, roomAbove));
     const maxH = (top >= open.below ? roomBelow : roomAbove) / zoom;
     setPos({ left: Math.max(8, Math.min(open.x, vw - w - 8)) / zoom, top: top / zoom, maxH });
   }, [open]);
@@ -58,11 +71,12 @@ export function MenuHost() {
     const down = (e: PointerEvent) => {
       if (!box.current?.contains(e.target as Node)) setOpen(null);
     };
-    window.addEventListener('keydown', key, true);
-    window.addEventListener('pointerdown', down, true);
+    const win = open.doc.defaultView ?? window;
+    win.addEventListener('keydown', key, true);
+    win.addEventListener('pointerdown', down, true);
     return () => {
-      window.removeEventListener('keydown', key, true);
-      window.removeEventListener('pointerdown', down, true);
+      win.removeEventListener('keydown', key, true);
+      win.removeEventListener('pointerdown', down, true);
     };
   }, [open]);
   if (!open) return null;
@@ -71,7 +85,12 @@ export function MenuHost() {
       ref={box}
       className="pl-menu"
       role="menu"
-      style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, maxHeight: pos?.maxH, visibility: pos ? 'visible' : 'hidden' }}
+      style={{
+        left: pos?.left ?? 0,
+        top: pos?.top ?? 0,
+        maxHeight: pos?.maxH,
+        visibility: pos ? 'visible' : 'hidden',
+      }}
     >
       {open.items.map((it, i): ReactNode => {
         if ('header' in it)
@@ -100,6 +119,6 @@ export function MenuHost() {
         );
       })}
     </div>,
-    document.body,
+    open.doc.body,
   );
 }

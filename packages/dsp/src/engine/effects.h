@@ -43,12 +43,13 @@ struct Peaking {
 
 /** The channel strip's HIGH / MID / LOW knobs: low shelf 100 Hz, mid bell 1 kHz, high shelf 8 kHz, ±12 dB. */
 struct StripEQ {
-    Peaking lo, mid, hi; float gl = 0, gm = 0, gh = 0; bool flat = true; double sr = 48000;
+    Peaking lo, mid, hi; float gl = 0, gm = 0, gh = 0, fm = 1000; bool flat = true; double sr = 48000;
     void prepare(double s) { sr = s; set(0, 0, 0); }
-    void set(float low, float m, float high) {
-        if (low == gl && m == gm && high == gh && !flat) return;
-        gl = low; gm = m; gh = high; flat = std::fabs(low) < 0.05f && std::fabs(m) < 0.05f && std::fabs(high) < 0.05f;
-        lo.set(sr, 100, 0.707, low, 1); mid.set(sr, 1000, 0.7, m, 0); hi.set(sr, 8000, 0.707, high, 2);
+    /** HIGH shelf 8 kHz, MID bell at midHz (the MIXER's SWEEP, 200 Hz–8 kHz), LOW shelf 100 Hz; gains in dB. */
+    void set(float low, float m, float high, float midHz = 1000) {
+        if (low == gl && m == gm && high == gh && midHz == fm && !flat) return;
+        gl = low; gm = m; gh = high; fm = midHz; flat = std::fabs(low) < 0.05f && std::fabs(m) < 0.05f && std::fabs(high) < 0.05f;
+        lo.set(sr, 100, 0.707, low, 1); mid.set(sr, midHz, 0.7, m, 0); hi.set(sr, 8000, 0.707, high, 2);
     }
     inline void process(float* L, float* R, int n) {
         if (flat) return;

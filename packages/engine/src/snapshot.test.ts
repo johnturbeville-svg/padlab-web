@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { newSong } from '@padlab/model';
+import { addBus, ensureConsole, newSong } from '@padlab/model';
 import { buildSnapshot, VoiceKind, voiceKindFor } from './snapshot';
 
 const fixtureSong = () => {
@@ -132,5 +132,39 @@ describe('ARRANGE in the snapshot (W07)', () => {
       pts = lane + 4;
     expect([u[lane], u[lane + 1], u[lane + 3]]).toEqual([0, 0, 2]);
     expect([u[pts], f[pts + 1], u[pts + 2], f[pts + 3]]).toEqual([0, -60, 3840, 6]); // sorted; 0 → −60 dB, 1 → +6 dB
+  });
+});
+
+describe('MIXER in the snapshot (v6)', () => {
+  it('writes user buses, routes, insert MIX, MONO BASS and the mid sweep where the engine reads them', () => {
+    const s = newSong();
+    ensureConsole(s);
+    addBus(s);
+    const id = addBus(s);
+    const bus = s.console.buses![1]!;
+    bus.fader = -6;
+    bus.inserts.push({ type: 'stock', id: 'comp', bypass: false, mix: 0.25 });
+    s.tracks[0]!.route = `bus:${id}`;
+    s.tracks[0]!.eq = { low: 0, mid: 3, high: 0, midHz: 2500 };
+    s.console.master!.monoBass = true;
+    s.console.drums!.mute = true;
+    const buf = buildSnapshot(s);
+    const u = new Uint32Array(buf),
+      f = new Float32Array(buf);
+    expect(u[1]).toBe(6);
+    const nt = u[4]!;
+    expect(u[12 + 16]).toBe(2 + 1); // track 0 → user bus 1
+    expect(f[12 + 17]).toBeCloseTo(2500);
+    // console block sits right before the inserts (16 words each)
+    const ni = u[11]!,
+      insStart = u.length - ni * 16,
+      con = insStart - (56 + 32);
+    expect(u[con + 32 + 5]).toBe(1); // MONO BASS flag
+    expect(f[con + 40]).toBe(-200); // muted drums bus
+    expect(u[con + 41]).toBe(2); // two user buses
+    expect(f[con + 56 + 4]).toBe(-6); // bus 2 fader
+    const ins = Array.from({ length: ni }, (_, i) => insStart + i * 16).find((w) => u[w] === 66 + 1)!;
+    expect(f[ins + 12]).toBeCloseTo(0.25);
+    expect(nt).toBe(s.tracks.length);
   });
 });
