@@ -1,7 +1,9 @@
 import { expect, test } from '@playwright/test';
 
 // Kit Samples: John's own drum samples folder plays the GM kits (the folder picker is stood in for here).
-test('a Kit Samples folder: its pieces play the kits, FORGET goes back to PADLAB’s own', async ({ page }) => {
+test('a Kit Samples folder: its pieces play the kits, are kept after a reload, FORGET goes back to PADLAB’s own', async ({
+  page,
+}) => {
   await page.addInitScript(() => {
     const wav = () => {
       const n = 4800,
@@ -68,9 +70,53 @@ test('a Kit Samples folder: its pieces play the kits, FORGET goes back to PADLAB
   await expect
     .poll(() => page.evaluate(() => (globalThis as unknown as W).padlab.resolve(0)))
     .toBeGreaterThan(0);
-  await page.getByRole('button', { name: 'FORGET FOLDER' }).click();
+  // PADLAB kept copies: after a reload they play with no folder to pick or allow
+  await page.reload();
+  await page.evaluate(() =>
+    (globalThis as unknown as W).padlab.store.edit('808 kick', (d) => {
+      d.tracks[0]!.instrument = { type: 'kit', id: 'kit2:36' };
+    }),
+  );
+  await page.getByTestId('play').click();
+  await page.getByTestId('stop').click();
+  await expect
+    .poll(() => page.evaluate(() => (globalThis as unknown as W).padlab.resolve(0)))
+    .toBeGreaterThan(0);
+  await page.keyboard.press('F8');
+  await expect(page.getByTestId('kit-samples')).toContainText('“My Drums”: 3 kit pieces');
+  await page.getByRole('button', { name: 'FORGET SAMPLES' }).click();
   await expect(page.getByTestId('kit-samples')).toContainText('Off');
   await expect
     .poll(() => page.evaluate(() => (globalThis as unknown as W).padlab.resolve(0)))
     .toBeUndefined();
+  await page.reload();
+  await expect(page.getByTestId('play')).toBeVisible();
+  await page.keyboard.press('F8');
+  await expect(page.getByTestId('kit-samples')).toContainText('Off');
+});
+
+test('CHOOSE FILES… (tablets): named one-shots like Kick_001.wav become kit pieces', async ({ page }) => {
+  await page.goto('/');
+  await page.keyboard.press('F8');
+  const wav = Buffer.alloc(44 + 960);
+  wav.write('RIFF', 0);
+  wav.writeUInt32LE(36 + 960, 4);
+  wav.write('WAVEfmt ', 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(48000, 24);
+  wav.writeUInt32LE(96000, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write('data', 36);
+  wav.writeUInt32LE(960, 40);
+  await page.getByTestId('kit-files').setInputFiles(
+    ['Kick_001.wav', 'Kick_002.wav', 'Snare_001.wav', 'Riser_001.wav'].map((name) => ({
+      name,
+      mimeType: 'audio/wav',
+      buffer: wav,
+    })),
+  );
+  await expect(page.getByTestId('kit-samples')).toContainText('“4 files”: 2 kit pieces, kept in PADLAB.');
 });

@@ -16,7 +16,7 @@ import { EFFECTS, presetKnobs, type EffectId } from '@padlab/engine';
 import type { Manifest } from '@padlab/soundlib';
 import { store, useSong, projectFiles } from '../state';
 import { library, useLibraryProgress } from '../sounds';
-import { allowKitSamples, chooseKitFolder, forgetKitFolder, useKitSamples } from '../kitSamples';
+import { chooseKitFiles, chooseKitFolder, forgetKitSamples, useKitSamples } from '../kitSamples';
 import { instrumentFromChoice } from '../instruments';
 import { buildCatalog, WEB_VRFX } from './catalog';
 import { setHeart, useHearts } from './hearts';
@@ -50,54 +50,54 @@ export function useManifest(): Manifest | null {
 }
 
 /** SOUNDS (W15) — from Library.dc.html: find any sound fast, preview it, heart it, add it. */
-/** Kit Samples (Windows): John's own drum samples folder, chosen once, plays the GM kits. */
+/** Kit Samples (Windows): John's own drum samples, picked once per browser and kept in PADLAB, play the GM kits. */
 function KitSamplesBox({ say }: { say: (m: string) => void }) {
   const k = useKitSamples();
+  const pick = useRef<HTMLInputElement>(null);
+  const done = (n: string | null) =>
+    n && say(`Kit Samples: “${n}” now plays instead of PADLAB’s own drums where it has a sound.`);
+  const fail = (e: unknown) => say(e instanceof Error ? e.message : String(e));
   return (
     <div
       className="lib-kits"
-      data-hint="Your own drum samples play the GM kits. Name them like “36 Kick Acoustic v1.wav” (v1 = softest) or “Kick_001.wav” (the lowest number plays); a “Kit 2 …” sub-folder is only for Kit 2."
+      data-hint="Your own drum samples replace PADLAB’s built-in drums. Name them like “36 Kick Acoustic v1.wav” (v1 = softest) or “Kick_001.wav” (the lowest number plays); a “Kit 2 …” sub-folder is only for Kit 2. PADLAB keeps copies in this browser."
     >
       <span className="plate">KIT SAMPLES</span>
       <p className="hint" style={{ margin: 0 }} data-testid="kit-samples">
         {k.state === 'none'
           ? 'Off: PADLAB’s own kits play.'
           : k.state === 'reading'
-            ? `Reading “${k.folder}”…`
-            : k.state === 'ask'
-              ? `“${k.folder}”: tap ALLOW so the browser lets PADLAB read it again.`
-              : k.state === 'error'
-                ? (k.message ?? 'The folder could not be read.')
-                : `“${k.folder}”: ${k.pieces} kit piece${k.pieces === 1 ? '' : 's'}${k.kits.some((n) => n > 0) ? ` (own folders for Kit ${k.kits.filter((n) => n > 0).join(', ')})` : ''}. ${k.message ?? ''}`}
+            ? `Copying “${k.folder}”…`
+            : k.state === 'error'
+              ? (k.message ?? 'The samples could not be read.')
+              : `“${k.folder}”: ${k.pieces} kit piece${k.pieces === 1 ? '' : 's'}${k.kits.some((n) => n > 0) ? ` (own folders for Kit ${k.kits.filter((n) => n > 0).join(', ')})` : ''}, kept in PADLAB. ${k.message ?? ''}`}
       </p>
-      {k.state === 'ask' && (
-        <ChromeButton
-          className="go"
-          onClick={() =>
-            void allowKitSamples().then((ok) =>
-              say(ok ? 'Kit Samples loaded.' : 'The browser did not allow it.'),
-            )
-          }
-        >
-          ALLOW
+      {'showDirectoryPicker' in window && (
+        <ChromeButton onClick={() => void chooseKitFolder().then(done).catch(fail)}>
+          CHOOSE FOLDER…
         </ChromeButton>
       )}
-      <ChromeButton
-        onClick={() =>
-          void chooseKitFolder()
-            .then((n) => n && say(`Kit Samples: “${n}” now plays the GM kits where it has a piece.`))
-            .catch((e: unknown) => say(e instanceof Error ? e.message : String(e)))
-        }
-      >
-        {k.state === 'none' ? 'CHOOSE FOLDER…' : 'ANOTHER FOLDER…'}
-      </ChromeButton>
+      <ChromeButton onClick={() => pick.current?.click()}>CHOOSE FILES…</ChromeButton>
+      <input
+        ref={pick}
+        type="file"
+        multiple
+        accept="audio/*,.wav,.ogg,.flac,.mp3,.aif,.aiff"
+        hidden
+        data-testid="kit-files"
+        onChange={(e) => {
+          const list = [...(e.target.files ?? [])];
+          e.target.value = '';
+          void chooseKitFiles(list).then(done).catch(fail);
+        }}
+      />
       {k.state !== 'none' && (
         <ChromeButton
           onClick={() =>
-            void forgetKitFolder().then(() => say('Kit Samples off: PADLAB’s own kits play again.'))
+            void forgetKitSamples().then(() => say('Kit Samples off: PADLAB’s own kits play again.'))
           }
         >
-          FORGET FOLDER
+          FORGET SAMPLES
         </ChromeButton>
       )}
     </div>

@@ -51,7 +51,7 @@ function db(): Promise<IDBDatabase> {
         req.result.createObjectStore('queue', { keyPath: 'id' });
       }
       if (e.oldVersion < 2) req.result.createObjectStore('templates', { keyPath: 'id' });
-      if (e.oldVersion < 3) req.result.createObjectStore('handles', { keyPath: 'id' });
+      if (e.oldVersion < 3) req.result.createObjectStore('handles', { keyPath: 'id' }); // unused since Kit Samples keeps copies
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -111,19 +111,6 @@ export async function setPinned(r: RecentSong, pinned: boolean) {
 }
 
 export const recentListeners = new Set<() => void>();
-
-/** Folder handles kept in the browser (the Kit Samples folder), so it is chosen once. */
-export const getHandle = (id: string) =>
-  tx<{ id: string; handle: FileSystemDirectoryHandle } | undefined>(
-    'handles',
-    'readonly',
-    (s) => s.get(id) as IDBRequest,
-  )
-    .then((r) => r?.handle ?? null)
-    .catch(() => null);
-export const putHandle = (id: string, handle: FileSystemDirectoryHandle) =>
-  tx('handles', 'readwrite', (s) => s.put({ id, handle }));
-export const dropHandle = (id: string) => tx('handles', 'readwrite', (s) => s.delete(id));
 
 export const listTemplates = () =>
   tx<MyTemplate[]>('templates', 'readonly', (s) => s.getAll() as IDBRequest<MyTemplate[]>)

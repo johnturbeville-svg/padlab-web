@@ -53,7 +53,7 @@ import {
   saveToDevice,
 } from './vault/session';
 import { recordPlace, setPlaceHandlers } from './vault/places';
-import { allowKitSamples, restoreKitSamples } from './kitSamples';
+import { restoreKitSamples } from './kitSamples';
 import {
   FileDialogs,
   ImportReport,
@@ -106,7 +106,6 @@ function Shell() {
   const bi = Math.min(blockIndex, blocks.length - 1);
 
   const play = useCallback(async () => {
-    void allowKitSamples(); // a tap: the browser may ask once more to read the Kit Samples folder
     try {
       const e = await ensureEngine();
       const s = store.get();

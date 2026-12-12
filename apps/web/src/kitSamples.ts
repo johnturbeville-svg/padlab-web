@@ -1,7 +1,9 @@
 /**
- * Kit Samples (Windows KitSamples, John 2026-11-24): John's own drum samples play the GM kits. He chooses the folder
- * once (the browser keeps it); its pieces load into each engine as one sampler instrument per kit, and a kit track
- * whose piece is there plays it instead of PADLAB's own kit. Pieces the folder doesn't have keep the built-in sound.
+ * Kit Samples (Windows KitSamples, John 2026-11-24): John's own drum samples play the GM kits. He picks a folder (or
+ * the files, on a tablet) once per browser; PADLAB keeps copies of the pieces it uses in its own storage (origin
+ * private file system, John 2026-12-12), so they replace the built-in drums in every song from then on, with no
+ * folder permission to grant again. Pieces load into each engine as one sampler instrument per kit; pieces the
+ * samples don't have keep the built-in sound. Never shipped with the app: they are his, from commercial packs.
  */
 import { useEffect, useState } from 'react';
 import {
@@ -13,30 +15,29 @@ import {
   type Song,
 } from '@padlab/model';
 import type { DecodedInstrument, Engine } from '@padlab/engine';
-import { dropHandle, getHandle, putHandle } from './vault/db';
 
-const HANDLE_ID = 'kit-samples';
+const STORE = 'kit-samples'; // folder in PADLAB's own storage
+const NAME_KEY = 'padlab.kitSamples.name';
+const AUDIO = /\.(wav|ogg|flac|mp3|aiff?)$/i;
 
 export interface KitSamplesState {
-  /** none = no folder; ask = chosen, but the browser needs a tap to read it again; ready; error. */
-  state: 'none' | 'ask' | 'reading' | 'ready' | 'error';
+  state: 'none' | 'reading' | 'ready' | 'error';
   folder?: string;
   pieces: number;
   kits: number[];
   message?: string;
 }
 let status: KitSamplesState = { state: 'none', pieces: 0, kits: [] };
-let handle: FileSystemDirectoryHandle | null = null;
 let files = new Map<string, File>();
 let plan: KitPlan = new Map();
-let generation = 0; // bumps when the folder changes: engines reload their kits
+let generation = 0; // bumps when the samples change: engines reload their kits
 const listeners = new Set<() => void>();
 const set = (s: Partial<KitSamplesState>) => {
   status = { ...status, ...s };
   listeners.forEach((l) => l());
 };
 
-/** Called whenever the folder or its state changes (the live engine reloads its kits). */
+/** Called whenever the samples or their state change (the live engine reloads its kits). */
 export const onKitSamples = (fn: () => void) => {
   listeners.add(fn);
   return () => void listeners.delete(fn);
@@ -57,16 +58,13 @@ async function walk(dir: FileSystemDirectoryHandle, prefix: string, out: Map<str
     dir as unknown as { entries(): AsyncIterable<[string, FileSystemHandle]> }
   ).entries()) {
     if (h.kind === 'file') {
-      if (/\.(wav|ogg|flac|mp3|aiff?)$/i.test(name))
-        out.set(prefix + name, await (h as FileSystemFileHandle).getFile());
+      if (AUDIO.test(name)) out.set(prefix + name, await (h as FileSystemFileHandle).getFile());
     } else if (depth < 1) await walk(h as FileSystemDirectoryHandle, `${prefix}${name}/`, out, depth + 1);
   }
 }
 
-async function read(h: FileSystemDirectoryHandle) {
-  set({ state: 'reading', folder: h.name });
-  const found = new Map<string, File>();
-  await walk(h, '', found);
+/** Plays these samples from now on (`found`: path in the chosen folder → file). */
+function playSamples(found: Map<string, File>, folder: string, message?: string) {
   files = found;
   plan = planKitSamples([...found.keys()].map((path) => ({ path })));
   generation++;
@@ -74,67 +72,92 @@ async function read(h: FileSystemDirectoryHandle) {
   for (const [kit, notes] of plan) for (const n of notes.keys()) pieces.add(`${kit}|${n}`);
   set({
     state: 'ready',
+    folder,
     pieces: pieces.size,
     kits: [...plan.keys()].sort((a, b) => a - b),
     message: pieces.size
-      ? undefined
+      ? message
       : 'No kit pieces here: name files like “36 Kick Acoustic v1.wav” or “Kick_001.wav”.',
   });
 }
 
-async function permitted(h: FileSystemDirectoryHandle, ask: boolean) {
-  const p = h as unknown as FileSystemHandlePermission;
-  if ((await p.queryPermission?.({ mode: 'read' })) === 'granted') return true;
-  return ask && (await p.requestPermission?.({ mode: 'read' })) === 'granted';
-}
-
-/** At start: the folder chosen before, read straight away if the browser still allows it. */
-export async function restoreKitSamples() {
-  handle = await getHandle(HANDLE_ID);
-  if (!handle) return;
-  set({ folder: handle.name });
+/** Keeps copies of the files the kits use in PADLAB's storage (replacing the last set), then plays them. */
+async function keep(found: Map<string, File>, folder: string) {
+  set({ state: 'reading', folder });
+  const used = new Set(
+    [...planKitSamples([...found.keys()].map((path) => ({ path }))).values()].flatMap((m) =>
+      [...m.values()].flat(),
+    ),
+  );
+  const kept = new Map([...found].filter(([path]) => used.has(path)));
   try {
-    if (await permitted(handle, false)) await read(handle);
-    else set({ state: 'ask' });
-  } catch {
-    set({ state: 'ask' });
-  }
-}
-
-/** On a tap (PLAY, or the SOUNDS button): asks the browser again if it needs to. */
-export async function allowKitSamples(): Promise<boolean> {
-  if (!handle || status.state === 'ready' || status.state === 'reading') return status.state === 'ready';
-  try {
-    if (!(await permitted(handle, true))) return false;
-    await read(handle);
-    return true;
+    const root = await navigator.storage.getDirectory();
+    await root.removeEntry(STORE, { recursive: true }).catch(() => undefined);
+    const dir = await root.getDirectoryHandle(STORE, { create: true });
+    for (const [path, file] of kept) {
+      const parts = path.split('/');
+      let d = dir;
+      for (const sub of parts.slice(0, -1)) d = await d.getDirectoryHandle(sub, { create: true });
+      const w = await (await d.getFileHandle(parts.at(-1)!, { create: true })).createWritable();
+      await w.write(file);
+      await w.close();
+    }
+    localStorage.setItem(NAME_KEY, folder);
+    void navigator.storage.persist?.(); // ask the browser not to clear them when space runs low
+    playSamples(kept, folder);
   } catch (e) {
-    set({ state: 'error', message: e instanceof Error ? e.message : String(e) });
-    return false;
+    // still play them now; they just won't be there after a restart
+    playSamples(kept, folder, `Not kept for next time: ${e instanceof Error ? e.message : String(e)}`);
   }
 }
 
+/** At start: the copies kept last time. */
+export async function restoreKitSamples() {
+  try {
+    const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle(STORE);
+    const found = new Map<string, File>();
+    await walk(dir, '', found);
+    if (found.size) playSamples(found, localStorage.getItem(NAME_KEY) ?? 'Kit Samples');
+  } catch {
+    // none kept
+  }
+}
+
+/** CHOOSE FOLDER… (Chrome / Edge on a computer). */
 export async function chooseKitFolder(): Promise<string | null> {
-  if (!window.showDirectoryPicker)
-    throw new Error('This browser can’t open folders. Use Chrome or Edge on a computer.');
+  if (!window.showDirectoryPicker) throw new Error('This browser can’t open folders: use CHOOSE FILES….');
   let h: FileSystemDirectoryHandle;
   try {
     h = await window.showDirectoryPicker({ id: 'padlab-kit-samples', mode: 'read' });
   } catch {
     return null; // cancelled
   }
-  handle = h;
-  await putHandle(HANDLE_ID, h).catch(() => undefined);
-  await read(h);
+  set({ state: 'reading', folder: h.name });
+  const found = new Map<string, File>();
+  await walk(h, '', found);
+  await keep(found, h.name);
   return h.name;
 }
 
-export async function forgetKitFolder() {
-  handle = null;
+/** CHOOSE FILES… (any device): the files act as one folder. */
+export async function chooseKitFiles(list: File[]): Promise<string | null> {
+  const audio = list.filter((f) => AUDIO.test(f.name));
+  if (!audio.length) return null;
+  const name = audio.length === 1 ? audio[0]!.name : `${audio.length} files`;
+  await keep(new Map(audio.map((f) => [f.name, f])), name);
+  return name;
+}
+
+export async function forgetKitSamples() {
   files = new Map();
   plan = new Map();
   generation++;
-  await dropHandle(HANDLE_ID).catch(() => undefined);
+  localStorage.removeItem(NAME_KEY);
+  await (
+    await navigator.storage.getDirectory()
+  )
+    .removeEntry(STORE, { recursive: true })
+    .catch(() => undefined);
   set({ state: 'none', folder: undefined, pieces: 0, kits: [], message: undefined });
 }
 
