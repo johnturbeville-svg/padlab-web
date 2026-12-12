@@ -3923,3 +3923,6 @@ body.mx-popout {
   letter-spacing: 0.08em;
   color: #fff;
 }
+.mx-popout-app > .pl-hintbar {
+  flex: none;
+}
