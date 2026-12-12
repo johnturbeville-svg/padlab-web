@@ -15,6 +15,9 @@ import {
   saveToCloud,
   uploadExport,
   writePadlab,
+  readUndoFile,
+  undoFileBytes,
+  UNDO_FILE,
   type CloudLink,
   type PadlabContents,
   type Song,
@@ -137,7 +140,7 @@ export function songBytes(): Uint8Array {
   const song = structuredClone(store.get());
   song.meta.device = deviceName();
   song.meta.modified = new Date().toISOString();
-  return writePadlab(song, Object.fromEntries(projectFiles));
+  return writePadlab(song, { ...Object.fromEntries(projectFiles), [UNDO_FILE]: undoFileBytes(store) });
 }
 
 /** What a PROJECTS card says about a song: tempo, key, length, tracks. */
@@ -179,8 +182,10 @@ export function loadSong(
   void autosaver.saveNow('before-open').catch(() => undefined); // the song being replaced goes into history
   setCurrentSongId(null); // a file's own id is set when it goes on the recent list
   projectFiles.clear();
-  for (const [k, v] of Object.entries(c.files)) projectFiles.set(k, v);
+  const { [UNDO_FILE]: undo, ...files } = c.files;
+  for (const [k, v] of Object.entries(files)) projectFiles.set(k, v);
   store.load(c.song);
+  store.restoreUndo(readUndoFile(undo)); // Ctrl+Z reaches back past the open (Windows C15)
   void autosaver.saveNow('open').catch(() => undefined);
   current = { handle: undefined, link: undefined, ...file, savedRevision: store.revision };
   persist();

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { Autosaver, OpfsStorage, SongStore, newSong, type Song } from '@padlab/model';
+import { Autosaver, OpfsStorage, SongStore, UNDO_FILE, newSong, undoFileBytes, type Song } from '@padlab/model';
 
 /** The one SongStore for the app (W02). */
 export const store = new SongStore(newSong());
@@ -9,7 +9,11 @@ export const autosaveStorage = new OpfsStorage();
  * Kept as raw bytes (the original WAV/MP3/FLAC/OGG); autosave and Save write them into the zip.
  */
 export const projectFiles = new Map<string, Uint8Array>();
-export const autosaver = new Autosaver(store, autosaveStorage, () => Object.fromEntries(projectFiles));
+// the undo history goes into autosave too, so it survives a crash (Windows C15)
+export const autosaver = new Autosaver(store, autosaveStorage, () => ({
+  ...Object.fromEntries(projectFiles),
+  [UNDO_FILE]: undoFileBytes(store),
+}));
 
 /** Read part of the song; re-renders only when that part changes. */
 export function useSong<T>(select: (s: Song) => T): T {

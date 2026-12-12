@@ -51,6 +51,8 @@ export interface Track {
   cutItself?: boolean;
   /** The user named this track: choosing a sound no longer renames it (Windows `userNamed`). */
   userNamed?: boolean;
+  /** A picture chosen by hand (Windows `track.icon`); unset = automatic from the sound (`iconOf`). */
+  icon?: string;
   fader: number;
   pan: number;
   automixLocked: boolean;

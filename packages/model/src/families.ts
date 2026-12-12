@@ -273,8 +273,36 @@ const WIND = [
   'piccolo',
 ];
 
-/** The picture beside a track's name (Windows C18): automatic from the sound, built on the same places as `rank`. */
+/** Every picture, with the name the track menu shows. */
+export const TRACK_ICONS: [TrackIcon, string][] = [
+  ['kick', 'KICK'],
+  ['snare', 'SNARE'],
+  ['hat', 'HI-HAT'],
+  ['cymbal', 'CYMBAL'],
+  ['perc', 'PERCUSSION'],
+  ['sub', '808 / SUB'],
+  ['bass', 'BASS'],
+  ['piano', 'PIANO'],
+  ['organ', 'ORGAN'],
+  ['guitar', 'GUITAR'],
+  ['strings', 'STRINGS'],
+  ['voice', 'VOICE'],
+  ['brass', 'BRASS'],
+  ['wind', 'WIND'],
+  ['bells', 'BELLS'],
+  ['synth', 'SYNTH'],
+  ['fx', 'FX'],
+  ['note', 'NOTE'],
+];
+
+/** The picture beside a track's name (Windows C18): one chosen by hand, else automatic from the sound. */
 export function iconOf(t: Track): TrackIcon {
+  if (t.icon && TRACK_ICONS.some(([k]) => k === t.icon)) return t.icon as TrackIcon;
+  return autoIcon(t);
+}
+
+/** The picture the sound itself suggests, built on the same places as `rank`. */
+export function autoIcon(t: Track): TrackIcon {
   const i = t.instrument;
   const words = i.type === 'gm' ? t.name : `${i.id.replace(/[-_]/g, ' ')} ${t.name}`;
   const p = i.type === 'gm' && i.id !== 'gm-perc' ? (i.program ?? 1) - 1 : -1; // 0-based GM program, -1 = none

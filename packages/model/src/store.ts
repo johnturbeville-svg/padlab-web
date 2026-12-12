@@ -3,6 +3,7 @@
  * Every edit goes through `edit(label, recipe)` and becomes one undoable step with a human label,
  * e.g. "Set velocity 100 on all tracks". Drags use begin()/commit() so one gesture = one undo step.
  */
+import { strFromU8, strToU8 } from 'fflate';
 import { applyPatches, enablePatches, produce, produceWithPatches, type Draft, type Patch } from 'immer';
 import type { Song } from './types';
 
@@ -103,6 +104,38 @@ export class SongStore {
   nextUndoLabel = (): string | undefined => this.undoStack.at(-1)?.label;
   nextRedoLabel = (): string | undefined => this.redoStack.at(-1)?.label;
 
+  /**
+   * Undo history for the song file (Windows C15: `undo.bin`, here `undo.json`): the last `max` steps, oldest first.
+   * Redo is not kept. An open gesture (begin without commit) is not included.
+   */
+  undoForFile(max = 200): UndoEntry[] {
+    return this.undoStack.slice(-max);
+  }
+
+  /**
+   * Puts saved undo steps back after a song is opened. They are checked first: every step must undo cleanly from
+   * the song as it is now, back to the oldest; if one doesn't (the file was changed elsewhere), none are kept.
+   * Returns how many steps came back.
+   */
+  restoreUndo(entries: unknown): number {
+    if (!Array.isArray(entries)) return 0;
+    const ok = (e: unknown): e is UndoEntry => {
+      const x = e as UndoEntry;
+      return !!x && typeof x.label === 'string' && Array.isArray(x.patches) && Array.isArray(x.inverse);
+    };
+    if (!entries.every(ok)) return 0;
+    try {
+      let s = this.song;
+      for (let i = entries.length - 1; i >= 0; i--) s = applyPatches(s, entries[i]!.inverse);
+    } catch {
+      return 0;
+    }
+    this.undoStack = entries.slice(-this.maxUndo);
+    this.redoStack = [];
+    this.changed();
+    return this.undoStack.length;
+  }
+
   /** Replace the whole song (open, new song). Clears undo. */
   load(song: Song): void {
     this.txn = null;
@@ -121,5 +154,18 @@ export class SongStore {
   private changed() {
     this.revision++;
     this.listeners.forEach((l) => l());
+  }
+}
+
+/** The undo history's file inside a .padlab (and the autosave copy). */
+export const UNDO_FILE = 'undo.json';
+export const undoFileBytes = (store: SongStore) => strToU8(JSON.stringify(store.undoForFile()));
+/** The saved steps, or null when the file is damaged (then the song opens without them). */
+export function readUndoFile(bytes: Uint8Array | undefined): unknown {
+  if (!bytes) return null;
+  try {
+    return JSON.parse(strFromU8(bytes));
+  } catch {
+    return null;
   }
 }

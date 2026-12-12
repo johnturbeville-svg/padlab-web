@@ -7,6 +7,7 @@ import {
   faderPos,
   fillEach,
   removeTrack,
+  TRACK_ICONS,
   type Song,
   type Track,
 } from '@padlab/model';
@@ -80,6 +81,24 @@ export function openTrackMenu(
       action: () => editTrack(t, `${t.mute ? 'Unmute' : 'Mute'} ${t.name}`, (x) => (x.mute = !x.mute)),
     },
     { label: 'CHANGE SOUND...', action: () => openSoundPicker(t.id) },
+    {
+      label: 'ICON...',
+      hint: 'The picture beside the name: automatic from the sound, or one you choose.',
+      action: () =>
+        openMenu(el, [
+          { header: `ICON · ${t.name}` },
+          {
+            label: 'AUTOMATIC (FROM THE SOUND)',
+            checked: !t.icon,
+            action: () => editTrack(t, `Automatic icon for ${t.name}`, (x) => delete x.icon),
+          },
+          ...TRACK_ICONS.map(([k, name]) => ({
+            label: name,
+            checked: t.icon === k,
+            action: () => editTrack(t, `Icon ${name.toLowerCase()} for ${t.name}`, (x) => (x.icon = k)),
+          })),
+        ]),
+    },
     {
       label: 'CUT ITSELF',
       checked: cutsItself(t),

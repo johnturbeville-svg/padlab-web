@@ -205,6 +205,10 @@ describe('track families (Windows Families)', () => {
     expect(iconOf(makeTrack('x', 'Harmonica', '#000', { type: 'sampler', id: 'harmonica' }, true))).toBe(
       'wind',
     );
+    // one chosen by hand wins; an unknown name falls back to the sound's own
+    const piano = makeTrack('x', 'Piano', '#000', { type: 'gm', id: 'gm', program: 1 }, true);
+    expect(iconOf({ ...piano, icon: 'bells' })).toBe('bells');
+    expect(iconOf({ ...piano, icon: 'banjo' })).toBe('piano');
     // library mallets sit with the bells even before the track is named after them
     expect(iconOf(makeTrack('x', 'Track 17', '#000', { type: 'sampler', id: 'vibraphone' }, true))).toBe(
       'bells',

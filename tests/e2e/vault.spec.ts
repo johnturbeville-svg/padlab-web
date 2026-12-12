@@ -175,3 +175,28 @@ test('where you left off: opening a song again goes back to its screen', async (
   });
   await expect(page.getByTestId('notes')).toBeVisible(); // PIANO GRID's note grid
 });
+
+test('undo history comes back with the file: Ctrl+Z after opening undoes the last saved step', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /^NOTES\s*F11$/ }).click();
+  await page.getByTestId('nb-title').fill('Undo Me');
+  await page.getByTestId('nb-title').blur();
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+s')]);
+  const bytes = readFileSync(await dl.path());
+  await page.getByRole('button', { name: 'START screen' }).click();
+  await page.getByRole('tab', { name: '+ NEW PROJECT' }).click();
+  await page.getByTestId('new-song').click();
+  await page.getByRole('button', { name: 'FILE ▾' }).click();
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.getByRole('menuitemcheckbox', { name: /^OPEN/ }).click(),
+  ]);
+  await chooser.setFiles({ name: 'Undo Me.padlab', mimeType: 'application/octet-stream', buffer: bytes });
+  await page.getByRole('button', { name: /^NOTES\s*F11$/ }).click();
+  await expect(page.getByTestId('nb-title')).toHaveValue('Undo Me');
+  await page.locator('body').click({ position: { x: 5, y: 700 } });
+  await page.keyboard.press('Control+z');
+  await expect(page.getByTestId('nb-title')).toHaveValue('Untitled Song');
+});
