@@ -10,9 +10,22 @@ import {
   type Arrangement,
   type Song,
 } from '@padlab/model';
-import { exportSong, writeAbleton, writeDawProject, writeFlp, writeMidi, writeReaper } from './projectExport';
+import {
+  GM_FLEX,
+  exportSong,
+  flexPresetFor,
+  writeAbleton,
+  writeDawProject,
+  writeFlp,
+  writeMidi,
+  writeReaper,
+} from './projectExport';
 
 /** The starter song with a kick on beats 1 and 3, a piano C–E, and the 2-bar Pattern placed for 3 bars from bar 2. */
+// prettier-ignore
+const GM_LIBRARY =
+  '5th Saw Wave|12-String Guitar|808 Tom|Accordion 1|Accordion 2|Acoustic Bass 1|Acoustic Bass 2|Acoustic Bass 3|Acoustic Piano|Agogo|Alto Sax|Applause|Atmosphere|Bagpipe 2|Bagpipe|Bandoneon|Banjo|Baritone Sax|Bass _ Lead|Bassoon|Bird 1|Bird 2|Bottle Blow|Bowed Glass|Brass Section 1|Brass Section 2|Breath NoisE|Brightness 2|Brightness|Burst Noise|Car-Crash|Car-Engine|Carillon|Car-Pass|Car-Stop|Castanets|Celeste 2|Celeste|Cello|Charang|Chiffer Lead|Choir Aahs 2|Choir Aahs|Church Bell|Church Org.1|Church Org.2|Clarinet 1|Clarinet 2|Clavi 2|Clavi|Contrabass|Coupled Hps.|Cowbell|Crystal 2|Crystal|Detuned EP 1|Detuned EP 2|Detuned Or.1|Detuned Or.2|Distortion Guitar|Distortion Wah|Doctor Solo|Door|DoorCreaking|Drum Analog Kit|Drum Brush Kit|Drum Electronic Kit|Drum Jazz Kit|Drum Orchestra Kit|Drum Power Kit|Drum Room Kit|Drum Standard Kit|Dulcimer|Echo Drop|Electric 60s Guitar|Electric Chorus Guitar|Electric Doubled Guitar|Electric Finger Bass|Electric Funk Guitar|Electric Grand Piano|Electric Guitar Clean|Electric Muted Guitar|Electric Piano 1|Electric Piano 2|Electric Piano 3|Electric Pick Bass 2|Electric Pick Bass|Electric Picked Bass|English Horn|Explosion|Fantasia 2|Fantasia|Feedback Guitar|Fiddle|Flute|Footsteps|French Horns|Fretless Bass|Glockenspeil 2|Glockenspeil|Goblin|Guitar Cut Noise|Guitar Fret Noise|Guitar Harmonics|Gunshot|Halo Pad|Harmo Pad|Harmonica|Harp|Harpsichord|Hawaiian Guitar|Heart Beat|Helicopter|Honky Tonk Piano|Ice Rain|Jazz Guitar|Jetplane|Kalimba|Koto|Marimba|Metal Pad|Music Box 2|Music Box|Muted Trumpet 2|Muted Trumpet|Nylon Guitar|Oboe|Ocarina|Orch Horns|Orchestra Hit 1|Orchestra Hit 2|Orchestra Hit 3|Orchestra|Organ 1|Organ 2|Organ 3|Organ 4|Organ 5|Overdriven Guitar|Pan Flute|Piano Bright|Piano Dark|Piano Wide|Piccolo|Pizzcato Strings|Polysynth|Rain|Recorder|Reed Organ|Rev Cymbal|Royal|Rubber Bass|Saw Wave|Saw|Sax 1|Sax 2|Sax 3|Sci-Fi|Seashore|Sforzsando|SFX Kit|Shakuhachi|Shamisen|Shenai|Sine Wave|Siren|Sitar|Slap Bass 1|Slap Bass 2|Solo Vox|Soprano Sax|Soundtrack|Space Voice|Square Wave|Square|Star Theme|Starship|Steel Drums|Steel Guitar|Strings 1|Strings 2|Sweep Pad|Syn Calliope|Syn Mallet|Synth Bass 1|Synth Bass 2|Synth Bass 3|Synth Bass 4|Synth Brass 1|Synth Brass 2|Synth Drum|Synth Strings 1|Synth Strings 2|Synth Voice|SynthBass 101|Taiko|Telephone 2|Telephone|Tenor Sax|Thunder|Timpani|Tinke Bell|Tom|Train|Tremolo Strings|Trombone|Trumpet|Tuba|Tubular Bells|Tutti|Vibraphone|Viola|Violin|Voice Oohs|Warm Pad|Whistle|Wide Marimba|Wind 2|Wind|Woodblock|Xylophone|Xylophone 2';
+
 function demo(): Song {
   const s = newSong();
   s.transport.bpm = 100;
@@ -116,10 +129,29 @@ const expected = (s: Song) =>
 describe('EXPORT: FL Studio and Ableton Live', () => {
   it('the FL Studio project reads back with the same notes, tempo and playlist', () => {
     const s = withOffset();
-    const a = readFlp(writeFlp(s, 0), 'F');
+    const bytes = writeFlp(s, 0);
+    // FL Studio reads its version as ASCII, as in John's own projects ("21.1.1.3750\0")
+    expect(new TextDecoder('latin1').decode(bytes)).toContain('20.8.4.2576\0');
+    const a = readFlp(bytes, 'F');
     expect(a.bpm).toBe(100);
     expect(byName(a)).toEqual(expected(s));
     expect(a.report[0]).toContain('3 playlist clips'); // 2 passes of the 3-bar clip + the offset clip
+  });
+  it('every FL Studio channel is FLEX with a preset that exists in its General Midi Library', () => {
+    // the pack's preset list, from FL Studio's "General Midi Library.preset" (FLEX Packs folder)
+    const library = new Set(GM_LIBRARY.split('|'));
+    expect(GM_FLEX).toHaveLength(128);
+    expect(GM_FLEX.filter((n) => !library.has(n))).toEqual([]);
+    const x = exportSong(demo(), 0);
+    const preset = (id: string) => flexPresetFor(x.tracks.find((t) => t.t.id === id)!).preset;
+    expect(preset('t1')).toBe('Drum Analog Kit'); // every drum (John 2026-12-12)
+    expect(preset('t7')).toBe('Electric Finger Bass'); // Bass Guitar, GM 34
+    expect(preset('t9')).toBe('Acoustic Piano');
+    expect(preset('t6')).toBe('Sine Wave'); // HALO SUBS
+    const text = new TextDecoder('latin1').decode(writeFlp(demo(), 0));
+    for (const n of ['Drum Analog Kit', 'Electric Finger Bass', 'Strings 1', 'General Midi Library'])
+      expect(text).toContain(`${n}\0`);
+    expect(text.split('F\0L\0E\0X\0\0\0').length - 1).toBe(x.tracks.length); // the plugin name, UTF-16
   });
   it('the Ableton Live set reads back with the same notes, tempo and locator', () => {
     const s = withOffset();

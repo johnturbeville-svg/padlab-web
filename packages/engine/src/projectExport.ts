@@ -7,6 +7,7 @@
 import { gunzipSync, gzipSync, strFromU8, strToU8, zipSync } from 'fflate';
 import { arpOf, arpRender, barBeats, type Song, type Track } from '@padlab/model';
 import { ALS_TEMPLATE } from './alsTemplate';
+import { FLEX_SETTINGS, FLEX_STATE, FLEX_WRAPPER } from './flexTemplate';
 import { seedFor, stepNoteFor } from './snapshot';
 
 export const EXPORT_PPQ = 960;
@@ -372,6 +373,71 @@ export function writeDawProject(song: Song, bi: number): Uint8Array {
 /** FL Studio's own pulses per quarter note for exported projects (Windows FlpExport). */
 export const FLP_PPQ = 96;
 
+/** FL Studio's FLEX "General Midi Library" preset for each GM program 1–128 (its own spellings: "Glockenspeil"). */
+// prettier-ignore
+export const GM_FLEX = [
+  'Acoustic Piano', 'Piano Bright', 'Electric Grand Piano', 'Honky Tonk Piano', 'Electric Piano 1', 'Electric Piano 2',
+  'Harpsichord', 'Clavi', 'Celeste', 'Glockenspeil', 'Music Box', 'Vibraphone', 'Marimba', 'Xylophone', 'Tubular Bells',
+  'Dulcimer', 'Organ 1', 'Organ 2', 'Organ 3', 'Church Org.1', 'Reed Organ', 'Accordion 1', 'Harmonica', 'Bandoneon',
+  'Nylon Guitar', 'Steel Guitar', 'Jazz Guitar', 'Electric Guitar Clean', 'Electric Muted Guitar', 'Overdriven Guitar',
+  'Distortion Guitar', 'Guitar Harmonics', 'Acoustic Bass 1', 'Electric Finger Bass', 'Electric Pick Bass',
+  'Fretless Bass', 'Slap Bass 1', 'Slap Bass 2', 'Synth Bass 1', 'Synth Bass 2', 'Violin', 'Viola', 'Cello',
+  'Contrabass', 'Tremolo Strings', 'Pizzcato Strings', 'Harp', 'Timpani', 'Strings 1', 'Strings 2', 'Synth Strings 1',
+  'Synth Strings 2', 'Choir Aahs', 'Voice Oohs', 'Synth Voice', 'Orchestra Hit 1', 'Trumpet', 'Trombone', 'Tuba',
+  'Muted Trumpet', 'French Horns', 'Brass Section 1', 'Synth Brass 1', 'Synth Brass 2', 'Soprano Sax', 'Alto Sax',
+  'Tenor Sax', 'Baritone Sax', 'Oboe', 'English Horn', 'Bassoon', 'Clarinet 1', 'Piccolo', 'Flute', 'Recorder',
+  'Pan Flute', 'Bottle Blow', 'Shakuhachi', 'Whistle', 'Ocarina', 'Square Wave', 'Saw Wave', 'Syn Calliope',
+  'Chiffer Lead', 'Charang', 'Solo Vox', '5th Saw Wave', 'Bass _ Lead', 'Fantasia', 'Warm Pad', 'Polysynth',
+  'Space Voice', 'Bowed Glass', 'Metal Pad', 'Halo Pad', 'Sweep Pad', 'Ice Rain', 'Soundtrack', 'Crystal', 'Atmosphere',
+  'Brightness', 'Goblin', 'Echo Drop', 'Star Theme', 'Sitar', 'Banjo', 'Shamisen', 'Koto', 'Kalimba', 'Bagpipe',
+  'Fiddle', 'Shenai', 'Tinke Bell', 'Agogo', 'Steel Drums', 'Woodblock', 'Taiko', 'Tom', 'Synth Drum', 'Rev Cymbal',
+  'Guitar Fret Noise', 'Breath NoisE', 'Seashore', 'Bird 1', 'Telephone', 'Helicopter', 'Applause', 'Gunshot',
+];
+/** A preset whose own settings PADLAB has not seen borrows those of a known one from its GM family (8 programs each). */
+const SETTINGS_FROM = [
+  'Acoustic Piano',
+  'Tinke Bell',
+  'Synth Strings 2',
+  'Steel Guitar',
+  'Electric Finger Bass',
+  'Synth Strings 2',
+  'Synth Strings 2',
+  'Brass Section 1',
+  'Alto Sax',
+  'Alto Sax',
+  'Sine Wave',
+  'Synth Strings 2',
+  'Echo Drop',
+  'Steel Guitar',
+  'Woodblock',
+  'Rev Cymbal',
+];
+
+/** The FLEX preset a track gets in FL Studio (John 2026-12-12): drums the Drum Analog Kit, GM sounds their GM preset. */
+export function flexPresetFor(tr: ExpTrack): { preset: string; program: number } {
+  const i = tr.t.instrument;
+  if (tr.drums || (i.type === 'gm' && i.id === 'gm-perc') || (i.type === 'vrfx' && i.id !== 'halo-subs'))
+    return { preset: 'Drum Analog Kit', program: 0 };
+  if (i.type === 'vrfx') return { preset: 'Sine Wave', program: 80 }; // HALO SUBS: an 808 sub
+  const program = tr.program ?? 0; // no GM sound (a sampler, a VST3 stand-in): a piano plays the notes
+  return { preset: GM_FLEX[program]!, program };
+}
+
+let flexBase: Uint8Array | undefined;
+/** A FLEX state (FL event 213) that loads `preset` from the General Midi Library with its own settings. */
+export function flexState(preset: string, program: number): Uint8Array {
+  flexBase ??= gunzipSync(Uint8Array.from(atob(FLEX_STATE), (c) => c.charCodeAt(0)));
+  const st = flexBase.slice();
+  st.fill(0, 1041, 1041 + 64);
+  for (let k = 0; k < Math.min(63, preset.length); k++) st[1041 + k] = preset.charCodeAt(k);
+  const settings = FLEX_SETTINGS[preset] ?? FLEX_SETTINGS[SETTINGS_FROM[program >> 3]!]!;
+  st.set(
+    Uint8Array.from(atob(settings), (c) => c.charCodeAt(0)),
+    2120,
+  );
+  return st;
+}
+
 /**
  * FL Studio project (.flp, FL 20 event layout, 96 PPQ): one plain Sampler channel per track, PADLAB's Patterns as
  * FL patterns and SONG clips as playlist clips on the same lanes, tempo, meter and Markers. Event ids and record
@@ -405,7 +471,12 @@ export function writeFlp(song: Song, bi: number): Uint8Array {
     return b;
   };
 
-  data(199, utf16('20.8.4.2576')); // FL version decides text encoding (UTF-16) and record sizes
+  // the version is always plain ASCII (FL reads it before it knows the encoding); it then says names are UTF-16.
+  // Written as UTF-16 FL read "2", took the file for FL 2 and showed every name as "F" and the notes as invalid.
+  data(
+    199,
+    [...'20.8.4.2576\0'].map((c) => c.charCodeAt(0)),
+  );
   dword(159, 2576);
   dword(156, Math.round(song.transport.bpm * 1000));
   byte(17, num);
@@ -440,10 +511,15 @@ export function writeFlp(song: Song, bi: number): Uint8Array {
     word(65, patNo.get(b)!);
     data(224, notes);
   }
+  const wrapper = [...atob(FLEX_WRAPPER)].map((c) => c.charCodeAt(0));
   x.tracks.forEach((tr, ch) => {
+    const { preset, program } = flexPresetFor(tr);
     word(64, ch);
-    byte(21, 0); // Sampler
+    byte(21, 2); // a generator plugin: FLEX
+    data(201, utf16('FLEX'));
+    data(212, wrapper);
     data(203, utf16(tr.t.name));
+    data(213, [...flexState(preset, program)]);
     byte(0, tr.t.mute ? 0 : 1);
   });
   for (const b of used) {
