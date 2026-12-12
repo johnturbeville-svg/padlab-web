@@ -141,6 +141,7 @@ describe('MIXER in the snapshot (v6)', () => {
     bus.inserts.push({ type: 'stock', id: 'comp', bypass: false, mix: 0.25 });
     s.tracks[0]!.route = `bus:${id}`;
     s.tracks[0]!.eq = { low: 0, mid: 3, high: 0, midHz: 2500 };
+    s.tracks[1]!.sound = { tune: -2, attack: 0, release: 1.5 }; // EDIT SOUND
     s.console.master!.monoBass = true;
     s.console.drums!.mute = true;
     const buf = buildSnapshot(s);
@@ -150,6 +151,8 @@ describe('MIXER in the snapshot (v6)', () => {
     const nt = u[4]!;
     expect(u[12 + 16]).toBe(2 + 1); // track 0 → user bus 1
     expect(f[12 + 17]).toBeCloseTo(2500);
+    // EDIT SOUND words: tune as is, times + 1 (0 = the sound's own), decay 0 = own
+    expect([...f.slice(12 + 24 + 18, 12 + 24 + 24)]).toEqual([-2, 1, 0, 0, 2.5, 0]);
     // console block sits right before the inserts (16 words each)
     const ni = u[11]!,
       insStart = u.length - ni * 16,

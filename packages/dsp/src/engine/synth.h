@@ -27,6 +27,7 @@ struct SynthPreset {
     float aA = 0.005f, aD = 0.2f, aS = 1, aR = 0.25f;       // amp envelope
     float lfoRate = 5, vibrato = 0 /*semitones*/, vibDelay = 0.3f, lfoFilter = 0 /*octaves*/, trem = 0;
     float glide = 0; bool mono = false;
+    float tune = 0;   // EDIT SOUND: semitones
     float pitchEnv = 0 /*semitones*/, pitchDecay = 0.05f;
     // FM piano / Pluck / Organ
     float fmIndex = 1.5f, fmRatio = 1, tine = 0.6f, bell = 0.25f;
@@ -143,7 +144,7 @@ struct SynthVoice {
 
     void start(const SynthPreset& pr, uint32_t pitch, float v01, double sampleRate, float* pluckBuf, uint32_t seed, bool legato) {
         p = &pr; sr = sampleRate; vel = v01; rng = seed | 1u;
-        target = 440.0 * std::pow(2.0, (int(pitch) - 69) / 12.0);
+        target = 440.0 * std::pow(2.0, (int(pitch) - 69 + double(pr.tune)) / 12.0);
         if (!legato || pr.glide <= 0) freq = target;
         glideCoef = pr.glide > 0 ? std::exp(-1.0 / (pr.glide * sr / 4.6)) : 0.0;
         time = 0; lfoPh = 0;
@@ -292,10 +293,13 @@ struct DrumSynthVoice {
     int type = 0; double sr = 48000; float vel = 1, t = 0; double ph[6]{}; uint32_t rng = 1;
     Svf bp1, bp2; float hp = 0, lpState = 0; float decay = 0.3f, tune = 1;
     float fade = 1.f, fadeMul = 1.f;   // CUT ITSELF: a 6 ms fade
+    float pm = 1.f;                    // EDIT SOUND: tune as a frequency ratio
+    /** EDIT SOUND after start(): tune in semitones, decay as a multiple of the piece's own. */
+    void edit(float semis, float decayScale) { pm = std::pow(2.f, semis / 12.f); decay *= decayScale; }
     void cut() { fadeMul = float(std::exp(-1.0 / (0.006 * sr / 4.6))); }
     // GM note → 808 piece
     void start(uint32_t note, float v01, double sampleRate, uint32_t seed) {
-        sr = sampleRate; vel = v01; t = 0; fade = fadeMul = 1.f; rng = seed | 1u; for (auto& p : ph) p = 0; bp1 = Svf{}; bp2 = Svf{}; hp = lpState = 0;
+        sr = sampleRate; vel = v01; t = 0; fade = fadeMul = 1.f; pm = 1.f; tune = 1.f; rng = seed | 1u; for (auto& p : ph) p = 0; bp1 = Svf{}; bp2 = Svf{}; hp = lpState = 0;
         switch (note) {
         case 35: case 36: type = 0; decay = note == 35 ? 1.4f : 0.9f; break;            // kick (long boom on 35)
         case 37: type = 6; decay = 0.05f; break;                                         // rim
@@ -319,9 +323,9 @@ struct DrumSynthVoice {
         for (int i = 0; i < n; ++i) {
             float s = 0;
             switch (type) {
-            case 0: { const double f = 48.0 + 110.0 * std::exp(-t / 0.018); ph[0] += f / sr;
+            case 0: { const double f = (48.0 + 110.0 * std::exp(-t / 0.018)) * pm; ph[0] += f / sr;
                       s = std::tanh(1.4f * std::sin(2.f * float(kPi) * float(ph[0]))) * std::exp(-t / (decay * 0.45f)) + (t < 0.002f ? 0.3f : 0.f); break; }
-            case 1: { ph[0] += 238.0 / sr; ph[1] += 476.0 / sr;
+            case 1: { ph[0] += 238.0 * pm / sr; ph[1] += 476.0 * pm / sr;
                       const float body = 0.6f * std::sin(2.f * float(kPi) * float(ph[0])) + 0.3f * std::sin(2.f * float(kPi) * float(ph[1]));
                       const float nz = noise(); hp += 0.25f * (nz - hp);
                       s = body * std::exp(-t / 0.05f) + 0.8f * (nz - hp) * std::exp(-t / decay); break; }
@@ -330,16 +334,16 @@ struct DrumSynthVoice {
                       s = 3.5f * nz * env; break; }
             case 3: case 4: { // six square oscillators at inharmonic ratios, band-passed (the classic metallic hat)
                       static constexpr double fr[6] = { 205.3, 304.4, 369.6, 522.7, 540.0, 800.0 };
-                      float m = 0; for (int k = 0; k < 6; ++k) { ph[k] += fr[k] * 1.4 / sr; if (ph[k] >= 1) ph[k] -= 1; m += ph[k] < 0.5 ? 1.f : -1.f; }
+                      float m = 0; for (int k = 0; k < 6; ++k) { ph[k] += fr[k] * 1.4 * pm / sr; if (ph[k] >= 1) ph[k] -= 1; m += ph[k] < 0.5 ? 1.f : -1.f; }
                       m = bp1.tick(m, float(std::tan(kPi * (type == 3 ? 10000 : 7000) / sr)), 0.5f);
                       hp += 0.5f * (m - hp); s = 0.25f * (m - hp) * std::exp(-t / decay); break; }
-            case 5: { ph[0] += 540.0 / sr; ph[1] += 800.0 / sr; if (ph[0] >= 1) ph[0] -= 1; if (ph[1] >= 1) ph[1] -= 1;
+            case 5: { ph[0] += 540.0 * pm / sr; ph[1] += 800.0 * pm / sr; if (ph[0] >= 1) ph[0] -= 1; if (ph[1] >= 1) ph[1] -= 1;
                       float m = (ph[0] < 0.5 ? 1.f : -1.f) + (ph[1] < 0.5 ? 1.f : -1.f);
                       m = bp1.tick(m, float(std::tan(kPi * 2640 / sr)), 0.6f);
                       s = 0.5f * m * (t < 0.02f ? 1.f : std::exp(-(t - 0.02f) / decay)); break; }
-            case 6: { ph[0] += 1700.0 / sr; s = 0.6f * std::sin(2.f * float(kPi) * float(ph[0])) * std::exp(-t / decay) + 0.3f * noise() * std::exp(-t / 0.005f); break; }
-            case 7: { ph[0] += 2500.0 / sr; s = 0.7f * std::sin(2.f * float(kPi) * float(ph[0])) * std::exp(-t / decay); break; }
-            case 8: case 9: { const double base = (type == 8 ? 120.0 : 300.0) * tune; const double f = base * (1.0 + 0.4 * std::exp(-t / 0.03)); ph[0] += f / sr;
+            case 6: { ph[0] += 1700.0 * pm / sr; s = 0.6f * std::sin(2.f * float(kPi) * float(ph[0])) * std::exp(-t / decay) + 0.3f * noise() * std::exp(-t / 0.005f); break; }
+            case 7: { ph[0] += 2500.0 * pm / sr; s = 0.7f * std::sin(2.f * float(kPi) * float(ph[0])) * std::exp(-t / decay); break; }
+            case 8: case 9: { const double base = (type == 8 ? 120.0 : 300.0) * tune * pm; const double f = base * (1.0 + 0.4 * std::exp(-t / 0.03)); ph[0] += f / sr;
                       s = 0.8f * std::sin(2.f * float(kPi) * float(ph[0])) * std::exp(-t / decay); break; }
             case 10: { const float nz = noise(); hp += 0.6f * (nz - hp); s = 0.5f * (nz - hp) * std::exp(-t / decay); break; }
             }

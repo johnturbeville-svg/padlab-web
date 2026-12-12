@@ -55,6 +55,7 @@ import { usePref } from '../prefs';
 import { BuildPanels, Lcd } from './BuildPanels';
 import { BeatTools } from './BeatTools';
 import { TrackGlyph } from './TrackGlyph';
+import { openEditSound } from './EditSound';
 import { openSoundPicker } from './SoundPicker';
 import { TrackButtons, VolKnob, openTrackMenu, soundActionsFor } from './trackStrip';
 
@@ -1184,9 +1185,9 @@ function Strip(p: {
       onDoubleClick={(e) => {
         if ((e.target as Element).closest('.bg-sbtn')) return;
         cancel();
-        p.onSound();
+        openEditSound(t.id); // Windows: double-click a track = EDIT SOUND
       }}
-      data-hint="Right-click (or long-press) a track name to choose its sound. Ctrl+click the colour bar selects the whole row."
+      data-hint="Right-click (or long-press) a track name to choose its sound; double-click to EDIT SOUND. Ctrl+click the colour bar selects the whole row."
     >
       <i className="cbar" />
       <div className="txt">

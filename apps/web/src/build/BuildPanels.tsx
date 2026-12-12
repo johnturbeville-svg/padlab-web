@@ -43,12 +43,22 @@ function Stepper(props: {
   name: string;
 }) {
   const dn = (
-    <ChromeButton className="small" onClick={props.down} data-hint={props.downHint} aria-label={`${props.name} down`}>
+    <ChromeButton
+      className="small"
+      onClick={props.down}
+      data-hint={props.downHint}
+      aria-label={`${props.name} down`}
+    >
       {MINUS}
     </ChromeButton>
   );
   const up = (
-    <ChromeButton className="small" onClick={props.up} data-hint={props.upHint} aria-label={`${props.name} up`}>
+    <ChromeButton
+      className="small"
+      onClick={props.up}
+      data-hint={props.upHint}
+      aria-label={`${props.name} up`}
+    >
       +
     </ChromeButton>
   );
@@ -133,7 +143,11 @@ export function BuildPanels(p: PanelProps) {
     q = t.quickEq;
   const stepGroove = (what: 'swing' | 'human', d: number) => {
     const v = Math.max(0, Math.min(100, g[what] + d));
-    if (v !== g[what]) editTrack(`Set ${t.name} ${what === 'swing' ? 'swing' : 'Human Feel'} ${v}%`, (x) => (x.groove[what] = v));
+    if (v !== g[what])
+      editTrack(
+        `Set ${t.name} ${what === 'swing' ? 'swing' : 'Human Feel'} ${v}%`,
+        (x) => (x.groove[what] = v),
+      );
   };
   const a = arpOf(t);
   const setArp = <K extends keyof ArpSettings>(k: K, v: ArpSettings[K], label: string) =>
@@ -164,9 +178,30 @@ export function BuildPanels(p: PanelProps) {
         <Panel title={`STEP ${p.step + 1} · ${name}`} width={pw}>
           {(
             [
-              ['VELOCITY', 'vel', 5, st ? String(st.vel) : 'OFF', 'Selected step: softer.', 'Selected step: harder.'],
-              ['CHANCE', 'chance', 10, st ? `${st.chance}%` : '-', 'Selected step: plays less often.', 'Selected step: plays more often.'],
-              ['RATCHET', 'ratchet', 1, st ? `${st.ratchet || 1}×` : '-', 'Fewer repeats in the step.', 'RATCHET: repeat the hit inside its step.'],
+              [
+                'VELOCITY',
+                'vel',
+                5,
+                st ? String(st.vel) : 'OFF',
+                'Selected step: softer.',
+                'Selected step: harder.',
+              ],
+              [
+                'CHANCE',
+                'chance',
+                10,
+                st ? `${st.chance}%` : '-',
+                'Selected step: plays less often.',
+                'Selected step: plays more often.',
+              ],
+              [
+                'RATCHET',
+                'ratchet',
+                1,
+                st ? `${st.ratchet || 1}×` : '-',
+                'Fewer repeats in the step.',
+                'RATCHET: repeat the hit inside its step.',
+              ],
               ['NUDGE', 'nudgeMs', 5, st ? `${st.nudgeMs || 0} ms` : '-', 'Nudge earlier.', 'Nudge later.'],
             ] as const
           ).map(([label, key, d, value, dh, uh]) => (
@@ -191,19 +226,39 @@ export function BuildPanels(p: PanelProps) {
             tone="feel"
             on={g.swingOn}
             hint="SWING: delays every second 16th for a laid-back groove (0% = straight)."
-            onToggle={() => editTrack(`Turn ${t.name} swing ${g.swingOn ? 'off' : 'on'}`, (x) => (x.groove.swingOn = !x.groove.swingOn))}
+            onToggle={() =>
+              editTrack(
+                `Turn ${t.name} swing ${g.swingOn ? 'off' : 'on'}`,
+                (x) => (x.groove.swingOn = !x.groove.swingOn),
+              )
+            }
           />
-          <Stepper name="Swing" value={`${g.swing}%`} size={22} down={() => stepGroove('swing', -5)} up={() => stepGroove('swing', 5)} />
+          <Stepper
+            name="Swing"
+            value={`${g.swing}%`}
+            size={22}
+            down={() => stepGroove('swing', -5)}
+            up={() => stepGroove('swing', 5)}
+          />
           <ToggleChip
             label="HUMAN FEEL"
             tone="feel"
             on={g.humanOn}
             hint="HUMAN FEEL: small random timing and velocity changes, like a real player."
             onToggle={() =>
-              editTrack(`Turn ${t.name} Human Feel ${g.humanOn ? 'off' : 'on'}`, (x) => (x.groove.humanOn = !x.groove.humanOn))
+              editTrack(
+                `Turn ${t.name} Human Feel ${g.humanOn ? 'off' : 'on'}`,
+                (x) => (x.groove.humanOn = !x.groove.humanOn),
+              )
             }
           />
-          <Stepper name="Human Feel" value={`${g.human}%`} size={22} down={() => stepGroove('human', -5)} up={() => stepGroove('human', 5)} />
+          <Stepper
+            name="Human Feel"
+            value={`${g.human}%`}
+            size={22}
+            down={() => stepGroove('human', -5)}
+            up={() => stepGroove('human', 5)}
+          />
           <p className="bg-note">Human Feel moves hits by {humanFeelRange(g.human)}.</p>
         </Panel>
       )}
@@ -215,13 +270,22 @@ export function BuildPanels(p: PanelProps) {
             tone="solo"
             on={q.lowCutOn}
             hint="LOW CUT: removes rumble below the frequency (50-400 Hz)."
-            onToggle={() => editTrack(`Turn ${t.name} low cut ${q.lowCutOn ? 'off' : 'on'}`, (x) => (x.quickEq.lowCutOn = !x.quickEq.lowCutOn))}
+            onToggle={() =>
+              editTrack(
+                `Turn ${t.name} low cut ${q.lowCutOn ? 'off' : 'on'}`,
+                (x) => (x.quickEq.lowCutOn = !x.quickEq.lowCutOn),
+              )
+            }
           />
           <Stepper
             name="Low cut"
             value={`${q.lowCutHz} Hz`}
-            down={() => editTrack(`Set ${t.name} low cut`, (x) => (x.quickEq.lowCutHz = nextLowCut(q.lowCutHz, -1)))}
-            up={() => editTrack(`Set ${t.name} low cut`, (x) => (x.quickEq.lowCutHz = nextLowCut(q.lowCutHz, 1)))}
+            down={() =>
+              editTrack(`Set ${t.name} low cut`, (x) => (x.quickEq.lowCutHz = nextLowCut(q.lowCutHz, -1)))
+            }
+            up={() =>
+              editTrack(`Set ${t.name} low cut`, (x) => (x.quickEq.lowCutHz = nextLowCut(q.lowCutHz, 1)))
+            }
           />
           <ToggleChip
             label="HIGH CUT"
@@ -229,14 +293,21 @@ export function BuildPanels(p: PanelProps) {
             on={q.highCutOn}
             hint="HIGH CUT: removes brightness above the frequency (16k down to 2k)."
             onToggle={() =>
-              editTrack(`Turn ${t.name} high cut ${q.highCutOn ? 'off' : 'on'}`, (x) => (x.quickEq.highCutOn = !x.quickEq.highCutOn))
+              editTrack(
+                `Turn ${t.name} high cut ${q.highCutOn ? 'off' : 'on'}`,
+                (x) => (x.quickEq.highCutOn = !x.quickEq.highCutOn),
+              )
             }
           />
           <Stepper
             name="High cut"
             value={`${Math.round(q.highCutHz / 1000)} kHz`}
-            down={() => editTrack(`Set ${t.name} high cut`, (x) => (x.quickEq.highCutHz = nextHighCut(q.highCutHz, 1)))}
-            up={() => editTrack(`Set ${t.name} high cut`, (x) => (x.quickEq.highCutHz = nextHighCut(q.highCutHz, -1)))}
+            down={() =>
+              editTrack(`Set ${t.name} high cut`, (x) => (x.quickEq.highCutHz = nextHighCut(q.highCutHz, 1)))
+            }
+            up={() =>
+              editTrack(`Set ${t.name} high cut`, (x) => (x.quickEq.highCutHz = nextHighCut(q.highCutHz, -1)))
+            }
           />
         </Panel>
       )}
@@ -272,7 +343,9 @@ export function BuildPanels(p: PanelProps) {
             data-hint="APPLY: set every step on this track (or all tracks) to the preset velocity."
             onClick={() => {
               store.edit(
-                p.velScopeAll ? `Set velocity ${p.velPreset} on all tracks` : `Set velocity ${p.velPreset} on ${t.name}`,
+                p.velScopeAll
+                  ? `Set velocity ${p.velPreset} on all tracks`
+                  : `Set velocity ${p.velPreset} on ${t.name}`,
                 (d) =>
                   d.blocks[p.bi]!.parts.forEach((x) => {
                     if (p.velScopeAll || x.trackId === t.id) x.steps.forEach((s) => (s.vel = p.velPreset));
@@ -351,12 +424,26 @@ function EqCurve({ low, high }: { low: number | null; high: number | null }) {
       const r = high / f;
       db += 10 * Math.log10(Math.pow(r, 4) / (1 + Math.pow(r, 4)));
     }
-    pts.push(`${(6 + i * 1.88).toFixed(1)},${(8 + Math.max(0, Math.min(1, -db / 24)) * 0.9 * 44 + 2).toFixed(1)}`);
+    pts.push(
+      `${(6 + i * 1.88).toFixed(1)},${(8 + Math.max(0, Math.min(1, -db / 24)) * 0.9 * 44 + 2).toFixed(1)}`,
+    );
   }
   return (
-    <svg className="bg-eq" viewBox="0 0 200 60" role="img" aria-label="Quick EQ curve" preserveAspectRatio="none">
+    <svg
+      className="bg-eq"
+      viewBox="0 0 200 60"
+      role="img"
+      aria-label="Quick EQ curve"
+      preserveAspectRatio="none"
+    >
       <rect width="200" height="60" rx="8" fill="var(--lcd-bg)" />
-      <polyline fill="none" stroke="var(--lcd-value)" strokeWidth="3" points={pts.join(' ')} vectorEffect="non-scaling-stroke" />
+      <polyline
+        fill="none"
+        stroke="var(--lcd-value)"
+        strokeWidth="3"
+        points={pts.join(' ')}
+        vectorEffect="non-scaling-stroke"
+      />
     </svg>
   );
 }

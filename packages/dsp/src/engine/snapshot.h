@@ -5,7 +5,8 @@
 //            nAudioClips, nAutoLanes, nAutoPoints, nInserts                                  (12 words)
 //   track  : 24 words  kind, flags (1 audible, 2 swing, 4 human, 8 low cut, 16 high cut, 32 pitched, 64 CUT ITSELF), gain(f32), pan(f32), swing(f32), human(f32), lowCutHz(f32), highCutHz(f32),
 //                      stepNote, seed, program, sendA(f32), sendB(f32), eqLow, eqMid, eqHigh (dB, f32), route (0 master, 1 drums bus,
-//                      2 + k user bus k), eqMidHz (f32, 0 = 1 kHz), 6 reserved
+//                      2 + k user bus k), eqMidHz (f32, 0 = 1 kHz), EDIT SOUND: tune (semitones), attack + 1,
+//                      decay scale, sustain + 1, release + 1, glide + 1 (f32; 0 = the sound's own, so old snapshots stay as they were)
 //   block  : 4 words   lengthSteps, stepsPerBeat, firstEvent, eventCount
 //   clip   : 4 words   blockIndex, startTick, lengthTicks, offsetTicks (v5: ticks, so clips can start on a beat)
 //   event  : 8 words   track, tick, durTicks, pitch, vel, chance, flags (ratchet | isStep<<8), nudgeMs(i32)
@@ -42,6 +43,9 @@ enum TrackFlags : uint32_t { kAudible = 1, kSwingOn = 2, kHumanOn = 4, kLowCutOn
 struct TrackInfo {
     uint32_t kind = 0, flags = 0, stepNote = 60, seed = 0, program = 0, route = 0;
     float gain = 1, pan = 0, swing = 0, human = 0, lowCutHz = 50, highCutHz = 16000, sendA = 0, sendB = 0, eqLow = 0, eqMid = 0, eqHigh = 0, eqMidHz = 1000;
+    /** EDIT SOUND (words 18–23): tune in semitones; attack / release / glide in seconds and sustain 0–1, −1 = the
+     *  sound's own; decay = how long hits ring (× the sound's own; samples can only get shorter). */
+    float sTune = 0, sAttack = -1, sDecay = 1, sSustain = -1, sRelease = -1, sGlide = -1;
 };
 struct BlockInfo { uint32_t lengthSteps = 16, stepsPerBeat = 4, firstEvent = 0, eventCount = 0; };
 struct ClipInfo { uint32_t blockIndex = 0, startTick = 0, lengthTicks = 1, offsetTicks = 0; };
@@ -105,6 +109,11 @@ struct Snapshot {
             t.lowCutHz = fl(p[6]); t.highCutHz = fl(p[7]); t.stepNote = p[8]; t.seed = p[9]; t.program = p[10];
             t.sendA = fl(p[11]); t.sendB = fl(p[12]); t.eqLow = fl(p[13]); t.eqMid = fl(p[14]); t.eqHigh = fl(p[15]); t.route = p[16];
             const float hz = fl(p[17]); t.eqMidHz = hz >= 20.f && hz <= 20000.f ? hz : 1000.f;
+            auto own = [&](int k, float lo, float hi) { const float v = fl(p[k]); return v > 0.f && v == v ? std::fmin(hi, std::fmax(lo, v - 1.f)) : -1.f; };
+            const float tu = fl(p[18]), dc = fl(p[20]);
+            t.sTune = tu == tu ? std::fmin(24.f, std::fmax(-24.f, tu)) : 0.f;
+            t.sAttack = own(19, 0.f, 4.f); t.sDecay = dc > 0.f && dc == dc ? std::fmin(4.f, std::fmax(0.05f, dc)) : 1.f;
+            t.sSustain = own(21, 0.f, 1.f); t.sRelease = own(22, 0.f, 8.f); t.sGlide = own(23, 0.f, 2.f);
         }
         for (uint32_t i = 0; i < nb; ++i, p += 4) {
             BlockInfo& b = blocks[i];

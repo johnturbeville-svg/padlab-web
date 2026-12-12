@@ -104,7 +104,7 @@ struct SamplerVoice {
     int16_t group = -1;
 
     void start(const SZone& z, const SampleBuf& b, const SInstrument& in, uint32_t pitch, uint32_t vel, double sr) {
-        zone = &z; buf = &b; pos = 0;
+        zone = &z; buf = &b; pos = 0; endPos = 1e300;
         step = std::pow(2.0, (double(pitch) - z.root) / 12.0) * z.tuneRatio;
         gain = z.gain * float(std::pow(vel / 127.0, in.velCurve));
         attackInc = in.attack > 0.0005f ? float(1.0 / (in.attack * sr)) : 1.f;
@@ -113,6 +113,17 @@ struct SamplerVoice {
         releaseCoef = float(std::exp(std::log(0.001) / (std::fmax(0.01f, in.release) * sr)));
         env = attackInc >= 1.f ? 1.f : 0.f; stage = env >= 1.f ? 1 : 0;
         group = z.group;
+    }
+    double endPos = 1e300;   // EDIT SOUND decay < 1: the hit fades out here
+    float endCoef = 1.f;
+    /** EDIT SOUND after start(): tune (semitones), attack / sustain / release (−1 = the instrument's own), and a decay
+     *  scale below 1 that shortens the sample (a sample can't ring longer than it is). */
+    void edit(float semis, float attack, float decayScale, float sus, float rel, double sr) {
+        if (semis != 0.f) step *= std::pow(2.0, semis / 12.0);
+        if (attack >= 0.f) { attackInc = attack > 0.0005f ? float(1.0 / (attack * sr)) : 1.f; env = attackInc >= 1.f ? 1.f : 0.f; stage = env >= 1.f ? 1 : 0; }
+        if (sus >= 0.f) sustain = sus;
+        if (rel >= 0.f) releaseCoef = float(std::exp(std::log(0.001) / (std::fmax(0.01f, rel) * sr)));
+        if (decayScale < 1.f && buf) { endPos = double(buf->frames) * decayScale; endCoef = float(std::exp(std::log(0.001) / (0.04 * sr))); }
     }
     void release() { if (stage < 2) stage = 2; }
     void choke(double sr) { stage = 3; releaseCoef = float(std::exp(std::log(0.001) / (0.008 * sr))); }
@@ -146,6 +157,7 @@ struct SamplerVoice {
             L[i] += out[0] * g * zone->panL;
             R[i] += out[1] * g * zone->panR;
             pos += step;
+            if (pos >= endPos && stage < 2) { stage = 2; releaseCoef = endCoef; }
             if (zone->loop && pos >= zone->loopEnd) pos -= double(zone->loopEnd - zone->loopStart);
         }
         return true;

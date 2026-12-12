@@ -59,6 +59,7 @@ public:
     const float* status() const { return st; }
     SampleBank bank;
     GmPresetTable presets;
+    SynthPreset trackPreset[kMaxTracks];   // each synth track's preset with its EDIT SOUND changes (set per snapshot)
     /** Silences every voice using the instrument, then marks it unloaded (call before freeing its samples). */
     void unloadInstrument(uint32_t id) {
         for (auto& v : voices) if (v.active && v.kind == kSampler && v.track < snap->nTracks && snap->tracks[v.track].program == id) v.active = false;

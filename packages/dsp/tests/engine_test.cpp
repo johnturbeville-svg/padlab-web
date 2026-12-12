@@ -245,6 +245,30 @@ static void testFinishPro() {
     CHECK(softClip(0.3f, t) == 0.3f, "soft clip must leave quiet signals alone");
 }
 
+static void testEditSound() {
+    // EDIT SOUND: a slow attack starts quiet; a shorter decay ends a drum hit sooner; tune moves the pitch.
+    const double sr = 48000;
+    static float L[48000], R[48000];
+    auto render = [&](uint32_t kind, uint32_t program, uint32_t pitch, float attackWord, float decayWord, float tuneSemis) {
+        W w; W::T t; t.kind = kind; t.program = program; t.flags |= kPitched; t.sAttack = attackWord; t.sDecay = decayWord; t.sTune = tuneSemis;
+        w.tracks.push_back(t); W::B b; w.blocks.push_back(b);
+        auto e = makeEngine(w);
+        std::memset(L, 0, sizeof L);
+        e->noteOn(0, pitch, 1.f);
+        for (int i = 0; i < 48000; i += 128) e->process(L + i, R + i, 128);
+        return std::vector<float>(L, L + 48000);
+    };
+    auto peak = [](const std::vector<float>& x, int a, int z) { float p = 0; for (int i = a; i < z; ++i) p = std::fmax(p, std::fabs(x[i])); return p; };
+    const auto own = render(kSynth, 81, 60, 0, 0, 0), slow = render(kSynth, 81, 60, 1.5f, 0, 0);   // attack word = 0.5 s + 1
+    CHECK(peak(slow, 0, 960) < 0.2f * peak(own, 0, 960), "slow attack should start quiet (%g vs %g)", peak(slow, 0, 960), peak(own, 0, 960));
+    const auto kick = render(kDrumSynth, 1, 36, 0, 0, 0), shortKick = render(kDrumSynth, 1, 36, 0, 0.25f, 0);
+    CHECK(peak(shortKick, 14400, 19200) < 0.2f * peak(kick, 14400, 19200), "decay 0.25 should end the kick sooner");
+    // tune +12: a pure-ish synth tone crosses zero about twice as often
+    auto crossings = [](const std::vector<float>& x) { int c = 0; for (int i = 12001; i < 24000; ++i) c += (x[i - 1] < 0) != (x[i] < 0); return c; };
+    const int c0 = crossings(render(kSynth, 81, 48, 0, 0, 0)), c12 = crossings(render(kSynth, 81, 48, 0, 0, 12.f));
+    CHECK(c12 > c0 * 1.6 && c12 < c0 * 2.4, "tune +12 should double the pitch (%d → %d crossings)", c0, c12);
+}
+
 static void testCutItself() {
     // CUT ITSELF: a second hit on the track stops the first one's tail (808 kick, 0.9 s decay).
     const double sr = 48000;
@@ -267,7 +291,7 @@ static void testCutItself() {
 int main() {
     testSampleAccurate(); testSwing(); testHumanFeel(); testChanceRatchetNudge(); testSongModeAndLoop();
     testCountIn(); testTempoChangeKeepsPosition(); testLoudnessAndTruePeak(); testAudibleAndMix();
-    testBadSnapshotRejected(); testTypeScriptFixture(); testSampler(); testSynth(); testAudioClipsAndAutomation(); testConsole(); testNoteRepeat(); testCutItself(); testFinishPro();
+    testBadSnapshotRejected(); testTypeScriptFixture(); testSampler(); testSynth(); testAudioClipsAndAutomation(); testConsole(); testNoteRepeat(); testCutItself(); testFinishPro(); testEditSound();
     std::printf(failures ? "%d FAILED\n" : "all engine tests passed\n", failures);
     return failures ? 1 : 0;
 }

@@ -450,6 +450,15 @@ export function buildSnapshot(song: Song, opts: SnapshotOptions | SlotResolver =
     const route = routeOf(t);
     u[w + 16] = route === 'drums' ? 1 : busIndex.has(route) ? 2 + busIndex.get(route)! : 0;
     f[w + 17] = Math.max(200, Math.min(8000, t.eq?.midHz ?? 1000));
+    // EDIT SOUND: 0 = the sound's own (old snapshots had zeros here), so times and sustain are written + 1
+    const so = t.sound ?? {};
+    const plus1 = (v: number | undefined) => (v === undefined ? 0 : v + 1);
+    f[w + 18] = so.tune ?? 0;
+    f[w + 19] = plus1(so.attack);
+    f[w + 20] = so.decay ?? 0;
+    f[w + 21] = plus1(so.sustain);
+    f[w + 22] = plus1(so.release);
+    f[w + 23] = plus1(so.glide);
     w += 24;
   }
   let first = 0;

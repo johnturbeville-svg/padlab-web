@@ -60,6 +60,18 @@ void Engine::configureMixer() {
         retGL[r] = g * float(std::cos(a) * std::sqrt(2.0)); retGR[r] = g * float(std::sin(a) * std::sqrt(2.0));
     }
     for (uint32_t t = 0; t < snap->nTracks; ++t) eq[t].set(snap->tracks[t].eqLow, snap->tracks[t].eqMid, snap->tracks[t].eqHigh, snap->tracks[t].eqMidHz);
+    // EDIT SOUND: each synth track plays its own copy of its preset with the knobs applied
+    for (uint32_t t = 0; t < snap->nTracks; ++t) {
+        const TrackInfo& ti = snap->tracks[t];
+        SynthPreset& p = trackPreset[t];
+        p = presets.get(int(ti.program));
+        p.tune = ti.sTune;
+        if (ti.sAttack >= 0) p.aA = ti.sAttack;
+        p.aD *= ti.sDecay; p.fD *= ti.sDecay;
+        if (ti.sSustain >= 0) p.aS = ti.sSustain;
+        if (ti.sRelease >= 0) p.aR = ti.sRelease;
+        if (ti.sGlide >= 0) { p.glide = ti.sGlide; if (ti.sGlide > 0.001f) p.mono = true; }   // glide slides note to note
+    }
     const ConsoleInfo& c = snap->console;
     for (int b = 0; b < kMaxUserBuses; ++b) {
         const float g = dbToGain(c.bus[b].db); const double a = (std::fmax(-1.f, std::fmin(1.f, c.bus[b].pan)) + 1.0) * kPi / 4.0;
@@ -388,7 +400,7 @@ void Engine::trigger(const Pending& p) {
         for (auto& v : voices) {
             if (!v.active || v.track != p.track || v.kind == kClick || v.kind == kAudio) continue;
             if (v.kind == kSampler) v.sv.choke(sr);
-            else if (v.kind == kSynth) { if (!presets.get(int(snap->tracks[p.track].program)).mono) v.syn.cut(); }   // mono presets glide instead
+            else if (v.kind == kSynth) { if (!trackPreset[p.track].mono) v.syn.cut(); }   // mono presets glide instead
             else if (v.kind == kDrumSynth) v.drum.cut();
             else v.gate = false;
         }
@@ -408,11 +420,14 @@ void Engine::trigger(const Pending& p) {
         slot->active = true; slot->kind = kSampler; slot->track = p.track; slot->pitch = p.pitch; slot->gate = true;
         slot->offAt = p.offSample; slot->startOrder = ++voiceOrder;
         slot->sv.start(z, bank.samples[z.sample], bank.inst[instId], p.pitch, p.vel, sr);
+        if (p.track < snap->nTracks) {
+            const TrackInfo& ti = snap->tracks[p.track];
+            slot->sv.edit(ti.sTune, ti.sAttack, ti.sDecay, ti.sSustain, ti.sRelease, sr);
+        }
         return;
     }
     if (p.kind == kSynth || p.kind == kDrumSynth) {
-        const uint32_t program = p.track < snap->nTracks ? snap->tracks[p.track].program : 1;
-        const SynthPreset& pr = presets.get(int(program));
+        const SynthPreset& pr = p.track < snap->nTracks ? trackPreset[p.track] : presets.get(1);
         if (p.kind == kSynth && pr.mono)   // mono presets glide from the note already sounding
             for (auto& v : voices) if (v.active && v.kind == kSynth && v.track == p.track && v.syn.amp.stage < 3) {
                 v.syn.start(pr, p.pitch, p.vel / 127.f, sr, v.syn.line, voiceOrder * 2654435761u, true);
@@ -426,7 +441,10 @@ void Engine::trigger(const Pending& p) {
         slot->active = true; slot->kind = p.kind; slot->track = p.track; slot->pitch = p.pitch; slot->gate = true;
         slot->offAt = p.offSample; slot->startOrder = ++voiceOrder;
         if (p.kind == kSynth) slot->syn.start(pr, p.pitch, p.vel / 127.f, sr, pluckBuf[si], voiceOrder * 2654435761u, false);
-        else slot->drum.start(p.pitch, p.vel / 127.f, sr, voiceOrder * 2654435761u);
+        else {
+            slot->drum.start(p.pitch, p.vel / 127.f, sr, voiceOrder * 2654435761u);
+            if (p.track < snap->nTracks) slot->drum.edit(snap->tracks[p.track].sTune, snap->tracks[p.track].sDecay);
+        }
         return;
     }
     const double f = 440.0 * std::pow(2.0, (int(p.pitch) - 69) / 12.0);

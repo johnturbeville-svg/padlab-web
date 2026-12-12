@@ -4541,3 +4541,34 @@ main:has(.livepads) {
   color: var(--lcd-label);
   letter-spacing: 0.06em;
 }
+
+/* EDIT SOUND */
+.es {
+  max-width: 760px;
+}
+.es-knobs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px 26px;
+  margin: 16px 0 8px;
+}
+.es-k {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 84px;
+}
+.es-k .mx-knob {
+  zoom: 1.6;
+}
+.es-v {
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #0b0c0e;
+  font: 800 16px var(--font-ui);
+  color: var(--text2);
+}
+.es-k.changed .es-v {
+  color: var(--lcd-value);
+}

@@ -176,3 +176,32 @@ test('MUTATE tries one version at a time; BACK puts the drums back', async ({ pa
   await expect(page.locator('.pl-pad.lit')).toHaveCount(before);
   await expect(page.getByRole('button', { name: 'KEEP' })).toBeDisabled();
 });
+
+test('EDIT SOUND: double-click a track; drums get TUNE and DECAY, the synth also GLIDE; RESET ALL', async ({
+  page,
+}) => {
+  await page.goto('/?debug');
+  type Dbg = { padlab: { store: { get(): { tracks: { id: string; sound?: Record<string, number> }[] } } } };
+  const sound = (id: string) =>
+    page.evaluate(
+      (i) => (globalThis as unknown as Dbg).padlab.store.get().tracks.find((t) => t.id === i)!.sound,
+      id,
+    );
+  await page.locator('.bg-strip', { hasText: 'Bass Drum' }).locator('.txt').dblclick();
+  const dlg = page.getByRole('dialog', { name: 'Edit sound: Bass Drum' });
+  await expect(dlg.getByRole('slider')).toHaveCount(2);
+  const tune = dlg.getByRole('slider', { name: 'TUNE Bass Drum' });
+  await tune.focus();
+  for (let i = 0; i < 10; i++) await page.keyboard.press('ArrowUp');
+  expect((await sound('t1'))!.tune).toBeCloseTo(1);
+  await expect(dlg.locator('.es-k.changed .es-v')).toHaveText('+1 st');
+  await page.keyboard.press('Control+z');
+  expect((await sound('t1'))!.tune).toBeCloseTo(0.9);
+  await dlg.getByRole('button', { name: 'RESET ALL' }).click();
+  expect(await sound('t1')).toBeUndefined();
+  await dlg.getByRole('button', { name: 'CLOSE' }).click();
+  // the Pad plays on the synth: GLIDE is there too
+  await page.getByRole('button', { name: 'Pad track menu' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'EDIT SOUND...' }).click();
+  await expect(page.getByRole('dialog', { name: 'Edit sound: Pad' }).getByRole('slider')).toHaveCount(6);
+});

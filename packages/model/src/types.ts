@@ -53,6 +53,11 @@ export interface Track {
   userNamed?: boolean;
   /** A picture chosen by hand (Windows `track.icon`); unset = automatic from the sound (`iconOf`). */
   icon?: string;
+  /**
+   * EDIT SOUND (Windows C17): changes to the sound itself, each unset = the sound's own. tune in semitones;
+   * attack, release and glide in seconds; sustain 0–1; decay as a multiple of the sound's own (samples only get shorter).
+   */
+  sound?: { tune?: number; attack?: number; decay?: number; sustain?: number; release?: number; glide?: number };
   fader: number;
   pan: number;
   automixLocked: boolean;

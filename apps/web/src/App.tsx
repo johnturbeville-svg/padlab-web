@@ -42,6 +42,7 @@ import { BounceScreen } from './bounce/BounceScreen';
 import { ScreenActionsContext, getSelectedTrack, setSelectedTrack, shiftLatch } from './actions';
 import { MenuHost } from './menu';
 import { SoundPickerHost } from './build/SoundPicker';
+import { EditSoundHost } from './build/EditSound';
 import { VaultScreen } from './vault/VaultScreen';
 import {
   describeOpenError,
@@ -588,6 +589,7 @@ function Shell() {
       )}
       <MixerWindowHost touch={touch.on} />
       <SoundPickerHost />
+      <EditSoundHost />
 
       <footer className="foot">
         {touch.on &&

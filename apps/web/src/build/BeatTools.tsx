@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChromeButton } from '@padlab/ui-kit';
-import { EUCLID_PRESETS, applyEuclid, euclid, makeFill, makeVariation, mutateDrums, type MutateAmount, type Song } from '@padlab/model';
+import {
+  EUCLID_PRESETS,
+  applyEuclid,
+  euclid,
+  makeFill,
+  makeVariation,
+  mutateDrums,
+  type MutateAmount,
+  type Song,
+} from '@padlab/model';
 import { store } from '../state';
 import { openMenu } from '../menu';
 import { Lcd } from './BuildPanels';
@@ -33,7 +42,8 @@ export function BeatTools(props: {
   useEffect(() => {
     const down = (e: PointerEvent) => {
       const t = e.target as Element;
-      if (!box.current?.contains(t) && !t.closest('.pl-menu') && !t.closest('[data-beat-tools]')) props.onClose();
+      if (!box.current?.contains(t) && !t.closest('.pl-menu') && !t.closest('[data-beat-tools]'))
+        props.onClose();
     };
     const key = (e: KeyboardEvent) => e.key === 'Escape' && props.onClose();
     window.addEventListener('pointerdown', down, true);
@@ -48,7 +58,14 @@ export function BeatTools(props: {
   const pat = euclid(s.hits, s.steps, s.rotate);
   const step = (k: 'hits' | 'steps' | 'rotate', d: number, lo: number, hi: number) =>
     set({ ...s, [k]: Math.max(lo, Math.min(hi, s[k] + d)) });
-  const row = (label: string, k: 'hits' | 'steps' | 'rotate', lo: number, hi: number, text: string, hint: string) => (
+  const row = (
+    label: string,
+    k: 'hits' | 'steps' | 'rotate',
+    lo: number,
+    hi: number,
+    text: string,
+    hint: string,
+  ) => (
     <div className="bt-cell" data-hint={hint}>
       <ChromeButton className="small" aria-label={`${label} down`} onClick={() => step(k, -1, lo, hi)}>
         −
@@ -64,12 +81,30 @@ export function BeatTools(props: {
       <h3>EUCLID{tr ? ` · ${tr.name}` : ''}</h3>
       <div className="bt-row">
         {row('HITS', 'hits', 0, s.steps, String(s.hits), 'HITS: how many hits the pattern has.')}
-        {row('STEPS', 'steps', 2, 32, String(s.steps), 'STEPS: how long the pattern is (16 = one bar of 1/16 pads). It repeats along the Pattern.')}
-        {row('ROTATE', 'rotate', -31, 31, `${s.rotate > 0 ? '+' : ''}${s.rotate}`, 'ROTATE: slides the pattern later (+) or earlier (-).')}
+        {row(
+          'STEPS',
+          'steps',
+          2,
+          32,
+          String(s.steps),
+          'STEPS: how long the pattern is (16 = one bar of 1/16 pads). It repeats along the Pattern.',
+        )}
+        {row(
+          'ROTATE',
+          'rotate',
+          -31,
+          31,
+          `${s.rotate > 0 ? '+' : ''}${s.rotate}`,
+          'ROTATE: slides the pattern later (+) or earlier (-).',
+        )}
       </div>
       <div className="bt-preview" aria-label={`Pattern preview: ${pat.map((x) => (x ? 'x' : '.')).join('')}`}>
         {pat.map((on, i) => (
-          <i key={i} className={i % 4 === 0 ? 'q' : ''} style={{ background: on ? (tr?.color ?? 'var(--play)') : '#26282D' }} />
+          <i
+            key={i}
+            className={i % 4 === 0 ? 'q' : ''}
+            style={{ background: on ? (tr?.color ?? 'var(--play)') : '#26282D' }}
+          />
         ))}
       </div>
       <div className="bt-row2">
@@ -112,7 +147,9 @@ export function BeatTools(props: {
               nb = makeFill(d as Song, props.bi);
             });
             props.selectPattern(nb);
-            props.say(`New Pattern “${store.get().blocks[nb]?.name}”: a fill in its last bar. Place it in SONG before a new section.`);
+            props.say(
+              `New Pattern “${store.get().blocks[nb]?.name}”: a fill in its last bar. Place it in SONG before a new section.`,
+            );
             props.onClose();
           }}
         >
@@ -126,7 +163,9 @@ export function BeatTools(props: {
               nb = makeVariation(d as Song, props.bi, d.blocks.length);
             });
             props.selectPattern(nb);
-            props.say(`New Pattern “${store.get().blocks[nb]?.name}”: small changes to the drums. Press VARIATION again for another one.`);
+            props.say(
+              `New Pattern “${store.get().blocks[nb]?.name}”: small changes to the drums. Press VARIATION again for another one.`,
+            );
             props.onClose();
           }}
         >
@@ -143,10 +182,14 @@ export function BeatTools(props: {
               if (mutation && store.nextUndoLabel() === mutation.label) store.undo(); // one try at a time
               tries++;
               const label = `Mutate ${block.name} (${amount}) try ${tries}`;
-              store.edit(label, (d) => mutateDrums(d as Song, props.bi, amount, (Date.now() % 100000) + tries));
+              store.edit(label, (d) =>
+                mutateDrums(d as Song, props.bi, amount, (Date.now() % 100000) + tries),
+              );
               mutation = { label };
               setTrying(true);
-              props.say(`${amount.toUpperCase()} try ${tries} on ${block.name}: KEEP it, BACK to undo, or press again for another.`);
+              props.say(
+                `${amount.toUpperCase()} try ${tries} on ${block.name}: KEEP it, BACK to undo, or press again for another.`,
+              );
             }}
           >
             {amount.toUpperCase()}

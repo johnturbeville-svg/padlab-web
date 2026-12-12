@@ -14,6 +14,7 @@ import {
 import { store } from '../state';
 import { openMenu, type MenuItem } from '../menu';
 import { openSoundPicker, type SoundAction } from './SoundPicker';
+import { openEditSound } from './EditSound';
 import { bounceInPlace, freezeTrack, isBusy, unfreezeTrack } from './trackJobs';
 
 export const dbText = (db: number) => (db <= -59.9 ? '−∞' : `${db > 0 ? '+' : ''}${db.toFixed(1)}`);
@@ -81,6 +82,11 @@ export function openTrackMenu(
       action: () => editTrack(t, `${t.mute ? 'Unmute' : 'Mute'} ${t.name}`, (x) => (x.mute = !x.mute)),
     },
     { label: 'CHANGE SOUND...', action: () => openSoundPicker(t.id) },
+    {
+      label: 'EDIT SOUND...',
+      hint: 'Tune, attack, decay, sustain, release and glide of this sound (double-click the track name).',
+      action: () => openEditSound(t.id),
+    },
     {
       label: 'ICON...',
       hint: 'The picture beside the name: automatic from the sound, or one you choose.',
