@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { buildSnapshot, createEngine, type Engine, type EngineStatus } from '@padlab/engine';
 import { store } from './state';
 import { audioSlotFor, loadSongAudio, loadSongInstruments, resolverFor, setLiveEngine } from './sounds';
+import { onKitSamples } from './kitSamples';
 
 /**
  * The one audio engine for the app (W03). It starts on the first PLAY or pad tap (browsers only allow
@@ -57,6 +58,11 @@ export function ensureEngine(): Promise<Engine> {
           void loadSongAudio(e, sync);
         };
         fetchSounds();
+        // a Kit Samples folder chosen, read or forgotten: load its pieces (or go back to the built-in kits)
+        onKitSamples(() => {
+          fetchSounds();
+          sync();
+        });
         // Coalesce bursts of edits (e.g. a knob drag) into one snapshot per frame.
         let queued = false;
         store.subscribe(() => {
@@ -134,6 +140,12 @@ if (typeof location !== 'undefined' && new URLSearchParams(location.search).has(
     getEngine,
     store,
     engineError,
+    /** The engine slot track i plays from (a library or Kit Samples instrument), if any. */
+    resolve: (i: number) => {
+      const e = getEngine(),
+        t = store.get().tracks[i];
+      return e && t ? resolverFor(e)(t.instrument) : undefined;
+    },
     audioSlot: (p: string) => {
       const e = getEngine();
       return e ? audioSlotFor(e)(p) : undefined;

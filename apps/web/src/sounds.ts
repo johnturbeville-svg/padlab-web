@@ -3,6 +3,7 @@ import { SoundLibrary, instrumentFromKey, type Engine } from '@padlab/engine';
 import { frozenBlockFiles, type Instrument } from '@padlab/model';
 import type { InstrumentEntry } from '@padlab/soundlib';
 import { projectFiles, store } from './state';
+import { loadUserKits, userKitSlot } from './kitSamples';
 
 /**
  * The sound library on this device (W04). Instruments download the first time a song uses them, then stay in
@@ -50,6 +51,8 @@ const emit = () => listeners.forEach((l) => l());
 export const resolverFor =
   (engine: Engine) =>
   (inst: Instrument): number | undefined => {
+    const own = userKitSlot(engine, inst); // John's Kit Samples win over PADLAB's kits
+    if (own !== undefined) return own;
     const e = library.forInstrument(inst);
     return e ? stateOf(engine).loaded.get(e.id) : undefined;
   };
@@ -153,6 +156,7 @@ export function loadInstrument(
 
 /** Downloads every library instrument the current song uses, one at a time. */
 export async function loadSongInstruments(engine: Engine, onLoaded: () => void) {
+  void loadUserKits(engine, store.get(), onLoaded);
   if (!(await library.loadManifest())) return;
   const wanted = new Map<string, InstrumentEntry>();
   const song = store.get();

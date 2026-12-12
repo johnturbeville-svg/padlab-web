@@ -13,7 +13,16 @@ interface SaveFilePickerOptions {
   suggestedName?: string;
   types?: FilePickerAcceptType[];
 }
+interface DirectoryPickerOptions {
+  id?: string;
+  mode?: 'read' | 'readwrite';
+}
+interface FileSystemHandlePermission {
+  queryPermission?: (o: { mode: 'read' | 'readwrite' }) => Promise<PermissionState>;
+  requestPermission?: (o: { mode: 'read' | 'readwrite' }) => Promise<PermissionState>;
+}
 interface Window {
+  showDirectoryPicker?: (o?: DirectoryPickerOptions) => Promise<FileSystemDirectoryHandle>;
   showOpenFilePicker?: (o?: OpenFilePickerOptions) => Promise<FileSystemFileHandle[]>;
   showSaveFilePicker?: (o?: SaveFilePickerOptions) => Promise<FileSystemFileHandle>;
 }

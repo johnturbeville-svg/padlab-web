@@ -53,6 +53,7 @@ import {
   saveToDevice,
 } from './vault/session';
 import { recordPlace, setPlaceHandlers } from './vault/places';
+import { allowKitSamples, restoreKitSamples } from './kitSamples';
 import {
   FileDialogs,
   ImportReport,
@@ -105,6 +106,7 @@ function Shell() {
   const bi = Math.min(blockIndex, blocks.length - 1);
 
   const play = useCallback(async () => {
+    void allowKitSamples(); // a tap: the browser may ask once more to read the Kit Samples folder
     try {
       const e = await ensureEngine();
       const s = store.get();
@@ -122,6 +124,7 @@ function Shell() {
   const stop = useCallback(() => getEngine()?.stop(), []);
   useEffect(() => setLiveTransport({ play: () => void play(), stop }), [play, stop]); // MIDI Start / Stop
   useEffect(() => void resumeMidi(), []);
+  useEffect(() => void restoreKitSamples(), []);
   const togglePlay = useCallback(() => (getEngine()?.status().playing ? stop() : void play()), [play, stop]);
   useEffect(() => {
     getEngine()?.setBlock(bi);

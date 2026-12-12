@@ -4572,3 +4572,17 @@ main:has(.livepads) {
 .es-k.changed .es-v {
   color: var(--lcd-value);
 }
+
+/* SOUNDS: Kit Samples */
+.lib-kits {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: 10px;
+  background: #101114;
+  border: 1px solid #2a2c31;
+}
+.lib-kits .plate {
+  justify-self: start;
+}

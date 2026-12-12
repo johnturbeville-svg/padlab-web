@@ -16,6 +16,7 @@ import { EFFECTS, presetKnobs, type EffectId } from '@padlab/engine';
 import type { Manifest } from '@padlab/soundlib';
 import { store, useSong, projectFiles } from '../state';
 import { library, useLibraryProgress } from '../sounds';
+import { allowKitSamples, chooseKitFolder, forgetKitFolder, useKitSamples } from '../kitSamples';
 import { instrumentFromChoice } from '../instruments';
 import { buildCatalog, WEB_VRFX } from './catalog';
 import { setHeart, useHearts } from './hearts';
@@ -49,6 +50,60 @@ export function useManifest(): Manifest | null {
 }
 
 /** SOUNDS (W15) — from Library.dc.html: find any sound fast, preview it, heart it, add it. */
+/** Kit Samples (Windows): John's own drum samples folder, chosen once, plays the GM kits. */
+function KitSamplesBox({ say }: { say: (m: string) => void }) {
+  const k = useKitSamples();
+  return (
+    <div
+      className="lib-kits"
+      data-hint="Your own drum samples play the GM kits. Name them like “36 Kick Acoustic v1.wav” (v1 = softest); a “Kit 2 …” sub-folder is only for Kit 2."
+    >
+      <span className="plate">KIT SAMPLES</span>
+      <p className="hint" style={{ margin: 0 }} data-testid="kit-samples">
+        {k.state === 'none'
+          ? 'Off: PADLAB’s own kits play.'
+          : k.state === 'reading'
+            ? `Reading “${k.folder}”…`
+            : k.state === 'ask'
+              ? `“${k.folder}”: tap ALLOW so the browser lets PADLAB read it again.`
+              : k.state === 'error'
+                ? (k.message ?? 'The folder could not be read.')
+                : `“${k.folder}”: ${k.pieces} kit piece${k.pieces === 1 ? '' : 's'}${k.kits.some((n) => n > 0) ? ` (own folders for Kit ${k.kits.filter((n) => n > 0).join(', ')})` : ''}. ${k.message ?? ''}`}
+      </p>
+      {k.state === 'ask' && (
+        <ChromeButton
+          className="go"
+          onClick={() =>
+            void allowKitSamples().then((ok) =>
+              say(ok ? 'Kit Samples loaded.' : 'The browser did not allow it.'),
+            )
+          }
+        >
+          ALLOW
+        </ChromeButton>
+      )}
+      <ChromeButton
+        onClick={() =>
+          void chooseKitFolder()
+            .then((n) => n && say(`Kit Samples: “${n}” now plays the GM kits where it has a piece.`))
+            .catch((e: unknown) => say(e instanceof Error ? e.message : String(e)))
+        }
+      >
+        {k.state === 'none' ? 'CHOOSE FOLDER…' : 'ANOTHER FOLDER…'}
+      </ChromeButton>
+      {k.state !== 'none' && (
+        <ChromeButton
+          onClick={() =>
+            void forgetKitFolder().then(() => say('Kit Samples off: PADLAB’s own kits play again.'))
+          }
+        >
+          FORGET FOLDER
+        </ChromeButton>
+      )}
+    </div>
+  );
+}
+
 export function LibraryScreen() {
   const { say } = useHint();
   const manifest = useManifest();
@@ -165,6 +220,7 @@ export function LibraryScreen() {
         <p className="hint" style={{ fontSize: 15 }}>
           VST plugins run in the Windows app. Their songs open here with built-in stand-ins.
         </p>
+        <KitSamplesBox say={say} />
       </nav>
 
       <GlossPanel title={CATEGORY_LABEL[cat].toUpperCase()}>
