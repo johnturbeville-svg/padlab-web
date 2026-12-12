@@ -28,6 +28,29 @@ describe('Kit Samples folder (Windows KitSamples)', () => {
     expect(k2.get(38)).toEqual(['38 Snare Acoustic.wav']);
     expect(piecesForKit(plan, 3).get(36)).toEqual(['36 Kick Acoustic v1.wav', '36 Kick Acoustic v2.wav']);
   });
+  it('named one-shots ("Kick_001.wav"): the sound from the name, the lowest number plays, numbered files win', () => {
+    const p = planKitSamples(
+      [
+        'Kick_002.wav',
+        'Kick_001.wav',
+        'Hat_001.wav',
+        'Closed_Hat_003.wav',
+        'Open_Hat_001.wav',
+        'Snare_001.wav',
+        'Snare_Rim_001.wav',
+        'Snare_Side_001.wav',
+        'Riser_001.wav',
+        '38 Snare Acoustic.wav',
+      ].map((path) => ({ path })),
+    ).get(0)!;
+    expect(Object.fromEntries(p)).toEqual({
+      36: ['Kick_001.wav'],
+      37: ['Snare_Side_001.wav'], // GM 37 is Side Stick
+      38: ['38 Snare Acoustic.wav'],
+      42: ['Closed_Hat_003.wav'],
+      46: ['Open_Hat_001.wav'],
+    });
+  });
   it('velocity layers cover 1–127 without gaps', () => {
     expect([0, 1, 2].map((i) => layerVelocity(i, 3))).toEqual([
       [1, 42],

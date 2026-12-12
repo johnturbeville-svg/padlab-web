@@ -246,7 +246,7 @@ export function pieceFromName(name: string): number | undefined {
   if (has(name, ['open hat', 'open hh', 'open hi', 'ohh', 'oh hat'])) return 46;
   if (has(name, ['kick', 'bass drum']) || w.has('BD') || w.has('KD')) return 36;
   if (has(name, ['clap'])) return 39;
-  if (has(name, ['rim', 'side stick'])) return 37;
+  if (has(name, ['rim', 'side stick', 'sidestick', 'snare side'])) return 37;
   if (has(name, ['snare']) || w.has('SD') || w.has('SN')) return 38;
   if (has(name, ['hihat', 'hi-hat', 'hi hat', 'closed hat']) || w.has('HH') || w.has('HAT') || w.has('CH'))
     return 42;
@@ -258,6 +258,7 @@ export function pieceFromName(name: string): number | undefined {
   if (has(name, ['tambo'])) return 54;
   if (has(name, ['cowbell'])) return 56;
   if (has(name, ['shaker', 'maraca'])) return 70;
+  if (has(name, ['cabasa'])) return 69;
   if (has(name, ['conga'])) return 63;
   if (has(name, ['bongo'])) return 60;
   if (has(name, ['clave'])) return 75;

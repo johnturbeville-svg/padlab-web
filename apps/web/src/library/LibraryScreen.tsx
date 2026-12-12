@@ -56,7 +56,7 @@ function KitSamplesBox({ say }: { say: (m: string) => void }) {
   return (
     <div
       className="lib-kits"
-      data-hint="Your own drum samples play the GM kits. Name them like “36 Kick Acoustic v1.wav” (v1 = softest); a “Kit 2 …” sub-folder is only for Kit 2."
+      data-hint="Your own drum samples play the GM kits. Name them like “36 Kick Acoustic v1.wav” (v1 = softest) or “Kick_001.wav” (the lowest number plays); a “Kit 2 …” sub-folder is only for Kit 2."
     >
       <span className="plate">KIT SAMPLES</span>
       <p className="hint" style={{ margin: 0 }} data-testid="kit-samples">

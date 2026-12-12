@@ -76,7 +76,9 @@ async function read(h: FileSystemDirectoryHandle) {
     state: 'ready',
     pieces: pieces.size,
     kits: [...plan.keys()].sort((a, b) => a - b),
-    message: pieces.size ? undefined : 'No kit pieces here: name files like “36 Kick Acoustic v1.wav”.',
+    message: pieces.size
+      ? undefined
+      : 'No kit pieces here: name files like “36 Kick Acoustic v1.wav” or “Kick_001.wav”.',
   });
 }
 
