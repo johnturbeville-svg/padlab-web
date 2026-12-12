@@ -352,6 +352,35 @@ describe('building Patterns', () => {
     expect(report).toContain('5 drum rolls inside one step kept as ratchets.');
     expect(report).toContain('1 doubled drum hit (same sound, same step) merged.');
   });
+  it('a drum track muted in its own program keeps its beat on its own muted rows', () => {
+    const playing = part(
+      'Beat',
+      [
+        [36, 0],
+        [36, 2],
+      ],
+      { drums: true, gmDrums: true, channel: 10 },
+    );
+    const alt = part(
+      'Alt',
+      [
+        [36, 1],
+        [38, 1],
+      ],
+      { drums: true, gmDrums: true, channel: 10 },
+    );
+    alt.muted = true;
+    const { song, report } = arrangementToSong(arr([playing, alt]));
+    const b = song.blocks[0]!;
+    const hits = (name: string) => {
+      const t = song.tracks.find((x) => x.name === name)!;
+      return [t.mute, b.parts.find((p) => p.trackId === t.id)!.steps.map((st) => st.i)];
+    };
+    expect(hits('Bass Drum')).toEqual([false, [0, 8]]);
+    expect(hits('Bass Drum · Alt')).toEqual([true, [4]]);
+    expect(hits('Snare · Alt')).toEqual([true, [4]]);
+    expect(report).toContain('Muted drum tracks kept on their own muted rows: Alt.');
+  });
   it('names a drum channel’s piece', () => {
     expect([
       pieceFromName('Kick 1'),

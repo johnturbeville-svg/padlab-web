@@ -1115,7 +1115,7 @@ function sections(
   return out;
 }
 
-type Resolve = (p: ImpPart, pitch: number) => string;
+type Resolve = (p: ImpPart, pitch: number) => string | undefined;
 
 /**
  * Cuts the arrangement into Patterns (identical sections share one), places them on `laneId` from `startBar`,
@@ -1180,7 +1180,9 @@ function writePatterns(song: Song, a: Arrangement, resolve: Resolve, laneId: str
     for (const ip of a.parts)
       for (const n of ip.notes) {
         if (n.start < from - 1e-9 || n.start >= to - 1e-9) continue;
-        const pt = partFor(resolve(ip, n.pitch));
+        const id = resolve(ip, n.pitch);
+        if (id === undefined) continue;
+        const pt = partFor(id);
         if (ip.drums) {
           let l = hits.get(pt);
           if (!l) hits.set(pt, (l = []));
@@ -1267,25 +1269,65 @@ function drumKey(p: ImpPart, pitch: number): number {
   return pitch;
 }
 
-function kitTrackFor(song: Song, piece: number): string {
-  const aliased = DRUM_ALIAS[piece];
-  const own =
-    song.tracks.find((t) => t.kitPiece === piece) ??
-    (aliased !== undefined ? song.tracks.find((t) => t.kitPiece === aliased) : undefined);
-  if (own) return own.id;
+function newKitRow(song: Song, piece: number, name: string, mute: boolean): string {
   const kitId = song.tracks.find((t) => t.kitId)?.kitId ?? 'kit1';
-  const t = makeTrack(
-    nextId(song),
-    GM_DRUM_NAMES[piece] ?? `Drum ${piece}`,
-    '#FF9F6B',
-    { type: 'kit', id: `${kitId}:${piece}` },
-    false,
-    { kitId, kitPiece: piece },
-  );
+  const t = makeTrack(nextId(song), name, '#FF9F6B', { type: 'kit', id: `${kitId}:${piece}` }, false, {
+    kitId,
+    kitPiece: piece,
+    mute,
+  });
   song.tracks.push(t);
   if (!song.kits.some((k) => k.id === kitId))
     song.kits.push({ id: kitId, name: 'Kit 1 · GM Standard', folded: false });
   return t.id;
+}
+
+/** The kit's row for a drum sound (a playing row first), made when missing; `skip` = this import's muted rows. */
+function kitTrackFor(song: Song, piece: number, skip: Set<string>): string {
+  const aliased = DRUM_ALIAS[piece];
+  const ok = (t: Track, k: number) => t.kitPiece === k && !skip.has(t.id);
+  const find = (k: number) =>
+    song.tracks.find((t) => ok(t, k) && !t.mute) ?? song.tracks.find((t) => ok(t, k));
+  const own = find(piece) ?? (aliased !== undefined ? find(aliased) : undefined);
+  return own ? own.id : newKitRow(song, piece, GM_DRUM_NAMES[piece] ?? `Drum ${piece}`, false);
+}
+
+/**
+ * Drum rows for one import. A drum track that plays goes to the kit's row for each sound; one that was muted in its
+ * own program (an alternate beat) gets its own muted rows, "Kick · Track 1", so nothing is lost and nothing extra
+ * sounds (John 2026-12-12). Past MAX_TRACKS rows, muted hits are left out and counted.
+ */
+function drumRows(song: Song) {
+  const alt = new Map<ImpPart, Map<number, string>>();
+  const altIds = new Set<string>();
+  const out = {
+    left: 0,
+    rowFor(p: ImpPart, pitch: number): string | undefined {
+      const piece = drumKey(p, pitch);
+      if (!p.muted) return kitTrackFor(song, piece, altIds);
+      let rows = alt.get(p);
+      if (!rows) alt.set(p, (rows = new Map()));
+      let id = rows.get(piece);
+      if (!id) {
+        if (song.tracks.length >= MAX_TRACKS) {
+          out.left++;
+          return undefined;
+        }
+        const name = `${GM_DRUM_NAMES[piece] ?? `Drum ${piece}`} · ${p.name || 'muted'}`;
+        rows.set(piece, (id = newKitRow(song, piece, name, true)));
+        altIds.add(id);
+      }
+      return id;
+    },
+    report(): string[] {
+      const kept = [...alt.keys()].filter((p) => alt.get(p)!.size).map((p) => p.name || '(no name)');
+      return [
+        kept.length ? `Muted drum tracks kept on their own muted rows: ${kept.join(', ')}.` : '',
+        out.left ? `${out.left} hits of muted drum tracks left out (${MAX_TRACKS} rows at most).` : '',
+      ].filter(Boolean);
+    },
+  };
+  return out;
 }
 
 function newTonalTrack(song: Song, p: ImpPart): Track {
@@ -1321,11 +1363,12 @@ export function arrangementToSong(a: Arrangement, now = new Date()): { song: Son
   song.arrange.clips = [];
   song.arrange.lanes = [{ id: 'L1', name: '', type: 'block' }]; // shown as ROW 1
   const tonal = new Map<ImpPart, string>();
+  const drums = drumRows(song);
   const res = writePatterns(
     song,
     a,
     (p, pitch) => {
-      if (p.drums) return kitTrackFor(song, drumKey(p, pitch));
+      if (p.drums) return drums.rowFor(p, pitch);
       let id = tonal.get(p);
       if (!id) tonal.set(p, (id = newTonalTrack(song, p).id));
       return id;
@@ -1339,6 +1382,7 @@ export function arrangementToSong(a: Arrangement, now = new Date()): { song: Son
     `${notes} notes at ${song.transport.bpm} BPM in ${a.num}/${a.den}.`,
     `${song.tracks.length} tracks; ${res.bars} bars in ${res.patterns} Patterns, laid out in SONG.`,
     ...res.drumNotes,
+    ...drums.report(),
     ...a.report,
   ];
   return { song, report };
@@ -1373,6 +1417,7 @@ export function importInto(song: Song, a: Arrangement): string[] {
     .reduce((e, c) => Math.max(e, Math.ceil(c.startBar + c.lengthBars - 1e-6)), 0);
   const taken = new Set<string>();
   const tonal = new Map<ImpPart, string>();
+  const drums = drumRows(song);
   const reused: string[] = [];
   const pick = (p: ImpPart): string => {
     const free = song.tracks.filter((t) => t.pitched && !t.kitId && !taken.has(t.id) && unused(song, t.id));
@@ -1397,7 +1442,7 @@ export function importInto(song: Song, a: Arrangement): string[] {
     song,
     a,
     (p, pitch) => {
-      if (p.drums) return kitTrackFor(song, drumKey(p, pitch));
+      if (p.drums) return drums.rowFor(p, pitch);
       let id = tonal.get(p);
       if (!id) {
         tonal.set(p, (id = pick(p)));
@@ -1412,6 +1457,7 @@ export function importInto(song: Song, a: Arrangement): string[] {
   const report = [
     `${res.patterns} new Pattern${res.patterns === 1 ? '' : 's'} (${res.bars} bar${res.bars === 1 ? '' : 's'}) placed on ${lane.name || 'ROW 1'} from bar ${start + 1}.`,
     ...res.drumNotes,
+    ...drums.report(),
     ...(reused.length ? [`Played on tracks you had: ${reused.join(', ')}.`] : []),
     ...(Math.abs(a.bpm - song.transport.bpm) > 0.5
       ? [`The file is at ${Math.round(a.bpm)} BPM; the song stays at ${song.transport.bpm} BPM.`]
