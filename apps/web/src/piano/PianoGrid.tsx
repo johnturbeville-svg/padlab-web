@@ -306,6 +306,11 @@ export function PianoGrid({
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(el);
+    // the footer and the header change height on their own (a hint wraps, the transport moves): measure again
+    for (const q of ['.foot', '.pl-chrome']) {
+      const x = document.querySelector(q);
+      if (x && !panel) ro.observe(x);
+    }
     window.addEventListener('resize', fit);
     return () => {
       ro.disconnect();

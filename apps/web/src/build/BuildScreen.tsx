@@ -225,14 +225,23 @@ export function BuildScreen({
             below('.foot') -
             below('.bg-tools') -
             below('.bg-panels') -
-            24,
+            (folded ? 22 : 24),
         ),
       );
     };
     fit();
+    // the footer and the rows above change height on their own (a hint wraps, the transport moves): measure again
+    const ro = new ResizeObserver(fit);
+    for (const q of ['.foot', '.pl-chrome', '.bg-top']) {
+      const el = document.querySelector(q);
+      if (el) ro.observe(el);
+    }
     window.addEventListener('resize', fit);
-    return () => window.removeEventListener('resize', fit);
-  }, [fill, topFolded, view, width, rowH, panelFolds]);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', fit);
+    };
+  }, [fill, folded, topFolded, view, width, rowH, panelFolds]);
   const rowsH = RULER + visibleRows * (rowH + ROW_GAP) + 4;
   const gridH = fill ? Math.max(RULER + 3 * (rowH + ROW_GAP), roomH || rowsH) : rowsH;
   const compact = rowH < 44;

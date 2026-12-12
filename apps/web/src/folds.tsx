@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useLayoutEffect } from 'react';
 import { ChromeButton } from '@padlab/ui-kit';
 import { usePref } from './prefs';
 
@@ -10,7 +10,8 @@ import { usePref } from './prefs';
 export function useFolds(screen: string, bottomKey = `padlab.${screen}.bottomFolded`, active = true) {
   const [top, setTop] = usePref(`padlab.${screen}.topFolded`, false);
   const [bottom, setBottom] = usePref(bottomKey, false);
-  useEffect(() => {
+  // a layout effect, so the footer is gone before the screen measures the room it has (John: no blank space)
+  useLayoutEffect(() => {
     if (!active || !bottom) return;
     document.documentElement.classList.add('bottom-folded');
     return () => document.documentElement.classList.remove('bottom-folded');
