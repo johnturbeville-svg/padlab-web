@@ -35,4 +35,22 @@ describe('undo history in the song file (Windows C15)', () => {
     expect(other.canUndo()).toBe(false);
     expect(other.restoreUndo(readUndoFile(new TextEncoder().encode('{oops')))).toBe(0);
   });
+  it('a big history keeps its newest steps under the size cap, and they still undo', () => {
+    const store = new SongStore(newSong());
+    for (let i = 0; i < 40; i++) store.edit(`Note ${i}`, (d) => void (d.meta.title = 'x'.repeat(2000) + i));
+    const all = undoFileBytes(store).length;
+    const capped = readUndoFile(undoFileBytes(store, all / 3)) as unknown[];
+    expect(capped.length).toBeLessThan(40);
+    expect(capped.length).toBeGreaterThan(0);
+    const again = new SongStore(store.get());
+    expect(again.restoreUndo(capped)).toBe(capped.length);
+  });
+  it('a hostile file cannot patch object prototypes', () => {
+    const store = new SongStore(newSong());
+    const bad = [
+      { label: 'x', patches: [], inverse: [{ op: 'add', path: ['__proto__', 'polluted'], value: 1 }] },
+    ];
+    expect(store.restoreUndo(bad)).toBe(0);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
 });

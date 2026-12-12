@@ -47,10 +47,6 @@ export function chordsOverWords(lyrics: string): string {
   return out.join('\n');
 }
 
-/** The chord names in a section's lyrics, in order (for a section that has lyrics but no chord line yet). */
-export const chordsInLyrics = (lyrics: string) =>
-  parseLyrics(lyrics).flatMap((l) => l.chords.map((c) => c.name));
-
 /** Every chord mark in lyrics, passed through `map` (key changes move them with the notes). */
 export const mapLyricChords = (lyrics: string, map: (name: string) => string) =>
   lyrics.replace(/\[([^\]\n]{1,12})\]/g, (_, n: string) => `[${map(n)}]`);

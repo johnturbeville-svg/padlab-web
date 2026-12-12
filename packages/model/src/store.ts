@@ -159,7 +159,16 @@ export class SongStore {
 
 /** The undo history's file inside a .padlab (and the autosave copy). */
 export const UNDO_FILE = 'undo.json';
-export const undoFileBytes = (store: SongStore) => strToU8(JSON.stringify(store.undoForFile()));
+export function undoFileBytes(store: SongStore, maxBytes = 4_000_000): Uint8Array {
+  // a big step (an import) can make the history large: keep the newest steps that fit, so autosave stays quick
+  let steps = store.undoForFile();
+  let bytes = strToU8(JSON.stringify(steps));
+  while (bytes.length > maxBytes && steps.length) {
+    steps = steps.slice(Math.ceil(steps.length / 2));
+    bytes = strToU8(JSON.stringify(steps));
+  }
+  return bytes;
+}
 /** The saved steps, or null when the file is damaged (then the song opens without them). */
 export function readUndoFile(bytes: Uint8Array | undefined): unknown {
   if (!bytes) return null;

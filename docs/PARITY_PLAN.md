@@ -238,4 +238,9 @@ pan, mute, Return A / B sends, locators. Both read back through PADLAB's own imp
 open them. **John's songs** (D:\John.Cakewalk.1990s, 56 MIDI files, no .WRK there): all 53 with notes import, and each one reads
 back unchanged through all five project exports. That run found drum rolls inside one 16th (32nd hats, triplet rolls) being
 dropped; they now become ratchets, and the IMPORT REPORT counts rolls kept and doubled hits merged. His 65 Cakewalk .WRK songs (D:\cakewalk.OLD) all import too; drum tracks muted in Cakewalk (alternate beats, 28 songs)
-now come in on their own muted rows ("Kick · Track 1") instead of playing on top of the real beat.
+now come in on their own muted rows ("Kick · Track 1") instead of playing on top of the real beat. His FL Studio projects (OneDrive\Documents\Image-Line\FL Studio\Projects): 105 of 112 open — the FL 3 songs from
+2003–2004 needed their step-sequencer dots, playlist cells and 20-byte notes read, and FL 24–25 playlist records are 80
+bytes; the other 7 hold no notes. All read back unchanged through the five project exports.
+**Readability check** (2026-12-12): tests/e2e/readability.spec.ts walks all ten screens in touch mode at the Latitude size
+and fails on text under 14 px, grey text dimmer than #C4C8CE, LCD captions that wrap, or touch targets under 44 px
+(LIVE PADS' kit and note pads, which fill the screen, and links in running text are allowed).
