@@ -551,12 +551,22 @@ export function readFlp(bytes: Uint8Array, title: string, remembered?: Remembere
   const chans = new Map<number, { name: string; plugin: string }>();
   const patterns = new Map<number, { pos: number; len: number; chan: number; key: number; vel: number }[]>();
   const order: number[] = [];
-  const items: { pos: number; len: number; pattern: number; start: number }[] = [];
+  let items: { pos: number; len: number; pattern: number; start: number }[] = [];
   let curChan = -1,
     curPat = -1,
     major = 0,
     named = false,
-    plugged = false;
+    plugged = false,
+    patSteps = 16; // FL 3–8: every Pattern's length in steps, and a playlist cell
+  // FL 3–8 (John's 2003–2004 songs): step-sequencer "dots" with their own key / volume, playlist cells
+  const old = () => major > 0 && major < 9;
+  const dotKey = new Map<string, number>(),
+    dotVel = new Map<string, number>();
+  const addNote = (pat: number, n: { pos: number; len: number; chan: number; key: number; vel: number }) => {
+    const list = patterns.get(pat) ?? [];
+    list.push(n);
+    patterns.set(pat, list);
+  };
   const text = (p: Uint8Array) => {
     const wide = p.length >= 2 && p[1] === 0;
     let s = '';
@@ -617,11 +627,37 @@ export function readFlp(bytes: Uint8Array, title: string, remembered?: Remembere
       case 156:
         if (v > 0) a.bpm = v / 1000;
         break;
-      case 17:
-        if (v > 0 && v <= 16) a.num = v;
+      case 17: // FL 9+: time signature; older: Pattern length
+        if (old()) patSteps = v > 0 && v <= 256 ? v : 16;
+        else if (v > 0 && v <= 16) a.num = v;
         break;
       case 18:
-        if (v > 0 && v <= 16) a.den = v;
+        if (!old() && v > 0 && v <= 16) a.den = v;
+        break;
+      case 77: // old: a step's own key (high byte), step (low byte)
+      case 72: // old: a step's own volume
+        if (old()) (id === 77 ? dotKey : dotVel).set(`${curChan}|${curPat}|${v & 255}`, v >> 8);
+        break;
+      case 91: // old: a lit step on this channel in this Pattern
+        if (old() && curChan >= 0 && curPat >= 0) {
+          const k = `${curChan}|${curPat}|${v & 255}`;
+          addNote(curPat, {
+            pos: ((v & 255) * ppq) / 4,
+            len: ppq / 4,
+            chan: curChan,
+            key: dotKey.get(k) ?? 60,
+            vel: Math.min(128, dotVel.get(k) ?? 100),
+          });
+        }
+        break;
+      case 129: // old: a playlist cell, Pattern in the high word
+        if (old() && v >>> 16)
+          items.push({
+            pos: ((v & 0xffff) * patSteps * ppq) / 4,
+            len: (patSteps * ppq) / 4,
+            pattern: v >>> 16,
+            start: 0,
+          });
         break;
       case 199:
         major = parseInt(text(blob), 10) || 0;
@@ -639,24 +675,25 @@ export function readFlp(bytes: Uint8Array, title: string, remembered?: Remembere
           named = true;
         }
         break;
-      case 224: // pattern notes, 24 bytes each
+      case 224: {
+        // pattern notes: 24 bytes each; FL 3 (and other old files whose blob only fits it) 20, key in one byte
+        const size = old() && (major < 4 || (blob.length % 24 !== 0 && blob.length % 20 === 0)) ? 20 : 24;
         if (curPat >= 0)
-          for (let o = 0; o + 24 <= blob.length; o += 24) {
-            const n = new Bytes(blob.subarray(o, o + 24));
+          for (let o = 0; o + size <= blob.length; o += size) {
+            const n = new Bytes(blob.subarray(o, o + size));
             const pos = n.u32();
             n.u16();
             const ch = n.u16(),
               len = n.u32(),
-              key = n.u16();
-            n.pos = 21;
-            const vel = n.u8();
-            const list = patterns.get(curPat) ?? [];
-            list.push({ pos, len: Math.max(1, len), chan: ch, key, vel });
-            patterns.set(curPat, list);
+              key = size === 20 ? n.u8() : n.u16();
+            n.pos = size === 20 ? 17 : 21;
+            addNote(curPat, { pos, len: Math.max(1, len), chan: ch, key, vel: n.u8() });
           }
         break;
+      }
       case 233: {
-        // playlist items: 32 bytes (older FL), 60 (FL 20–21), 88 (FL 24+) — the size whose items look like clips
+        // playlist items: 32 bytes (older FL), 60 (FL 20–21), 80 (FL 24–25), 88 (FL 26) — the size whose items look
+        // like clips
         const score = (sz: number) => {
           if (blob.length % sz) return -1;
           let good = 0;
@@ -670,7 +707,7 @@ export function readFlp(bytes: Uint8Array, title: string, remembered?: Remembere
           return good;
         };
         let sz = 32;
-        for (const c of [60, 88]) if (score(c) > score(sz)) sz = c;
+        for (const c of [60, 80, 88]) if (score(c) > score(sz)) sz = c;
         for (let o = 0; o + sz <= blob.length; o += sz) {
           const it = new Bytes(blob.subarray(o, o + sz));
           const pos = it.u32(),
@@ -688,6 +725,7 @@ export function readFlp(bytes: Uint8Array, title: string, remembered?: Remembere
   }
   if (!patterns.size) throw new ImportError('The FL Studio project has no patterns with notes.');
   const bar = (4 * a.num) / Math.max(1, a.den);
+  items = items.filter((it) => patterns.has(it.pattern)); // automation-only clips play no notes
   if (!items.length) {
     let at = 0;
     for (const p of order) {

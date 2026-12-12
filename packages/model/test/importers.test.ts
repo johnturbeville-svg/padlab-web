@@ -146,6 +146,143 @@ describe('FL Studio .flp', () => {
     expect(steps.map((s) => s.i)).toEqual([0, 4, 8, 12]);
     expect(song.tracks.some((t) => t.kitPiece === 60)).toBe(false);
   });
+  const file = (data: number[], channels = 1) =>
+    new Uint8Array([
+      ...ascii('FLhd'),
+      ...u32(6),
+      ...u16(0),
+      ...u16(channels),
+      ...u16(96),
+      ...ascii('FLdt'),
+      ...u32(data.length),
+      ...data,
+    ]);
+  const blob = (id: number, data: number[]) => {
+    const len: number[] = [];
+    for (let n = data.length; ; n >>= 7) {
+      len.push((n & 0x7f) | (n > 0x7f ? 0x80 : 0));
+      if (n <= 0x7f) break;
+    }
+    return [id, ...len, ...data];
+  };
+  it('FL Studio 3 (2003): step-sequencer dots with their own key, 20-byte notes, playlist cells', () => {
+    const note20 = (pos: number, key: number) => [
+      ...u32(pos),
+      ...u16(0x4000),
+      ...u16(1),
+      ...u32(24),
+      key,
+      120,
+      0,
+      0,
+      64,
+      100,
+      128,
+      128,
+    ];
+    const data = [
+      ...blob(199, ascii('3.5.6\0')),
+      66,
+      ...u16(140), // 140 BPM
+      17,
+      16, // Pattern length 16 steps (not a time signature in FL 3)
+      18,
+      4,
+      64,
+      ...u16(0),
+      ...blob(192, ascii('Kick\0')),
+      65,
+      ...u16(1),
+      91,
+      ...u16(0x100), // step 0
+      77,
+      ...u16((48 << 8) | 8), // step 8 plays key 48
+      91,
+      ...u16(0x108),
+      64,
+      ...u16(1),
+      ...blob(192, ascii('Bass\0')),
+      65,
+      ...u16(1),
+      ...blob(224, [...note20(0, 36), ...note20(48, 43)]),
+      65,
+      ...u16(9), // an automation Pattern, placed but with no notes
+      129,
+      ...u32((9 << 16) | 0),
+      129,
+      ...u32((1 << 16) | 0), // Pattern 1 in cells 0 and 2
+      129,
+      ...u32((1 << 16) | 2),
+    ];
+    const a = readFlp(file(data, 2), 'Old');
+    expect([a.bpm, a.num, a.den]).toEqual([140, 4, 4]);
+    const kick = a.parts.find((p) => p.name === 'Kick')!;
+    expect(kick.notes.map((n) => [n.pitch, n.start])).toEqual([
+      [60, 0],
+      [48, 2],
+      [60, 8],
+      [48, 10],
+    ]);
+    expect(a.parts.find((p) => p.name === 'Bass')!.notes.map((n) => [n.pitch, n.start, n.length])).toEqual([
+      [36, 0, 0.25],
+      [43, 0.5, 0.25],
+      [36, 8, 0.25],
+      [43, 8.5, 0.25],
+    ]);
+  });
+  it('FL Studio 24–25 playlist records are 80 bytes', () => {
+    const note = (pos: number) => [
+      ...u32(pos),
+      ...u16(0x4000),
+      ...u16(0),
+      ...u32(24),
+      ...u16(60),
+      ...u16(0),
+      120,
+      0,
+      64,
+      0,
+      64,
+      100,
+      128,
+      128,
+    ];
+    const item = (pos: number, pattern: number) => [
+      ...u32(pos),
+      ...u16(20480),
+      ...u16(20480 + pattern),
+      ...u32(384),
+      ...u16(499),
+      ...u16(0),
+      0,
+      0,
+      ...u16(0),
+      0,
+      0,
+      0,
+      0,
+      ...u32(0xffffffff),
+      ...u32(0xffffffff),
+      ...new Array(48).fill(0),
+    ];
+    const data = [
+      ...blob(199, ascii('25.1.6.4997\0')),
+      156,
+      ...u32(120000),
+      64,
+      ...u16(0),
+      ...blob(192, ascii('Lead\0')),
+      65,
+      ...u16(1),
+      ...blob(224, note(0)),
+      65,
+      ...u16(2),
+      ...blob(224, note(96)),
+      ...blob(233, [...item(0, 1), ...item(384, 2), ...item(768, 1)]),
+    ];
+    const a = readFlp(file(data), 'New');
+    expect(a.parts[0]!.notes.map((n) => n.start)).toEqual([0, 5, 8]);
+  });
   it('remembers a stand-in the person chose', () => {
     const a = readFlp(flp('Grand Piano', 60), 'Beat', (src) =>
       src === 'flp:Grand Piano' ? 'sampler|upright-piano' : undefined,
