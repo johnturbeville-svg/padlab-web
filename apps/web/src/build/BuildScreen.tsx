@@ -114,6 +114,7 @@ export function BuildScreen({
   const [view, setViewPref] = usePref('padlab.build.view', 0);
   const [padZoom, setPadZoomPref] = usePref('padlab.build.padZoom', 1);
   const [folded, setFolded] = usePref('padlab.build.panelsFolded', false);
+  const [topFolded, setTopFolded] = usePref('padlab.build.topFolded', false);
   const [padColors, setPadColors] = usePref<PadColors>('padlab.build.padColors', 'track');
   const [velPreset, setVelPresetPref] = usePref('padlab.velPreset', 100);
   const [velScopeAll, setVelScopeAll] = usePref('padlab.build.velScopeAll', false);
@@ -168,7 +169,7 @@ export function BuildScreen({
   const perform = view === 7,
     big = view === 5,
     overview = view === 6;
-  const maxZoom = touch ? 2 : 3;
+  const maxZoom = 3;
   const cap = spBar <= 64 ? Math.floor(64 / spBar) * spBar : 64;
   const z = Math.min(padZoom, maxZoom);
   const cols = overview
@@ -179,7 +180,8 @@ export function BuildScreen({
   const pageCount = Math.max(1, Math.ceil(len / cols));
   const pg = Math.min(page, pageCount - 1);
   const first = pg * cols;
-  const baseStrip = touch ? 380 : 330;
+  // workspace first (John 2026-12-12): the strips give way on smaller screens so all 16 pads fit
+  const baseStrip = Math.round(Math.max(220, Math.min(330, width * 0.28)));
   const sixteenths = Math.max(1, cols * padWidthInSquares(spb));
   const s = Math.floor((width - baseStrip - 14 + PAD_GAP) / sixteenths) - PAD_GAP;
   const lim = (lo: number, hi: number, v: number) => Math.max(lo, Math.min(hi, v));
@@ -187,22 +189,42 @@ export function BuildScreen({
   const sq = perform
     ? 0
     : big
-      ? lim(touch ? 48 : 40, touch ? 84 : 78, s)
+      ? lim(40, 84, s)
       : overview
-        ? lim(touch ? 44 : 14, touch ? 56 : 46, s)
-        : lim(
-            zoomedOut ? (touch ? 44 : 14) : touch ? 44 : 30,
-            160,
-            lim(zoomedOut ? (touch ? 44 : 14) : touch ? 48 : 40, 92, s),
-          );
-  const pitch = Math.max((sq + PAD_GAP) * padWidthInSquares(spb), (touch ? 24 : 10) + PAD_GAP);
+        ? lim(14, 46, s)
+        : // pads shrink with the screen, but stay bigger than the small buttons
+          lim(zoomedOut ? 14 : 30, 92, s);
+  const pitch = Math.max((sq + PAD_GAP) * padWidthInSquares(spb), 10 + PAD_GAP);
   const padX = (c: number) => Math.round(c * pitch);
   const padsW = Math.max(0, padX(cols) - PAD_GAP);
   const stripW = perform
     ? baseStrip
     : baseStrip + lim(0, 220, width - (baseStrip + 14 + padsW + PAD_GAP) - 8);
-  const rowH = overview || (zoomedOut && !big) ? Math.max(sq, touch ? 44 : 30) : sq;
+  const rowH = overview || (zoomedOut && !big) ? Math.max(sq, 30) : sq;
   const visibleRows = big ? 6 : folded ? 12 : 8;
+  const panelsInView = [0, 2, 3, 4].includes(view);
+  // nothing below the pads but the bar (panels folded, or a view without panels): the pads fill the screen down to it
+  const fill = !perform && (folded || !panelsInView);
+  const [roomH, setRoomH] = useState(0);
+  useLayoutEffect(() => {
+    if (!fill) return;
+    const fit = () => {
+      const g = gridRef.current;
+      if (!g) return;
+      const zoom = Number(document.body.style.zoom || 1);
+      const below = (q: string) => document.querySelector(q)?.getBoundingClientRect().height ?? 0;
+      setRoomH(
+        Math.floor(
+          (innerHeight - g.getBoundingClientRect().top) / zoom - below('.foot') - below('.bg-tools') - 24,
+        ),
+      );
+    };
+    fit();
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, [fill, topFolded, view, width, rowH]);
+  const rowsH = RULER + visibleRows * (rowH + ROW_GAP) + 4;
+  const gridH = fill ? Math.max(RULER + 3 * (rowH + ROW_GAP), roomH || rowsH) : rowsH;
   const compact = rowH < 44;
   const narrow = pitch - PAD_GAP < 22;
 
@@ -575,7 +597,6 @@ export function BuildScreen({
   };
 
   const showMix = view === 0 || view === 4;
-  const panelsInView = [0, 2, 3, 4].includes(view);
   const pillW = Math.max(len, cols);
   const rowSelected = (id: string) => !selTracks.length || selTracks.includes(id);
   const bypassAll = song.console.fxBypassAll === true;
@@ -603,7 +624,28 @@ export function BuildScreen({
             </ChromeButton>
           ))}
         </div>
+        {/* the fold buttons sit side by side, so folding both keeps them on one row (John 2026-12-12) */}
         {!perform && (
+          <span className="bg-folds">
+            <ChromeButton
+              on={topFolded}
+              onClick={() => setTopFolded(!topFolded)}
+              data-hint="Fold the controls above the pads (SHOWING, PAD ZOOM, LENGTH, RES, PATTERN NAME) away for more pad room."
+            >
+              {topFolded ? '▸ SHOW TOP' : '▾ HIDE TOP'}
+            </ChromeButton>
+            {panelsInView && (
+              <ChromeButton
+                on={folded}
+                onClick={() => setFolded(!folded)}
+                data-hint="Fold the panels below the pads away for more pad room (tap again to bring them back)."
+              >
+                {folded ? '▸ SHOW PANELS' : '▾ HIDE PANELS'}
+              </ChromeButton>
+            )}
+          </span>
+        )}
+        {!perform && !topFolded && (
           <div className="bg-ctl">
             <span className="bg-stepper" data-hint="Which bars of the Pattern the pads show.">
               <ChromeButton
@@ -704,49 +746,51 @@ export function BuildScreen({
       </div>
 
       {/* KEY · FROM NOTES, PATTERN NAME, + NEW, COPY */}
-      <div className="bg-head">
-        <span className="bg-key">KEY: {keyName(song.notebook.key).toUpperCase()} · FROM NOTES</span>
-        <label className="bg-name">
-          <span>PATTERN NAME</span>
-          <input
-            className="input"
-            value={block.name}
-            aria-label="Pattern name"
-            data-hint="PATTERN NAME: tap and type a name (Verse, Chorus...), Enter keeps it."
-            onChange={(e) =>
-              store.edit(
-                `Rename Pattern to ${e.target.value}`,
-                (d) => void (d.blocks[bi]!.name = e.target.value),
-              )
-            }
-            onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-          />
-        </label>
-        <ChromeButton
-          data-hint="+ NEW: a new empty Pattern (it plays after this one in the list)."
-          onClick={() => {
-            let nb = 0;
-            store.edit('New Pattern', (d) => {
-              nb = newPattern(d as Song);
-            });
-            selectPattern(nb);
-          }}
-        >
-          + NEW
-        </ChromeButton>
-        <ChromeButton
-          data-hint="COPY: a copy of this Pattern to change (the original stays)."
-          onClick={() => {
-            let nb = 0;
-            store.edit(`Copy ${block.name}`, (d) => {
-              nb = copyPattern(d as Song, bi);
-            });
-            selectPattern(nb);
-          }}
-        >
-          COPY
-        </ChromeButton>
-      </div>
+      {!topFolded && (
+        <div className="bg-head">
+          <span className="bg-key">KEY: {keyName(song.notebook.key).toUpperCase()} · FROM NOTES</span>
+          <label className="bg-name">
+            <span>PATTERN NAME</span>
+            <input
+              className="input"
+              value={block.name}
+              aria-label="Pattern name"
+              data-hint="PATTERN NAME: tap and type a name (Verse, Chorus...), Enter keeps it."
+              onChange={(e) =>
+                store.edit(
+                  `Rename Pattern to ${e.target.value}`,
+                  (d) => void (d.blocks[bi]!.name = e.target.value),
+                )
+              }
+              onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+            />
+          </label>
+          <ChromeButton
+            data-hint="+ NEW: a new empty Pattern (it plays after this one in the list)."
+            onClick={() => {
+              let nb = 0;
+              store.edit('New Pattern', (d) => {
+                nb = newPattern(d as Song);
+              });
+              selectPattern(nb);
+            }}
+          >
+            + NEW
+          </ChromeButton>
+          <ChromeButton
+            data-hint="COPY: a copy of this Pattern to change (the original stays)."
+            onClick={() => {
+              let nb = 0;
+              store.edit(`Copy ${block.name}`, (d) => {
+                nb = copyPattern(d as Song, bi);
+              });
+              selectPattern(nb);
+            }}
+          >
+            COPY
+          </ChromeButton>
+        </div>
+      )}
 
       {perform ? (
         <PerformPads tracks={playable} velocity={velPreset} width={width} onHit={audition} />
@@ -785,7 +829,7 @@ export function BuildScreen({
           <div
             ref={gridRef}
             className="bg-grid"
-            style={{ maxHeight: RULER + visibleRows * (rowH + ROW_GAP) + 4 }}
+            style={{ maxHeight: gridH }}
             data-hint="Tap a pad to turn the step on (it uses the velocity preset). Hold SHIFT and drag along the row to draw a run; right-drag erases along the row."
           >
             {/* step ruler: tap = cursor, drag = select */}
@@ -1078,15 +1122,6 @@ export function BuildScreen({
             </ChromeButton>
           </span>
         )}
-        {panelsInView && (
-          <ChromeButton
-            className="bg-fold"
-            onClick={() => setFolded(!folded)}
-            data-hint="Fold the panels below the pads away for more pad room (tap again to bring them back)."
-          >
-            {folded ? '▸ SHOW PANELS' : '▾ HIDE PANELS'}
-          </ChromeButton>
-        )}
       </div>
 
       {!perform && (
@@ -1165,7 +1200,7 @@ function Strip(p: {
   if (arp) badges.push(['ARP', 'feel']);
   if (frozen) badges.push(['FROZEN', 'frozen']);
   if (t.originalInstrument) badges.push(['VST3', 'vst']);
-  const btn = Math.min(p.touch ? 48 : 34, p.h - 4);
+  const btn = Math.min(28, p.h - 4); // E M S ⋮: small, like the other one-letter buttons
   return (
     <div
       className={`bg-strip${p.selected ? ' sel' : ''}${p.rowSel ? ' rowsel' : ''}${p.inKit ? ' inkit' : ''}`}
@@ -1204,7 +1239,8 @@ function Strip(p: {
         )}
       </div>
       <div className="bg-sbtns">
-        <VolKnob t={t} size={Math.min(p.touch ? 60 : 50, p.h - 2)} say={p.say} />
+        {/* a narrow strip keeps the name readable: volume is in the MIXER and EDIT SOUND */}
+        {p.w >= 270 && <VolKnob t={t} size={Math.min(40, p.h - 2)} say={p.say} />}
         <TrackButtons t={t} bypass={p.bypass} say={p.say} onMenu={p.onMenu} />
       </div>
     </div>

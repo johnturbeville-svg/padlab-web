@@ -35,10 +35,14 @@ test after each step." Report the acceptance checklist results when a module is 
   `console`, `vault`…) and the song file keeps its field names (`blocks`, `blockId`, `arrange`) — rename UI words only.
   The plan for matching Windows feature by feature is `docs/PARITY_PLAN.md`; the Windows source is `D:\Dev\PadLab`. The wordmark is always `VR.FX` with a real period.
 - **Readability ("older eyes"), non-negotiable:** body ≥ 14 px, labels 15–18 px bold, readouts 20–30 px bold,
-  text on chrome/gradients/busy colours sits on a shaded plate, contrast ≥ 4.5:1, touch targets ≥ 44 px,
+  text on chrome/gradients/busy colours sits on a shaded plate, contrast ≥ 4.5:1,
   secondary text never dimmer than `#C4C8CE`. Use the tokens in `packages/ui-kit/src/tokens.css`.
-- **Touch first:** everything must work by touch alone on the Dell Latitude 7220 (1280×720 CSS px at 150 %)
-  and the Galaxy Tab S8 Ultra.
+- **Workspace first** (John 2026-12-12): buttons hug their words (`--touch` 32 px, 36 in Touch Mode; − / + `--small`
+  28 px), every control ≥ 24 px; BEAT GRID pads shrink with the screen but stay bigger than the − / + buttons. Touch Mode
+  adds the action bar, never bigger controls. Fold buttons sit side by side (BEAT GRID HIDE TOP + HIDE PANELS, PIANO GRID
+  sections, MIXER EQ / KNOBS / INSERTS); labels that change (CLICK ON / OFF) keep their widest width so rows never jump.
+- **Touch first:** everything must work by touch alone on the Dell Latitude 7220 (1280×720 CSS px at 150 %),
+  the Galaxy Tab S8 Ultra and a folding phone (Galaxy Z Fold, about 840×760 open).
 - **Audio thread:** inside the worklet's `process()` and the C++ `process()`: no allocation, no locks, no I/O,
   no `postMessage` per block. Memory in the WebAssembly module never grows.
 - **Repeatable sound:** 960 PPQ; Swing and Human Feel are seeded per note exactly as on native, so playback,
@@ -96,29 +100,29 @@ MIXER: strip keys `track:<id>` / `return:A|B` / `drums` / `bus:<id>` / `master` 
 SONG recording: the `padlab-recorder` processor (same worklet module) copies its input into a shared ring stamped with the song tick; `apps/web/src/arrange/recorder.ts` drains it and writes takes.
 Track words 18–23 = EDIT SOUND (tune, attack+1, decay scale, sustain+1, release+1, glide+1; 0 = the sound's own). Track flags (snapshot word): 1 audible, 2 swing, 4 human, 8 low cut, 16 high cut, 32 pitched, 64 CUT ITSELF (a new note fades the track's earlier voices; `cutsItself` in packages/model/src/families.ts). New songs = the 16-track Windows starter; `regroup` (same file) keeps John's track order and family colours inside the edit that adds a track or changes a sound.
 FREEZE: an event with flag bit 9 plays audio clip `pitch` (a Pattern render); audio clips with flag bit 1 are those renders and never start from the song timeline. Track kinds: 20 = library sampler (program = engine slot), 21 = synth (program = GM program), 22 = 808 kit, 0–12 = test voices (still used for HALO SUBS / CONGA LINE until `vrfx_core`). Library instruments load through `pd_alloc / pd_set_sample / pd_load_instrument` (layout in `sampler.h`).
-Kit Samples (apps/web/src/kitSamples.ts): John's own drums (a folder, or files on a tablet; GM-numbered names or one-shots like `Kick_001.wav`) are copied into the browser's origin private file system and become `user-kit-N` sampler instruments that `resolverFor` picks before the library — they replace the built-in drums. Never ship them (commercial packs). Project exports (packages/engine/src/projectExport.ts) all start from `placements()` / `exportSong()`; the Ableton writer fills `alsTemplate.ts` (regenerate with tools/als/make_template.py).
+Kit Samples (apps/web/src/kitSamples.ts): John's own drums (a folder, or files on a tablet; GM-numbered names or one-shots like `Kick_001.wav`) are copied into the browser's origin private file system and become `user-kit-N` sampler instruments that `resolverFor` picks before the library — they replace the built-in drums. Never ship them (commercial packs). Project exports (packages/engine/src/projectExport.ts) all start from `placements()` / `exportSong()`; the Ableton writer fills `alsTemplate.ts` (regenerate with tools/als/make_template.py); the FL Studio writer makes every channel FLEX with a "General Midi Library" preset (drums Drum Analog Kit, GM tracks their GM preset, `GM_FLEX`) from `flexTemplate.ts` (regenerate with tools/flp/make_flex_template.py over FL projects that use those presets). Its version text (event 199) is ASCII.
 
 ## Module status
 
-| Module                                      | Status                                                                                                                                                                    |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| W00 Project setup                           | Built — vrfx_core held back: this repo is public and John keeps it so for now (2026-12-12), so the VR.FX source stays out; device checks open (docs/modules/W00_SETUP.md) |
-| W01 Design system & UI shell                | Built — device checks pending (docs/modules/W01_SHELL.md)                                                                                                                 |
-| W02 Song model, file format, Undo, autosave | Built (docs/modules/W02_MODEL.md)                                                                                                                                         |
-| W03 Audio engine & transport                | Built — desktop dropout test pending (docs/modules/W03_ENGINE.md)                                                                                                         |
-| W04 Instruments                             | Built — 28 library instruments + synth for every GM program; starter song, families, sound picker audition, icons, CUT ITSELF (PARITY_PLAN batch 5); by-ear check pending |
-| W05 BUILD                                   | Rebuilt to the Windows BEAT GRID (PARITY_PLAN batch 1) — device checks pending (docs/modules/W05_BUILD.md)                                                                |
-| W06 PIANO GRID                              | Rebuilt to the Windows PIANO GRID (PARITY_PLAN batch 1) — device checks pending (docs/modules/W06_PIANO_GRID.md)                                                          |
-| W07 SONG                                    | Rebuilt to the Windows SONG (PARITY_PLAN batch 2) incl. takes — listen + mic check pending (docs/modules/W07_ARRANGE.md)                                                  |
-| W08 CONSOLE                                 | Rebuilt to the Windows MIXER (PARITY_PLAN batch 3) incl. buses, snapshots, MONO BASS, pop-out — listen check pending (docs/modules/W08_CONSOLE.md)                        |
-| W09 FINISH                                  | Built + FINISH pro (MULTIBAND, SOFT CLIP, Podcast / CD targets, MONO CHECK, SMALL SPEAKER, MIX ONLY; batch 7) — listen check pending                                      |
-| W10 BOUNCE                                  | Built — MP3, WAV, FLAC, AIFF, stems; MIDI / FL Studio / REAPER / Ableton / DAWproject project files (batches 6, 8); .flp / .als unopened in FL / Live                     |
-| W11 VAULT                                   | Built — Google Drive needs John's client ID; device checks pending (docs/modules/W11_VAULT.md)                                                                            |
-| W12 NOTEBOOK + song key                     | Built + songwriting desk (lyrics with chords, IDEAS, stats, formatted notes, lyric sheet PDF; batch 7)                                                                    |
-| W13 START + install                         | Built — PROJECTS / + NEW PROJECT, pins, where you left off, My Templates, Time Machine, FILE menu + importers (batch 6); install/offline device check pending             |
-| W15 LIBRARY + hearts                        | Built (docs/modules/W15_LIBRARY.md)                                                                                                                                       |
-| W14 LIVE PADS + MIDI                        | LIVE PADS, PC keyboard, USB MIDI (Web MIDI), Note Repeat / ARP, recording into Patterns, CAPTURE (PARITY_PLAN batch 4); Akai Fire set aside                               |
-| W16 Later features                          | Not scheduled                                                                                                                                                             |
+| Module                                      | Status                                                                                                                                                                     |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| W00 Project setup                           | Built — vrfx_core held back: this repo is public and John keeps it so for now (2026-12-12), so the VR.FX source stays out; device checks open (docs/modules/W00_SETUP.md)  |
+| W01 Design system & UI shell                | Built — device checks pending (docs/modules/W01_SHELL.md)                                                                                                                  |
+| W02 Song model, file format, Undo, autosave | Built (docs/modules/W02_MODEL.md)                                                                                                                                          |
+| W03 Audio engine & transport                | Built — desktop dropout test pending (docs/modules/W03_ENGINE.md)                                                                                                          |
+| W04 Instruments                             | Built — 28 library instruments + synth for every GM program; starter song, families, sound picker audition, icons, CUT ITSELF (PARITY_PLAN batch 5); by-ear check pending  |
+| W05 BUILD                                   | Rebuilt to the Windows BEAT GRID (PARITY_PLAN batch 1) — device checks pending (docs/modules/W05_BUILD.md)                                                                 |
+| W06 PIANO GRID                              | Rebuilt to the Windows PIANO GRID (PARITY_PLAN batch 1) — device checks pending (docs/modules/W06_PIANO_GRID.md)                                                           |
+| W07 SONG                                    | Rebuilt to the Windows SONG (PARITY_PLAN batch 2) incl. takes — listen + mic check pending (docs/modules/W07_ARRANGE.md)                                                   |
+| W08 CONSOLE                                 | Rebuilt to the Windows MIXER (PARITY_PLAN batch 3) incl. buses, snapshots, MONO BASS, pop-out — listen check pending (docs/modules/W08_CONSOLE.md)                         |
+| W09 FINISH                                  | Built + FINISH pro (MULTIBAND, SOFT CLIP, Podcast / CD targets, MONO CHECK, SMALL SPEAKER, MIX ONLY; batch 7) — listen check pending                                       |
+| W10 BOUNCE                                  | Built — MP3, WAV, FLAC, AIFF, stems; MIDI / FL Studio (FLEX channels) / REAPER / Ableton / DAWproject (batches 6, 8); .flp opens in FL, sound check pending; .als unopened |
+| W11 VAULT                                   | Built — Google Drive needs John's client ID; device checks pending (docs/modules/W11_VAULT.md)                                                                             |
+| W12 NOTEBOOK + song key                     | Built + songwriting desk (lyrics with chords, IDEAS, stats, formatted notes, lyric sheet PDF; batch 7)                                                                     |
+| W13 START + install                         | Built — PROJECTS / + NEW PROJECT, pins, where you left off, My Templates, Time Machine, FILE menu + importers (batch 6); install/offline device check pending              |
+| W15 LIBRARY + hearts                        | Built (docs/modules/W15_LIBRARY.md)                                                                                                                                        |
+| W14 LIVE PADS + MIDI                        | LIVE PADS, PC keyboard, USB MIDI (Web MIDI), Note Repeat / ARP, recording into Patterns, CAPTURE (PARITY_PLAN batch 4); Akai Fire set aside                                |
+| W16 Later features                          | Not scheduled                                                                                                                                                              |
 
 ## Reference
 

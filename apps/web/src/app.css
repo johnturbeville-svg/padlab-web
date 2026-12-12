@@ -17,31 +17,44 @@ body {
 }
 .transport {
   display: flex;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 4px;
 }
-.transport .pl-btn {
-  min-height: 52px;
-  min-width: 76px;
+/* label + its other wordings in one cell: the button keeps the widest width */
+.stable {
+  display: inline-grid;
+}
+.stable > * {
+  grid-area: 1 / 1;
+}
+.stable > [aria-hidden] {
+  visibility: hidden;
 }
 .lcds {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 4px;
 }
 .tabs {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 10px 14px;
+  gap: 3px;
+  padding: 4px 8px;
+  /* one row always: on a narrow screen the tabs slide sideways instead of taking a second row */
+  overflow-x: auto;
+  scrollbar-width: none;
   background: #0a0b0d;
   border-bottom: 1px solid #1f2024;
 }
+/* touch devices have no F-keys: the screen names alone keep the tabs on one row */
+:root.touch .tabs kbd {
+  display: none;
+}
 .tabs .pl-btn {
-  min-height: 48px;
-  padding: 0 12px; /* ten screens since LIVE PADS: one row on a 1280-wide screen */
+  flex: none;
+  padding: 0 6px;
 }
 .tabs kbd {
-  margin-left: 6px;
+  margin-left: 5px;
   font: 700 14px var(--font-ui);
   color: var(--text2);
 }
@@ -52,8 +65,8 @@ main {
   flex: 1;
   display: grid;
   align-content: start;
-  gap: 14px;
-  padding: 14px;
+  gap: 8px;
+  padding: 8px;
   max-width: 1200px;
   width: 100%;
   box-sizing: border-box;
@@ -78,9 +91,9 @@ main {
   font-weight: 800;
 }
 .pl-btn.big {
-  min-height: 60px;
-  font-size: 18px;
-  padding: 0 22px;
+  min-height: calc(var(--touch) + 10px);
+  font-size: 17px;
+  padding: 0 14px;
 }
 .hint {
   color: var(--text2);
@@ -103,10 +116,10 @@ code {
   z-index: 10;
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
   align-items: center;
-  padding: 8px 14px;
-  padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  padding: 4px 8px;
+  padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px));
   background: var(--chrome);
   box-shadow:
     inset 0 1px 0 #fff,
@@ -116,37 +129,28 @@ code {
   display: flex;
   flex: 1 1 520px;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
   align-items: center;
 }
 .zoom {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 8px;
+  padding: 2px 6px;
   border-radius: 8px;
   background: var(--plate);
   color: #fff;
   font-weight: 800;
 }
 .zoom .num {
-  min-width: 52px;
+  min-width: 44px;
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
 
-/* Touch Mode: 48–64 px targets */
+/* Touch Mode: the on-screen ActionBar and gestures; controls stay compact (workspace first, John 2026-12-12) */
 :root.touch {
-  --touch: 56px;
-  --pad: 60px;
-}
-:root.touch .tabs .pl-btn {
-  min-height: 60px;
-  font-size: 16px;
-  padding: 0 10px;
-}
-:root.touch .transport .pl-btn {
-  min-height: 60px;
+  --touch: 36px;
 }
 
 @media (max-width: 760px) {
@@ -162,11 +166,13 @@ code {
   background: transparent;
   border: 0;
   color: var(--lcd-value);
-  font: 800 22px var(--font-ui);
-  max-width: 220px;
+  font: 800 20px var(--font-ui);
+  /* a fixed width: a long Pattern name must not push the LCDs onto another row */
+  width: 164px;
+  text-overflow: ellipsis;
   /* the whole LCD (its label too) is the touch target; layout unchanged */
-  margin: -21px -12px -6px;
-  padding: 21px 12px 6px;
+  margin: -19px -8px -3px;
+  padding: 19px 8px 3px;
 }
 .lcd-select option {
   background: var(--lcd-bg);
@@ -177,7 +183,7 @@ code {
   color: #fff;
   border: 1px solid #4a4d54;
   border-radius: 6px;
-  min-height: 44px;
+  min-height: var(--touch);
   font: 700 16px var(--font-ui);
 }
 .libgrid {
@@ -233,9 +239,9 @@ code {
 .toolbar {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 14px;
+  gap: 4px 8px;
   align-items: center;
-  margin-bottom: 10px;
+  margin-bottom: 4px;
 }
 .screen-foot {
   flex: 1 1 auto;
@@ -262,8 +268,8 @@ code {
   border: 1px solid #4a4d54;
   border-radius: 8px;
   min-height: var(--touch);
-  padding: 6px 12px;
-  font: 700 17px var(--font-ui);
+  padding: 2px 8px;
+  font: 700 16px var(--font-ui);
   color: #fff;
 }
 .toolbar .input {
@@ -323,9 +329,10 @@ code {
   clip: rect(0 0 0 0);
 }
 .pl-btn.small {
-  min-width: 44px;
-  padding: 0 8px;
-  font-size: 18px;
+  min-width: var(--small);
+  min-height: var(--small);
+  padding: 0 5px;
+  font-size: 16px;
 }
 
 /* ---------- pop-up menus (LENGTH, RES, track ⋯, PRESETS) ---------- */
@@ -356,7 +363,7 @@ code {
   align-items: center;
   gap: 6px;
   width: 100%;
-  min-height: 44px;
+  min-height: var(--touch);
   padding: 0 14px 0 6px;
   border: 0;
   border-radius: 7px;
@@ -397,9 +404,8 @@ main:has(.bg) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px 12px;
-  margin-bottom: 6px;
+  gap: 4px 8px;
+  margin-bottom: 4px;
 }
 .bg-views {
   display: flex;
@@ -407,18 +413,18 @@ main:has(.bg) {
   gap: 4px;
 }
 .bg-views .pl-btn.view {
-  padding: 0 10px;
+  padding: 0 6px;
   font-size: 14px;
-  min-height: 44px;
 }
-.bg.touch .bg-views .pl-btn.view {
-  min-height: 48px;
+.bg-folds {
+  display: flex;
+  gap: 4px;
 }
 .bg-ctl {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 6px;
   margin-left: auto;
 }
 .bg-stepper {
@@ -428,8 +434,8 @@ main:has(.bg) {
 }
 .bg-lcd,
 .pl-lcd.bg-lcd {
-  min-width: 96px;
-  padding: 2px 10px 3px;
+  min-width: 64px;
+  padding: 1px 6px 2px;
   line-height: 1.15;
   text-align: left;
 }
@@ -439,10 +445,7 @@ main:has(.bg) {
 .lcd-btn {
   cursor: pointer;
   font: inherit;
-  min-height: 44px;
-}
-.lcd-btn.res {
-  min-width: 100px;
+  min-height: var(--touch);
 }
 .lcd-btn:focus-visible {
   outline: 3px solid var(--lcd-value);
@@ -451,13 +454,14 @@ main:has(.bg) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 10px;
-  margin-bottom: 4px;
+  gap: 4px 8px;
+  margin-bottom: 2px;
 }
 .bg-key {
-  flex: 0 1 330px;
+  flex: 0 1 auto;
+  min-width: 0;
   font: 800 14px var(--font-ui);
-  letter-spacing: 0.08em;
+  letter-spacing: 0.04em;
   color: var(--text2);
   white-space: nowrap;
   overflow: hidden;
@@ -466,22 +470,18 @@ main:has(.bg) {
 .bg-name {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   font: 800 14px var(--font-ui);
-  letter-spacing: 0.08em;
+  letter-spacing: 0.04em;
   color: var(--text2);
 }
 .bg-name .input {
-  width: 190px;
-  min-height: 42px;
+  width: 160px;
 }
 .bg-posrow {
   height: 26px;
   display: flex;
   align-items: center;
-}
-.bg.touch .bg-posrow {
-  height: 36px;
 }
 .bg-posbar {
   position: relative;
@@ -491,10 +491,6 @@ main:has(.bg) {
   border: 1px solid #2a2c31;
   cursor: pointer;
   touch-action: none;
-}
-.bg.touch .bg-posbar {
-  height: 28px;
-  border-radius: 14px;
 }
 .bg-posbar .pill {
   position: absolute;
@@ -705,10 +701,13 @@ main:has(.bg) {
   border: 1px solid #44464d;
   background: linear-gradient(180deg, #2e3036 0%, #16171a 50%, #0a0b0d 51%, #17181b 100%);
   color: #fff;
-  font: 800 16px var(--font-ui);
-  letter-spacing: 0.06em;
+  font: 800 15px var(--font-ui);
+  letter-spacing: 0.04em;
   text-align: left;
-  padding: 0 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 10px;
   cursor: pointer;
 }
 .bg-strip {
@@ -820,11 +819,6 @@ main:has(.bg) {
   min-width: min(24px, var(--btn));
   font-size: 20px;
 }
-.bg.touch .bg-sbtn.more,
-:root.touch .bg-sbtn.more {
-  width: var(--btn);
-  min-width: var(--btn);
-}
 .bg-sbtn.m.on {
   background: var(--mute);
   color: #141414;
@@ -865,7 +859,7 @@ main:has(.bg) {
   align-items: center;
   gap: 8px 6px;
   margin: 8px 0 16px;
-  min-height: 56px;
+  min-height: var(--touch);
 }
 .bg-tools .pl-btn {
   padding: 0 12px;
@@ -902,9 +896,6 @@ main:has(.bg) {
 .bg-mix .pl-btn.on.pink {
   background: var(--hc);
   color: #140008;
-}
-.bg-fold {
-  margin-left: auto;
 }
 .bt-anchor {
   position: relative;
@@ -968,7 +959,6 @@ main:has(.bg) {
 }
 .pl-btn.wide {
   width: 100%;
-  min-height: 48px;
 }
 .bg-eq {
   width: 100%;
@@ -1150,43 +1140,6 @@ main:has(.bg) {
   padding-top: 10px;
 }
 
-/* Short screens (1280×720 is the Dell at 150 %): tighter chrome so more tracks fit */
-@media (max-height: 820px) {
-  .pl-chrome {
-    padding-top: 6px;
-    padding-bottom: 6px;
-  }
-  .pl-nameplate b {
-    font-size: 22px;
-  }
-  .pl-badge {
-    --badge: 52px !important;
-  }
-  .transport .pl-btn {
-    min-height: 44px;
-  }
-  .pl-lcd {
-    padding: 2px 10px 3px;
-  }
-  .pl-lcd-v {
-    font-size: 20px;
-  }
-  .tabs .pl-btn {
-    min-height: 44px;
-  }
-  .toolbar {
-    margin-bottom: 6px;
-  }
-  .toolbar .pl-btn,
-  .toolbar .input {
-    min-height: 40px;
-  }
-  .foot {
-    padding-top: 6px;
-    padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px));
-  }
-}
-
 /* PERFORM: 4×4 finger pads */
 .perform-pads {
   display: grid;
@@ -1298,49 +1251,45 @@ main:has(.pgr) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 6px;
-  min-height: 42px;
-  margin-bottom: 4px;
-}
-.pgr.touch .pgr-sec {
-  min-height: 56px;
+  gap: 4px;
+  min-height: var(--touch);
+  margin-bottom: 2px;
 }
 .pgr-sec .pl-btn {
-  min-height: 36px;
-  padding: 0 10px;
+  padding: 0 6px;
   font-size: 14px;
 }
-.pgr.touch .pgr-sec .pl-btn {
-  min-height: 48px;
-  font-size: 16px;
-}
 .pgr-sec .pl-chip {
-  min-height: 36px;
+  min-height: var(--touch);
+}
+/* open sections take a whole row; folded ones shrink to their button and sit side by side */
+.pgr-secs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 4px;
+  margin-bottom: 2px;
+}
+.pgr-secs > * {
+  flex: 1 0 100%;
+  margin-bottom: 0;
+}
+.pgr-secs > .pgr-sec.folded {
+  flex: 0 0 auto;
 }
 .pgr-sec.folded {
   min-height: 32px;
 }
 .pgr-fold.pl-btn {
-  width: 124px;
-  min-height: 32px;
-  padding: 0 8px;
+  padding: 0 6px;
   font-size: 14px;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.02em;
   text-align: left;
-  margin-right: 2px;
-}
-.pgr.touch .pgr-fold.pl-btn {
-  width: 124px;
-  font-size: 14px;
 }
 .pgr-label {
   width: 108px;
   font: 800 14px var(--font-ui);
   letter-spacing: 0.1em;
   color: var(--text2);
-}
-.pgr.touch .pgr-label {
-  width: 132px;
 }
 .pgr-grp {
   display: inline-flex;
@@ -1349,8 +1298,8 @@ main:has(.pgr) {
   margin-right: 6px;
 }
 .pgr-sec .pl-lcd {
-  min-height: 36px;
-  padding: 1px 9px 2px;
+  min-height: var(--touch);
+  padding: 1px 6px 2px;
 }
 .pgr-sec .pl-lcd .pl-lcd-l {
   font-size: 14px;
@@ -1365,9 +1314,6 @@ main:has(.pgr) {
   flex: 1 1 220px;
   min-width: 220px;
   font-size: 18px;
-}
-.pgr.touch .pgr-chordin.input {
-  font-size: 22px;
 }
 .pgr-chips {
   display: flex;
@@ -1432,7 +1378,7 @@ main:has(.pgr) {
   display: flex;
   align-items: center;
   gap: 14px;
-  min-height: 44px;
+  min-height: var(--touch);
   margin-top: 6px;
 }
 /* ---------- SONG (W07, Windows ArrangeScreen) ---------- */
@@ -1445,9 +1391,6 @@ main:has(.arrange) {
   grid-template-areas: 'head head' 'side main' 'foot foot';
   gap: 8px 8px;
   align-items: start;
-}
-.arrange.touch {
-  grid-template-columns: 210px minmax(0, 1fr);
 }
 .arrange.folded {
   grid-template-columns: minmax(0, 1fr);
@@ -1551,9 +1494,6 @@ main:has(.arrange) {
   color: #fff;
   text-align: left;
 }
-.touch .bitem {
-  min-height: 48px;
-}
 .bitem.sel {
   border: 2px solid #fff;
 }
@@ -1628,9 +1568,6 @@ main:has(.arrange) {
   cursor: pointer;
   overflow: hidden;
   touch-action: none;
-}
-.touch .minimap {
-  height: 36px;
 }
 .minimap span {
   position: absolute;
@@ -1735,10 +1672,6 @@ button.tl-name::before {
   font: 800 14px var(--font-ui);
   cursor: pointer;
 }
-.touch .tl-name .chips button {
-  min-width: 44px;
-  height: 44px;
-}
 .tl-name .chips .arm {
   color: var(--text2);
   font-size: 15px;
@@ -1775,9 +1708,6 @@ button.tl-name::before {
 .tl-markers {
   top: 28px;
 }
-.touch .tl-markers {
-  top: 40px;
-}
 .tl-ruler .tl-name,
 .tl-markers .tl-name {
   position: sticky;
@@ -1809,15 +1739,9 @@ button.tl-name::before {
     var(--barW) 100%;
   cursor: ew-resize;
 }
-.touch .tl-bars.ruler {
-  height: 37px;
-}
 .tl-bars.sections {
   height: 28px;
   background-image: none;
-}
-.touch .tl-bars.sections {
-  height: 44px;
 }
 .tl-bars.ruler .num {
   position: absolute;
@@ -1882,9 +1806,6 @@ button.tl-name::before {
   padding: 0 8px;
   font: 800 14px/28px var(--font-ui);
   color: #0b0c0e;
-}
-.touch .section span {
-  line-height: 44px;
 }
 .section .arr-rename {
   pointer-events: auto;
@@ -1990,8 +1911,7 @@ button.tl-name::before {
   gap: 6px;
 }
 .arr-minus {
-  min-width: 44px;
-  margin-right: 8px;
+  margin-right: 6px;
 }
 .arr-status {
   flex: 1;
@@ -2256,7 +2176,7 @@ main:has(.finish) {
   white-space: nowrap;
 }
 .lockb {
-  min-height: 44px;
+  min-height: var(--touch);
   min-width: 86px;
   border-radius: 8px;
   border: 1px solid #4a4d54;
@@ -2281,7 +2201,7 @@ main:has(.finish) {
   grid-template-columns: 170px 1fr auto;
   gap: 10px;
   align-items: center;
-  min-height: 48px;
+  min-height: var(--touch);
   padding: 6px 12px;
   border-radius: 8px;
   border: 1px solid #2a2c31;
@@ -2379,8 +2299,8 @@ main:has(.bounce) {
   color: var(--text2);
 }
 .tick {
-  width: 44px;
-  height: 44px;
+  width: var(--touch);
+  height: var(--touch);
   border-radius: 8px;
   border: 2px solid #5a5d65;
   background: #0a0b0d;
@@ -2407,8 +2327,7 @@ main:has(.bounce) {
   flex-direction: column;
   align-items: flex-start;
   text-align: left;
-  padding: 8px 12px;
-  min-height: 60px;
+  padding: 3px 8px;
 }
 .psub {
   display: block;
@@ -2555,7 +2474,7 @@ main:has(.bounce) {
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  min-height: 48px;
+  min-height: var(--touch);
   padding: 6px 14px;
   border-radius: 8px;
   border: 1px solid #3a3e45;
@@ -2882,7 +2801,6 @@ main:has(.library) {
   justify-content: space-between;
   align-items: center;
   gap: 8px;
-  min-height: 48px;
   text-align: left;
 }
 .lib-count {
@@ -2913,7 +2831,7 @@ main:has(.library) {
   grid-template-columns: 48px 96px minmax(0, 1fr) 48px auto;
   gap: 10px;
   align-items: center;
-  min-height: 54px;
+  min-height: 40px;
   padding: 4px 8px;
   border-radius: 8px;
   border: 1px solid transparent;
@@ -2928,7 +2846,7 @@ main:has(.library) {
   background: #1c2230;
 }
 .lib-play {
-  min-width: 44px;
+  min-width: var(--touch);
   padding: 0;
 }
 .lib-play.none {
@@ -3060,8 +2978,8 @@ main:has(.library) {
   }
 }
 
-.pgr:not(.touch) .pgr-sec .pl-btn.small,
-.pgr:not(.touch) .pgr-head .pl-btn.small {
+.pgr .pgr-sec .pl-btn.small,
+.pgr .pgr-head .pl-btn.small {
   min-width: 34px;
   min-height: 36px;
   padding: 0 6px;
@@ -3071,11 +2989,11 @@ main:has(.library) {
   width: auto;
   min-width: 100px;
 }
-.pgr:not(.touch) .pgr-sec .pl-chip {
+.pgr .pgr-sec .pl-chip {
   padding: 0 10px;
   font-size: 14px;
 }
-.pgr:not(.touch) .pgr-sec .pl-lcd .pl-lcd-v {
+.pgr .pgr-sec .pl-lcd .pl-lcd-v {
   font-size: 15px !important;
 }
 .pgr .pgr-lcdw .pl-lcd,
@@ -3085,9 +3003,6 @@ main:has(.library) {
 .pgr .pgr-lcdw .pl-lcd {
   width: 62px;
   text-align: center;
-}
-.pgr.touch .pgr-lcdw .pl-lcd {
-  width: 76px;
 }
 .pgr .pgr-head .bg-stepper .pl-lcd {
   width: 96px;
@@ -3113,33 +3028,33 @@ main:has(.library) {
 .pgr-head .pgr-right {
   flex-wrap: nowrap;
 }
-.pgr:not(.touch) .pgr-sec .pl-btn.small {
+.pgr .pgr-sec .pl-btn.small {
   min-width: 30px;
   padding: 0 4px;
 }
-.pgr:not(.touch) .pgr-lcdw .pl-lcd {
+.pgr .pgr-lcdw .pl-lcd {
   width: 54px;
 }
-.pgr:not(.touch) .pgr-fold.pl-btn {
-  min-width: 88px;
+.pgr .pgr-fold.pl-btn {
+  min-width: 0;
 }
-.pgr:not(.touch) .pgr-sec .pl-btn {
+.pgr .pgr-sec .pl-btn {
   padding: 0 8px;
 }
-.pgr:not(.touch) .pgr-chordin.input {
+.pgr .pgr-chordin.input {
   min-height: 38px;
   padding: 2px 12px;
 }
-.pgr:not(.touch) .pgr-chips {
+.pgr .pgr-chips {
   margin-left: 96px;
 }
-.pgr:not(.touch) .pgr-sec {
+.pgr .pgr-sec {
   gap: 6px 4px;
 }
-.pgr:not(.touch) .pgr-grp {
+.pgr .pgr-grp {
   margin-right: 2px;
 }
-.pgr:not(.touch) .pgr-sec .bg-stepper {
+.pgr .pgr-sec .bg-stepper {
   gap: 3px;
 }
 .bt-row2.mutate {
@@ -3176,9 +3091,6 @@ main:has(.library) {
 .pgr-next button:focus-visible {
   background: #12301f;
   outline: none;
-}
-.pgr.touch .pgr-next button {
-  min-width: 64px;
 }
 
 /* POSITION: the time under the bars */
@@ -3221,7 +3133,7 @@ main:has(.mixer) {
 .mx-head-gap {
   flex: 1;
 }
-.mixer:not(.touch) .mx-head .pl-btn {
+.mixer .mx-head .pl-btn {
   padding: 0 10px;
   font-size: 15px;
 }
@@ -3240,6 +3152,10 @@ main:has(.mixer) {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.mx-folds {
+  display: inline-flex;
+  gap: 4px;
 }
 .mx-zoom {
   display: flex;
@@ -3550,8 +3466,8 @@ main:has(.mixer) {
 }
 .mx-mbtns .mx-b {
   height: auto !important;
-  min-height: 44px;
-  padding: 4px 2px;
+  min-height: var(--touch);
+  padding: 2px;
   line-height: 1.1;
   white-space: normal;
 }
@@ -3868,46 +3784,6 @@ main:has(.mixer) {
   cursor: pointer;
 }
 /* Touch Mode: 44 px targets */
-.mixer.touch .mx-b,
-.mixer.touch .mx-route,
-.mixer.touch .mx-add,
-.mixer.touch .mx-ir {
-  height: 44px;
-  min-width: 44px;
-}
-.mixer.touch .mx-cut {
-  flex-wrap: wrap;
-}
-.mixer.touch .mx-adj {
-  flex-basis: 100%;
-}
-.mixer.touch .mx-adj .mx-b {
-  flex: 1;
-}
-.mixer.touch .mx-msb {
-  width: 44px;
-}
-.mixer.touch .mx-light,
-.mixer.touch .mx-fader {
-  width: 44px;
-}
-.mixer.touch .mx-e {
-  width: 44px;
-  height: 44px;
-}
-.mixer.touch .mx-ring {
-  width: 44px;
-  height: 44px;
-}
-.mixer.touch .mx-ins {
-  min-height: calc(var(--rows, 3) * 47px - 3px);
-}
-.mixer.touch .mx-db .more {
-  width: 44px;
-}
-.mixer.touch .mx-mm-t {
-  min-height: 44px;
-}
 /* dialogs */
 .mx-why {
   max-width: 720px;
@@ -3990,7 +3866,7 @@ main:has(.livepads) {
   border-radius: 12px;
   background: linear-gradient(180deg, #2c2e34 0%, #0b0c0e 50%, #050506 100%);
 }
-.livepads:not(.touch) .lp-head .pl-btn {
+.livepads .lp-head .pl-btn {
   padding: 0 10px;
   font-size: 15px;
 }
@@ -4281,8 +4157,7 @@ main:has(.livepads) {
   gap: 10px;
 }
 .start-pages .pl-btn {
-  min-height: 48px;
-  padding: 0 22px;
+  padding: 0 14px;
   font-size: 17px;
 }
 .proj-grid {
@@ -4345,7 +4220,6 @@ main:has(.livepads) {
 }
 .proj-acts .pl-btn {
   flex: 1;
-  min-height: 44px;
 }
 /* FILE dialogs */
 .file-dlg {
@@ -4389,8 +4263,7 @@ main:has(.livepads) {
   align-items: flex-start;
   justify-content: center;
   gap: 2px;
-  min-height: 64px;
-  padding: 8px 16px;
+  padding: 4px 10px;
 }
 /* the splash's loading meter (Windows: the bottom meter is the loading bar) */
 .pu-load {
@@ -4600,7 +4473,7 @@ main:has(.livepads) {
 
 /* every LCD that is a button is a full touch target */
 :root button.pl-lcd {
-  min-height: 44px;
+  min-height: var(--touch);
 }
 /* a small cymbal on LIVE PADS still takes a 44 px touch: the hit area reaches a little past the drawing */
 .lp-piece::after {

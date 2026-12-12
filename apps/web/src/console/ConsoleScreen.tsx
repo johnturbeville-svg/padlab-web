@@ -53,7 +53,6 @@ const STOCK: EffectId[] = [
   'atmospheric',
 ];
 const WIDTHS = [96, 116, 144],
-  TOUCH_WIDTHS = [108, 128, 156],
   ZOOM_NAMES = ['NARROW', 'NORMAL', 'WIDE'];
 type Folds = { eq: boolean; knobs: boolean; inserts: boolean };
 
@@ -165,7 +164,7 @@ function Mixer({ touch, popout }: { touch: boolean; popout: boolean }) {
     mutes = song.tracks.filter((t) => t.mute).length,
     bypass = con.fxBypassAll === true;
   const sound = withSound(song);
-  const sw = (touch ? TOUCH_WIDTHS : WIDTHS)[zoom]!;
+  const sw = WIDTHS[zoom]!;
   // the most inserts on any strip (+1 for + FX, +1 for a SC badge), at least 2: the faders line up across the MIXER
   const insertRows = Math.max(
     2,
@@ -991,24 +990,27 @@ function Mixer({ touch, popout }: { touch: boolean; popout: boolean }) {
           </span>
         </button>
         <span className="mx-head-gap" />
-        {(['eq', 'knobs', 'inserts'] as const).map((k) => (
-          <ChromeButton
-            key={k}
-            className="small"
-            on={!folds[k]}
-            aria-pressed={!folds[k]}
-            data-hint={
-              k === 'eq'
-                ? 'Show or fold the strip EQ (LC, HC, HIGH, LOW, MID + SWEEP).'
-                : k === 'knobs'
-                  ? 'Show or fold PAN and the SEND knobs.'
-                  : 'Show or fold the effect slots.'
-            }
-            onClick={() => setFold(k)}
-          >
-            {folds[k] ? '▸' : '▾'} {k.toUpperCase()}
-          </ChromeButton>
-        ))}
+        {/* the fold buttons stay together, side by side (John 2026-12-12) */}
+        <span className="mx-folds">
+          {(['eq', 'knobs', 'inserts'] as const).map((k) => (
+            <ChromeButton
+              key={k}
+              className="small"
+              on={!folds[k]}
+              aria-pressed={!folds[k]}
+              data-hint={
+                k === 'eq'
+                  ? 'Show or fold the strip EQ (LC, HC, HIGH, LOW, MID + SWEEP).'
+                  : k === 'knobs'
+                    ? 'Show or fold PAN and the SEND knobs.'
+                    : 'Show or fold the effect slots.'
+              }
+              onClick={() => setFold(k)}
+            >
+              {folds[k] ? '▸' : '▾'} {k.toUpperCase()}
+            </ChromeButton>
+          ))}
+        </span>
         <span className="mx-zoom">
           <ChromeButton
             className="small"

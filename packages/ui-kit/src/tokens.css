@@ -48,7 +48,10 @@
   --black-btn: linear-gradient(180deg, #3a3d44 0%, #17181b 50%, #0a0b0d 51%, #1a1b1f 100%);
   --font-ui: 'Inter', 'Segoe UI', system-ui, sans-serif;
   --font-brand: 'Michroma', 'Segoe UI', system-ui, sans-serif;
-  --touch: 44px;
+  /* Workspace first (John 2026-12-12): controls hug their text so the grids get the room; text stays ≥ 14 px */
+  --touch: 32px; /* button height and smallest width */
+  --btn-pad: 8px; /* space left and right of a button's words */
+  --small: 28px; /* − / + and other one-glyph buttons */
   /* Track colours (12 defaults) */
   --t-bass-drum: #ff6a3d;
   --t-snare: #ffb020;

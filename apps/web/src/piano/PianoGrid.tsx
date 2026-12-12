@@ -239,9 +239,9 @@ export function PianoGrid({
   const [viewPref, setViewPref] = usePref('padlab.piano.view', 0);
   const view = panel ? 1 : viewPref; // SONG panel: NOTES ONLY
   const [gridZoom, setGridZoomPref] = usePref('padlab.piano.zoom', 2);
-  const [rowSizePref, setRowSizePref] = usePref('padlab.piano.rows', touch ? 3 : 2);
+  const [rowSizePref, setRowSizePref] = usePref('padlab.piano.rows', 2);
   const [folds, setFolds] = usePref('padlab.piano.folds', 0);
-  const rowSize = Math.max(touch ? 2 : 0, Math.min(ROW_SIZES.length - 1, rowSizePref));
+  const rowSize = Math.max(0, Math.min(ROW_SIZES.length - 1, rowSizePref));
   const [tool, setToolS] = useSession('tool');
   const [snap, setSnap] = useSession('snap');
   const [strength, setStrength] = useSession('strength');
@@ -276,7 +276,7 @@ export function PianoGrid({
   const folded = (i: number) => ((folds >> i) & 1) !== 0;
   const setView = (v: number) => {
     setViewPref(v);
-    setRowSizePref(v === 6 ? 0 : v === 7 ? 4 : touch ? 3 : 2);
+    setRowSizePref(v === 6 ? 0 : v === 7 ? 4 : 2);
     if (v === 6) setGridZoomPref(ZOOM_BARS.length - 1); // WIDE: all the bars
     say(`VIEW ${v + 1}: ${PIANO_VIEWS[v]}`);
   };
@@ -286,18 +286,15 @@ export function PianoGrid({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const playRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 1100, h: 520 });
-  const minH = view === 7 ? 560 : 380;
+  const minH = view === 7 ? 480 : 240; // small so the grid fits short screens (a folded phone)
   useLayoutEffect(() => {
     const el = boxRef.current;
     if (!el) return;
     const fit = () => {
       const zoom = Number(document.body.style.zoom || 1);
-      const foot =
-        (document.querySelector('.foot')?.getBoundingClientRect().height ?? 100) + (touch ? 62 : 52);
+      const foot = (document.querySelector('.foot')?.getBoundingClientRect().height ?? 100) + 46;
       const h = panel
-        ? touch
-          ? 320
-          : 270
+        ? 270
         : Math.max(minH, (window.innerHeight - el.getBoundingClientRect().top - scrollY - foot) / zoom);
       setSize({ w: el.clientWidth, h: Math.round(h) });
     };
@@ -1120,7 +1117,7 @@ export function PianoGrid({
     return () => el.removeEventListener('wheel', wheel);
   });
   const setRowSize = (r: number) => {
-    r = Math.max(touch ? 2 : 0, Math.min(ROW_SIZES.length - 1, r));
+    r = Math.max(0, Math.min(ROW_SIZES.length - 1, r));
     if (r === rowSize) return;
     const mid = topPitch - rowsVisible / 2;
     setRowSizePref(r);
@@ -1485,7 +1482,7 @@ export function PianoGrid({
         {minus}
       </ChromeButton>
       <span style={{ width: w }} className="pgr-lcdw">
-        <Lcd label={label} value={value} size={touch ? 19 : 16} />
+        <Lcd label={label} value={value} size={16} />
       </span>
       <ChromeButton className="small" aria-label={`${name} up`} onClick={up}>
         +
@@ -1521,12 +1518,12 @@ export function PianoGrid({
             data-hint="The track you are drawing on. Tap to pick another track."
           >
             <span className="pl-lcd-l">INSTRUMENT ▾</span>
-            <span className="pl-lcd-v" style={{ fontSize: touch ? 19 : 17 }}>
+            <span className="pl-lcd-v" style={{ fontSize: 17 }}>
               {track.name} · {instrumentLabel(track.instrument, manifest)}
             </span>
           </button>
-          <span className="pgr-tbtns" style={{ '--btn': `${touch ? 44 : 36}px` } as CSSProperties}>
-            <VolKnob t={track} size={touch ? 52 : 44} say={say} />
+          <span className="pgr-tbtns" style={{ '--btn': '28px' } as CSSProperties}>
+            <VolKnob t={track} size={36} say={say} />
             <TrackButtons t={track} bypass={song.console.fxBypassAll === true} say={say} />
           </span>
           <span className="pgr-right">
@@ -1541,7 +1538,7 @@ export function PianoGrid({
               </ChromeButton>
               <Lcd
                 label="SHOWING"
-                size={touch ? 19 : 16}
+                size={16}
                 value={`${firstBar >= lastBar ? `BAR ${firstBar}` : `BARS ${firstBar}-${lastBar}`} / ${bars}`}
               />
               <ChromeButton
@@ -1568,7 +1565,7 @@ export function PianoGrid({
               >
                 {minus}
               </ChromeButton>
-              <Lcd label="ZOOM" size={touch ? 19 : 16} value={barsText(beatsVisible / 4)} />
+              <Lcd label="ZOOM" size={16} value={barsText(beatsVisible / 4)} />
               <ChromeButton
                 className="small"
                 aria-label="Fewer bars across"
@@ -1585,12 +1582,12 @@ export function PianoGrid({
               <ChromeButton
                 className="small"
                 aria-label="Smaller rows"
-                disabled={rowSize <= (touch ? 2 : 0)}
+                disabled={rowSize <= 0}
                 onClick={() => setRowSize(rowSize - 1)}
               >
                 {minus}
               </ChromeButton>
-              <Lcd label="ROWS" size={touch ? 19 : 16} value={`${rowH} px`} />
+              <Lcd label="ROWS" size={16} value={`${rowH} px`} />
               <ChromeButton
                 className="small"
                 aria-label="Bigger rows"
@@ -1625,7 +1622,7 @@ export function PianoGrid({
                 }
               >
                 <span className="pl-lcd-l">LENGTH ▾</span>
-                <span className="pl-lcd-v" style={{ fontSize: touch ? 19 : 16 }}>
+                <span className="pl-lcd-v" style={{ fontSize: 16 }}>
                   {barsText(bars)}
                 </span>
               </button>
@@ -1642,367 +1639,378 @@ export function PianoGrid({
         </div>
       )}
 
-      {/* EDIT: tools | SNAP | QUANTIZE + strength | SWING | HUMAN FEEL */}
-      {showEdit && (
-        <div className={`pgr-sec${folded(0) ? ' folded' : ''}`}>
-          {foldBtn(0)}
-          {!folded(0) && (
-            <>
-              <span className="pgr-grp" role="radiogroup" aria-label="Tool">
-                {TOOLS.map(([t, label, , hint]) => (
-                  <ChromeButton key={t} on={tool === t} onClick={() => setTool(t)} data-hint={hint}>
-                    {label}
-                  </ChromeButton>
-                ))}
-              </span>
-              <button
-                className="pl-lcd bg-lcd lcd-btn pgr-snap"
-                aria-label="Snap"
-                data-hint="SNAP: where notes land (Off, Bar, Beat, 1/4, 1/8, 1/16 and triplets; triplet lines are teal)."
-                onClick={(e) =>
-                  openMenu(
-                    e.currentTarget,
-                    SNAP_VALUES.map((s) => ({ label: s, checked: s === snap, action: () => setSnap(s) })),
-                  )
-                }
-              >
-                <span className="pl-lcd-l">SNAP ▾</span>
-                <span className="pl-lcd-v" style={{ fontSize: 16 }}>
-                  {snap}
-                </span>
-              </button>
-              <ChromeButton
-                className="go"
-                onClick={() => void quantizeCmd()}
-                data-hint={withKey(
-                  'QUANTIZE: snap the selected notes (or all) to the grid, by the strength.',
-                  'quantize',
-                )}
-              >
-                QUANTIZE
-              </ChromeButton>
-              {stepper(
-                'Quantize strength',
-                `${strength}%`,
-                () => setStrength(Math.max(10, strength - 10)),
-                () => setStrength(Math.min(100, strength + 10)),
-              )}
-              <ToggleChip
-                label="Swing"
-                tone="feel"
-                on={track.groove.swingOn}
-                hint="SWING: delays every second 16th for a laid-back groove (same as BEAT GRID)."
-                onToggle={() =>
-                  store.edit(`Turn ${track.name} swing ${track.groove.swingOn ? 'off' : 'on'}`, (d) => {
-                    d.tracks[ti]!.groove.swingOn = !d.tracks[ti]!.groove.swingOn;
-                  })
-                }
-              />
-              {stepper(
-                'Swing',
-                `${track.groove.swing}%`,
-                () => stepGroove('swing', -5),
-                () => stepGroove('swing', 5),
-              )}
-              <ToggleChip
-                label="Human Feel"
-                tone="feel"
-                on={track.groove.humanOn}
-                hint="HUMAN FEEL: small random timing and velocity changes, like a real player."
-                onToggle={() =>
-                  store.edit(`Turn ${track.name} Human Feel ${track.groove.humanOn ? 'off' : 'on'}`, (d) => {
-                    d.tracks[ti]!.groove.humanOn = !d.tracks[ti]!.groove.humanOn;
-                  })
-                }
-              />
-              {stepper(
-                'Human Feel',
-                `${track.groove.human}%`,
-                () => stepGroove('human', -5),
-                () => stepGroove('human', 5),
-              )}
-            </>
-          )}
-        </div>
-      )}
-
-      {/* KEY: ROOT | scales | also allow | NOTES KEY */}
-      {showKey && (
-        <div
-          className={`pgr-sec${folded(2) ? ' folded' : ''}`}
-          data-hint={keyHint + (f.useSongKey ? ' Root from the NOTES key.' : '') + ' Drums are never forced.'}
-        >
-          {foldBtn(2)}
-          {!folded(2) && (
-            <>
-              <button
-                className="pl-lcd bg-lcd lcd-btn"
-                aria-label="Force to Key root"
-                data-hint="FORCE TO KEY root note. Notes move to the nearest note of this key and scale."
-                onClick={(e) =>
-                  openMenu(
-                    e.currentTarget,
-                    NOTE_NAMES.map((n, i) => ({
-                      label: n,
-                      checked: i === lockRoot,
-                      action: () =>
-                        setFtk(`Force to Key root ${n}`, (x) => {
-                          x.root = i;
-                          x.useSongKey = false;
-                        }),
-                    })),
-                  )
-                }
-              >
-                <span className="pl-lcd-l">ROOT ▾</span>
-                <span className="pl-lcd-v" style={{ fontSize: 16 }}>
-                  {NOTE_NAMES[lockRoot]}
-                </span>
-              </button>
-              <span className="pgr-grp" role="radiogroup" aria-label="Force to Key scale">
-                {SCALES.map(([v, l]) => (
-                  <ChromeButton
-                    key={v}
-                    on={f.scale === v}
-                    onClick={() => setFtk(`Force to Key ${l}`, (x) => void (x.scale = v))}
-                  >
-                    {l}
-                  </ChromeButton>
-                ))}
-              </span>
-              {chordTones && (
-                <span className="pgr-grp">
-                  {(['allow2', 'allow6', 'allow7'] as const).map((k, i) => (
-                    <ChromeButton
-                      key={k}
-                      on={f[k]}
-                      data-hint={`Chord Tones: also allow the ${['2nd', '6th', '7th'][i]}.`}
-                      onClick={() => setFtk(`Allow ${['2nd', '6th', '7th'][i]}`, (x) => void (x[k] = !x[k]))}
-                    >
-                      {['2nd', '6th', '7th'][i]}
+      {/* the sections; folded ones line up side by side in one row (John 2026-12-12) */}
+      <div className="pgr-secs">
+        {/* EDIT: tools | SNAP | QUANTIZE + strength | SWING | HUMAN FEEL */}
+        {showEdit && (
+          <div className={`pgr-sec${folded(0) ? ' folded' : ''}`}>
+            {foldBtn(0)}
+            {!folded(0) && (
+              <>
+                <span className="pgr-grp" role="radiogroup" aria-label="Tool">
+                  {TOOLS.map(([t, label, , hint]) => (
+                    <ChromeButton key={t} on={tool === t} onClick={() => setTool(t)} data-hint={hint}>
+                      {label}
                     </ChromeButton>
                   ))}
                 </span>
-              )}
-              <ChromeButton
-                on={f.useSongKey}
-                data-hint={`Use the song key from NOTES (${keyName(song.notebook.key)}) as the root.`}
-                onClick={() =>
-                  setFtk('Force to Key follows the NOTES key', (x) => void (x.useSongKey = true))
-                }
-              >
-                NOTES KEY
-              </ChromeButton>
-            </>
-          )}
-        </div>
-      )}
-
-      {/* CHORDS: type them | each chord | PLACE, then the parsed chips */}
-      {showChords && (
-        <div className={`pgr-sec chords${folded(3) ? ' folded' : ''}`}>
-          {foldBtn(3)}
-          {!folded(3) && (
-            <>
-              <input
-                className="input pgr-chordin"
-                value={chordText}
-                placeholder="e.g. F-Dm-Am7-Asus4-"
-                aria-label="Chords to place"
-                data-hint="Type chords like F-Dm-Am7-Asus4- (separate with - space , or |). Enter places them."
-                onChange={(e) => setChordText(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') placeChords();
-                  if (e.key === 'Escape') e.currentTarget.blur();
-                }}
-              />
-              <span className="pgr-grp" role="radiogroup" aria-label="Each chord">
-                {CHORD_EACH.map(([b, l]) => (
-                  <ChromeButton
-                    key={b}
-                    on={chordBeats === b}
-                    onClick={() => setChordBeats(b)}
-                    data-hint="Each chord lasts this long."
-                  >
-                    {l}
-                  </ChromeButton>
-                ))}
-              </span>
-              <ChromeButton
-                className="go"
-                onClick={placeChords}
-                data-hint="PLACE: write the chords' notes onto this track and their names onto the chord lane."
-              >
-                PLACE CHORDS
-              </ChromeButton>
-            </>
-          )}
-        </div>
-      )}
-      {showChords && !folded(3) && chips.length > 0 && (
-        <div className="pgr-chips">
-          {chips.map(({ t, c }, i) => (
-            <span key={i} className={`pgr-chip${c ? '' : ' bad'}`}>
-              {c ? `${t} = ${c.pitches.map((p) => NOTE_NAMES[p % 12]).join(' ')}` : `${t} ?`}
-            </span>
-          ))}
-        </div>
-      )}
-      {showBuilder && !folded(3) && (
-        <>
-          <div className="pgr-sec">
-            <span className="pgr-label">BUILD CHORD</span>
-            <span className="pgr-grp">
-              {NOTE_NAMES.map((n, i) => (
-                <ChromeButton
-                  key={n}
-                  className="small"
-                  on={builderRoot === i}
-                  onClick={() => setBuilderRoot(i)}
-                  data-hint={`Chord builder: root ${n}.`}
+                <button
+                  className="pl-lcd bg-lcd lcd-btn pgr-snap"
+                  aria-label="Snap"
+                  data-hint="SNAP: where notes land (Off, Bar, Beat, 1/4, 1/8, 1/16 and triplets; triplet lines are teal)."
+                  onClick={(e) =>
+                    openMenu(
+                      e.currentTarget,
+                      SNAP_VALUES.map((s) => ({ label: s, checked: s === snap, action: () => setSnap(s) })),
+                    )
+                  }
                 >
-                  {n}
-                </ChromeButton>
-              ))}
-            </span>
-          </div>
-          <div className="pgr-sec">
-            <span className="pgr-label" />
-            <span className="pgr-grp">
-              {B_TYPES.map((t) => (
+                  <span className="pl-lcd-l">SNAP ▾</span>
+                  <span className="pl-lcd-v" style={{ fontSize: 16 }}>
+                    {snap}
+                  </span>
+                </button>
                 <ChromeButton
-                  key={t || 'maj'}
-                  className="small"
-                  onClick={() => addChord(NOTE_NAMES[builderRoot] + t)}
-                  data-hint="Add this chord to the list."
+                  className="go"
+                  onClick={() => void quantizeCmd()}
+                  data-hint={withKey(
+                    'QUANTIZE: snap the selected notes (or all) to the grid, by the strength.',
+                    'quantize',
+                  )}
                 >
-                  {t || 'maj'}
+                  QUANTIZE
                 </ChromeButton>
-              ))}
-              <ChromeButton
-                className="small"
-                onClick={() => addChord(NOTE_NAMES[builderRoot]!)}
-                data-hint="Add the root as a major chord."
-              >
-                ADD
-              </ChromeButton>
-              <ChromeButton
-                className="small"
-                aria-label="Remove the last chord"
-                onClick={removeLastChord}
-                data-hint="Remove the last chord."
-              >
-                ⌫
-              </ChromeButton>
-            </span>
+                {stepper(
+                  'Quantize strength',
+                  `${strength}%`,
+                  () => setStrength(Math.max(10, strength - 10)),
+                  () => setStrength(Math.min(100, strength + 10)),
+                )}
+                <ToggleChip
+                  label="Swing"
+                  tone="feel"
+                  on={track.groove.swingOn}
+                  hint="SWING: delays every second 16th for a laid-back groove (same as BEAT GRID)."
+                  onToggle={() =>
+                    store.edit(`Turn ${track.name} swing ${track.groove.swingOn ? 'off' : 'on'}`, (d) => {
+                      d.tracks[ti]!.groove.swingOn = !d.tracks[ti]!.groove.swingOn;
+                    })
+                  }
+                />
+                {stepper(
+                  'Swing',
+                  `${track.groove.swing}%`,
+                  () => stepGroove('swing', -5),
+                  () => stepGroove('swing', 5),
+                )}
+                <ToggleChip
+                  label="Human Feel"
+                  tone="feel"
+                  on={track.groove.humanOn}
+                  hint="HUMAN FEEL: small random timing and velocity changes, like a real player."
+                  onToggle={() =>
+                    store.edit(
+                      `Turn ${track.name} Human Feel ${track.groove.humanOn ? 'off' : 'on'}`,
+                      (d) => {
+                        d.tracks[ti]!.groove.humanOn = !d.tracks[ti]!.groove.humanOn;
+                      },
+                    )
+                  }
+                />
+                {stepper(
+                  'Human Feel',
+                  `${track.groove.human}%`,
+                  () => stepGroove('human', -5),
+                  () => stepGroove('human', 5),
+                )}
+              </>
+            )}
           </div>
-        </>
-      )}
+        )}
 
-      {/* TRANSPOSE: track / all | Oct− −1 +1 Oct+ | amount | Reset */}
-      {showTranspose && (
-        <div
-          className={`pgr-sec${folded(4) ? ' folded' : ''}`}
-          data-hint={
-            transposeAll
-              ? 'Transpose All moves every pitched track in this Pattern together. Drum kits and drum tracks are skipped automatically.'
-              : `Moves only ${track.name}. Drum kits and drum tracks are never transposed. Chord names follow.`
-          }
-        >
-          {foldBtn(4)}
-          {!folded(4) && (
-            <>
-              <span className="pgr-grp" role="radiogroup" aria-label="Transpose what">
-                <ChromeButton on={!transposeAll} onClick={() => setTransposeAll(false)}>
-                  Transpose · Track
+        {/* KEY: ROOT | scales | also allow | NOTES KEY */}
+        {showKey && (
+          <div
+            className={`pgr-sec${folded(2) ? ' folded' : ''}`}
+            data-hint={
+              keyHint + (f.useSongKey ? ' Root from the NOTES key.' : '') + ' Drums are never forced.'
+            }
+          >
+            {foldBtn(2)}
+            {!folded(2) && (
+              <>
+                <button
+                  className="pl-lcd bg-lcd lcd-btn"
+                  aria-label="Force to Key root"
+                  data-hint="FORCE TO KEY root note. Notes move to the nearest note of this key and scale."
+                  onClick={(e) =>
+                    openMenu(
+                      e.currentTarget,
+                      NOTE_NAMES.map((n, i) => ({
+                        label: n,
+                        checked: i === lockRoot,
+                        action: () =>
+                          setFtk(`Force to Key root ${n}`, (x) => {
+                            x.root = i;
+                            x.useSongKey = false;
+                          }),
+                      })),
+                    )
+                  }
+                >
+                  <span className="pl-lcd-l">ROOT ▾</span>
+                  <span className="pl-lcd-v" style={{ fontSize: 16 }}>
+                    {NOTE_NAMES[lockRoot]}
+                  </span>
+                </button>
+                <span className="pgr-grp" role="radiogroup" aria-label="Force to Key scale">
+                  {SCALES.map(([v, l]) => (
+                    <ChromeButton
+                      key={v}
+                      on={f.scale === v}
+                      onClick={() => setFtk(`Force to Key ${l}`, (x) => void (x.scale = v))}
+                    >
+                      {l}
+                    </ChromeButton>
+                  ))}
+                </span>
+                {chordTones && (
+                  <span className="pgr-grp">
+                    {(['allow2', 'allow6', 'allow7'] as const).map((k, i) => (
+                      <ChromeButton
+                        key={k}
+                        on={f[k]}
+                        data-hint={`Chord Tones: also allow the ${['2nd', '6th', '7th'][i]}.`}
+                        onClick={() =>
+                          setFtk(`Allow ${['2nd', '6th', '7th'][i]}`, (x) => void (x[k] = !x[k]))
+                        }
+                      >
+                        {['2nd', '6th', '7th'][i]}
+                      </ChromeButton>
+                    ))}
+                  </span>
+                )}
+                <ChromeButton
+                  on={f.useSongKey}
+                  data-hint={`Use the song key from NOTES (${keyName(song.notebook.key)}) as the root.`}
+                  onClick={() =>
+                    setFtk('Force to Key follows the NOTES key', (x) => void (x.useSongKey = true))
+                  }
+                >
+                  NOTES KEY
                 </ChromeButton>
-                <ChromeButton on={transposeAll} onClick={() => setTransposeAll(true)}>
-                  Transpose All
+              </>
+            )}
+          </div>
+        )}
+
+        {/* CHORDS: type them | each chord | PLACE, then the parsed chips */}
+        {showChords && (
+          <div className={`pgr-sec chords${folded(3) ? ' folded' : ''}`}>
+            {foldBtn(3)}
+            {!folded(3) && (
+              <>
+                <input
+                  className="input pgr-chordin"
+                  value={chordText}
+                  placeholder="e.g. F-Dm-Am7-Asus4-"
+                  aria-label="Chords to place"
+                  data-hint="Type chords like F-Dm-Am7-Asus4- (separate with - space , or |). Enter places them."
+                  onChange={(e) => setChordText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') placeChords();
+                    if (e.key === 'Escape') e.currentTarget.blur();
+                  }}
+                />
+                <span className="pgr-grp" role="radiogroup" aria-label="Each chord">
+                  {CHORD_EACH.map(([b, l]) => (
+                    <ChromeButton
+                      key={b}
+                      on={chordBeats === b}
+                      onClick={() => setChordBeats(b)}
+                      data-hint="Each chord lasts this long."
+                    >
+                      {l}
+                    </ChromeButton>
+                  ))}
+                </span>
+                <ChromeButton
+                  className="go"
+                  onClick={placeChords}
+                  data-hint="PLACE: write the chords' notes onto this track and their names onto the chord lane."
+                >
+                  PLACE CHORDS
                 </ChromeButton>
+              </>
+            )}
+          </div>
+        )}
+        {showChords && !folded(3) && chips.length > 0 && (
+          <div className="pgr-chips">
+            {chips.map(({ t, c }, i) => (
+              <span key={i} className={`pgr-chip${c ? '' : ' bad'}`}>
+                {c ? `${t} = ${c.pitches.map((p) => NOTE_NAMES[p % 12]).join(' ')}` : `${t} ?`}
               </span>
+            ))}
+          </div>
+        )}
+        {showBuilder && !folded(3) && (
+          <>
+            <div className="pgr-sec">
+              <span className="pgr-label">BUILD CHORD</span>
               <span className="pgr-grp">
-                {(
-                  [
-                    [-12, `Oct ${minus}`],
-                    [-1, `${minus}1`],
-                    [1, '+1'],
-                    [12, 'Oct +'],
-                  ] as const
-                ).map(([dd, l]) => (
-                  <ChromeButton key={dd} onClick={() => transpose(dd)}>
-                    {l}
+                {NOTE_NAMES.map((n, i) => (
+                  <ChromeButton
+                    key={n}
+                    className="small"
+                    on={builderRoot === i}
+                    onClick={() => setBuilderRoot(i)}
+                    data-hint={`Chord builder: root ${n}.`}
+                  >
+                    {n}
                   </ChromeButton>
                 ))}
               </span>
-              <Lcd label="TRANSPOSE" value={signedSemis(tTotal)} size={touch ? 19 : 16} />
-              <ChromeButton
-                className="small"
-                data-hint="Back to the original pitch."
-                onClick={() =>
-                  store.edit(transposeAll ? 'Reset Transpose All' : `Reset transpose of ${track.name}`, (d) =>
-                    resetTranspose(d as Song, bi, transposeAll ? null : track.id),
-                  )
-                }
-              >
-                Reset
-              </ChromeButton>
-            </>
-          )}
-        </div>
-      )}
+            </div>
+            <div className="pgr-sec">
+              <span className="pgr-label" />
+              <span className="pgr-grp">
+                {B_TYPES.map((t) => (
+                  <ChromeButton
+                    key={t || 'maj'}
+                    className="small"
+                    onClick={() => addChord(NOTE_NAMES[builderRoot] + t)}
+                    data-hint="Add this chord to the list."
+                  >
+                    {t || 'maj'}
+                  </ChromeButton>
+                ))}
+                <ChromeButton
+                  className="small"
+                  onClick={() => addChord(NOTE_NAMES[builderRoot]!)}
+                  data-hint="Add the root as a major chord."
+                >
+                  ADD
+                </ChromeButton>
+                <ChromeButton
+                  className="small"
+                  aria-label="Remove the last chord"
+                  onClick={removeLastChord}
+                  data-hint="Remove the last chord."
+                >
+                  ⌫
+                </ChromeButton>
+              </span>
+            </div>
+          </>
+        )}
 
-      {/* ARP */}
-      {showArp && (
-        <div className={`pgr-sec${folded(5) ? ' folded' : ''}`}>
-          {foldBtn(5)}
-          {!folded(5) && (
-            <>
-              <ToggleChip
-                label="Arp"
-                tone="feel"
-                on={a.on}
-                hint="ARP: held notes and chords play as a pattern (pitched tracks only)."
-                onToggle={() => setArp('on', !a.on, a.on ? 'Arp off' : 'Arp on')}
-              />
-              {stepper(
-                'Arp mode',
-                ARP_MODES[a.mode]!,
-                () => stepArp(0, -1),
-                () => stepArp(0, 1),
-                'MODE',
-              )}
-              {stepper(
-                'Arp rate',
-                ARP_RATES[a.rate]!,
-                () => stepArp(1, -1),
-                () => stepArp(1, 1),
-                'RATE',
-              )}
-              {stepper(
-                'Arp octaves',
-                a.octaves,
-                () => stepArp(2, -1),
-                () => stepArp(2, 1),
-                'OCTAVES',
-              )}
-              {stepper(
-                'Arp gate',
-                `${a.gate}%`,
-                () => stepArp(3, -1),
-                () => stepArp(3, 1),
-                'GATE',
-              )}
-              <ToggleChip
-                label="Latch"
-                tone="feel"
-                on={a.latch}
-                hint="LATCH: a chord keeps playing until the next chord."
-                onToggle={() => setArp('latch', !a.latch, a.latch ? 'Arp latch off' : 'Arp latch on')}
-              />
-            </>
-          )}
-        </div>
-      )}
+        {/* TRANSPOSE: track / all | Oct− −1 +1 Oct+ | amount | Reset */}
+        {showTranspose && (
+          <div
+            className={`pgr-sec${folded(4) ? ' folded' : ''}`}
+            data-hint={
+              transposeAll
+                ? 'Transpose All moves every pitched track in this Pattern together. Drum kits and drum tracks are skipped automatically.'
+                : `Moves only ${track.name}. Drum kits and drum tracks are never transposed. Chord names follow.`
+            }
+          >
+            {foldBtn(4)}
+            {!folded(4) && (
+              <>
+                <span className="pgr-grp" role="radiogroup" aria-label="Transpose what">
+                  <ChromeButton on={!transposeAll} onClick={() => setTransposeAll(false)}>
+                    Transpose · Track
+                  </ChromeButton>
+                  <ChromeButton on={transposeAll} onClick={() => setTransposeAll(true)}>
+                    Transpose All
+                  </ChromeButton>
+                </span>
+                <span className="pgr-grp">
+                  {(
+                    [
+                      [-12, `Oct ${minus}`],
+                      [-1, `${minus}1`],
+                      [1, '+1'],
+                      [12, 'Oct +'],
+                    ] as const
+                  ).map(([dd, l]) => (
+                    <ChromeButton key={dd} onClick={() => transpose(dd)}>
+                      {l}
+                    </ChromeButton>
+                  ))}
+                </span>
+                <Lcd label="TRANSPOSE" value={signedSemis(tTotal)} size={16} />
+                <ChromeButton
+                  className="small"
+                  data-hint="Back to the original pitch."
+                  onClick={() =>
+                    store.edit(
+                      transposeAll ? 'Reset Transpose All' : `Reset transpose of ${track.name}`,
+                      (d) => resetTranspose(d as Song, bi, transposeAll ? null : track.id),
+                    )
+                  }
+                >
+                  Reset
+                </ChromeButton>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* ARP */}
+        {showArp && (
+          <div className={`pgr-sec${folded(5) ? ' folded' : ''}`}>
+            {foldBtn(5)}
+            {!folded(5) && (
+              <>
+                <ToggleChip
+                  label="Arp"
+                  tone="feel"
+                  on={a.on}
+                  hint="ARP: held notes and chords play as a pattern (pitched tracks only)."
+                  onToggle={() => setArp('on', !a.on, a.on ? 'Arp off' : 'Arp on')}
+                />
+                {stepper(
+                  'Arp mode',
+                  ARP_MODES[a.mode]!,
+                  () => stepArp(0, -1),
+                  () => stepArp(0, 1),
+                  'MODE',
+                )}
+                {stepper(
+                  'Arp rate',
+                  ARP_RATES[a.rate]!,
+                  () => stepArp(1, -1),
+                  () => stepArp(1, 1),
+                  'RATE',
+                )}
+                {stepper(
+                  'Arp octaves',
+                  a.octaves,
+                  () => stepArp(2, -1),
+                  () => stepArp(2, 1),
+                  'OCTAVES',
+                )}
+                {stepper(
+                  'Arp gate',
+                  `${a.gate}%`,
+                  () => stepArp(3, -1),
+                  () => stepArp(3, 1),
+                  'GATE',
+                )}
+                <ToggleChip
+                  label="Latch"
+                  tone="feel"
+                  on={a.latch}
+                  hint="LATCH: a chord keeps playing until the next chord."
+                  onToggle={() => setArp('latch', !a.latch, a.latch ? 'Arp latch off' : 'Arp latch on')}
+                />
+              </>
+            )}
+          </div>
+        )}
+      </div>
 
       {/* the note grid */}
       <div className="pgr-box" ref={boxRef} style={{ height: size.h }}>

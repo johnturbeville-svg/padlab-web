@@ -242,5 +242,17 @@ now come in on their own muted rows ("Kick · Track 1") instead of playing on to
 2003–2004 needed their step-sequencer dots, playlist cells and 20-byte notes read, and FL 24–25 playlist records are 80
 bytes; the other 7 hold no notes. All read back unchanged through the five project exports.
 **Readability check** (2026-12-12): tests/e2e/readability.spec.ts walks all ten screens in touch mode at the Latitude size
-and fails on text under 14 px, grey text dimmer than #C4C8CE, LCD captions that wrap, or touch targets under 44 px
-(LIVE PADS' kit and note pads, which fill the screen, and links in running text are allowed).
+and a folding phone's (840×760) and fails on text under 14 px, grey text dimmer than #C4C8CE, LCD captions that wrap, or
+controls under 24 px (LIVE PADS' kit and note pads, which fill the screen, and links in running text are allowed).
+
+## Workspace first (John 2026-12-12, from a Galaxy Z Fold)
+Buttons hug their words instead of a 44 px box: 32 px tall (36 in Touch Mode), − / + 28 px, text still 14 px and up.
+Touch Mode no longer makes anything bigger; it only adds the action bar. The header fits one row at 1280 wide and two on a
+Fold; the screen tabs stay on one row (they slide sideways on a phone). BEAT GRID: the track strips give way on narrow
+screens (no volume knob under 270 px, it is on MIXER and EDIT SOUND), pads shrink to 30 px — bigger than the − / +
+buttons — so 16 pads fit an open Fold; HIDE TOP (new) folds SHOWING / PAD ZOOM / LENGTH / RES and the Pattern name, and
+sits beside HIDE PANELS; with nothing below the pads they fill the screen down to the bar. PIANO GRID: folded sections line
+up side by side in one row. MIXER: EQ / KNOBS / INSERTS fold buttons stay together. **FL Studio export:** every channel is
+FLEX with a General Midi Library preset — all drums Drum Analog Kit, every GM sound its GM preset (Bass Guitar = Electric
+Finger Bass); the FLEX state comes from John's own projects (24 presets with their own settings; the rest borrow settings
+from their GM family). The version tag was written as UTF-16, so FL read "2" and showed every name as "F": now ASCII.

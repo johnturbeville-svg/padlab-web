@@ -345,7 +345,7 @@ function Shell() {
         >
           <Nameplate />
         </button>
-        <VrfxBadge size={touch.on ? 52 : 70} />
+        <VrfxBadge />
         <div className="transport">
           <PlayButton onPlay={() => void play()} />
           <ChromeButton onClick={stop} data-testid="stop" data-hint={withKey('STOP.', 'play')}>
@@ -372,7 +372,7 @@ function Shell() {
             onClick={() => setPlayMode(playMode === 'song' ? 'block' : 'song')}
             data-hint="PATTERN loops the current Pattern. SONG plays the song from the start."
           >
-            {playMode === 'song' ? 'SONG' : 'PATTERN'}
+            <Stable text={playMode === 'song' ? 'SONG' : 'PATTERN'} alt={['SONG', 'PATTERN']} />
           </ChromeButton>
           <ChromeButton
             on={metronome}
@@ -383,7 +383,7 @@ function Shell() {
             }
             data-hint="Metronome click on every beat, louder on beat 1."
           >
-            CLICK {metronome ? 'ON' : 'OFF'}
+            <Stable text={`CLICK ${metronome ? 'ON' : 'OFF'}`} alt={['CLICK ON', 'CLICK OFF']} />
           </ChromeButton>
           <ChromeButton
             on={countIn}
@@ -393,7 +393,7 @@ function Shell() {
             }}
             data-hint="Count-in: one bar of clicks, 4-3-2-1, before playback starts."
           >
-            COUNT-IN {countIn ? 'ON' : 'OFF'}
+            <Stable text={`COUNT-IN ${countIn ? 'ON' : 'OFF'}`} alt={['COUNT-IN ON', 'COUNT-IN OFF']} />
           </ChromeButton>
           <ChromeButton
             onClick={(e) => openFileMenu(e.currentTarget, say, go)}
@@ -637,7 +637,7 @@ function Shell() {
           <ChromeButton
             on={touch.on}
             onClick={() => touch.setSetting(nextTouch[touch.setting])}
-            data-hint="Touch Mode: bigger controls and the on-screen action bar. AUTO turns it on when there is no mouse or trackpad."
+            data-hint="Touch Mode: the on-screen action bar (UNDO, COPY, PASTE, SHIFT…). AUTO turns it on when there is no mouse or trackpad."
           >
             TOUCH: {touch.setting.toUpperCase()}
             {touch.setting === 'auto' ? (touch.on ? ' (ON)' : ' (OFF)') : ''}
@@ -661,6 +661,20 @@ function Shell() {
         </div>
       </footer>
     </div>
+  );
+}
+
+/** A label as wide as its widest wording, so ON / OFF never reflows the header (a row jumping under the finger). */
+function Stable({ text, alt }: { text: string; alt: string[] }) {
+  return (
+    <span className="stable">
+      <span>{text}</span>
+      {alt.map((a) => (
+        <span key={a} aria-hidden="true">
+          {a}
+        </span>
+      ))}
+    </span>
   );
 }
 

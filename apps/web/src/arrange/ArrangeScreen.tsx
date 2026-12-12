@@ -222,16 +222,16 @@ export function ArrangeScreen({
   };
 
   // ---------- geometry ----------
-  const NAME_W = touch ? 176 : 132;
+  const NAME_W = 132; // one size for touch too: the timeline gets the room (John 2026-12-12)
   const bb = barBeats(song);
   const visBars = ZOOM_BARS[zoom]!;
   const total = Math.max(visBars, timelineBars(song));
   const barW = timeW / visBars;
   const W = total * barW;
-  const blockH = touch ? 56 : 44,
-    audioH = touch ? 88 : 64,
-    takeH = touch ? 48 : 36,
-    autoH = touch ? 56 : 46;
+  const blockH = 44,
+    audioH = 64,
+    takeH = 36,
+    autoH = 46;
   const unit = snap === 'bar' ? 1 : snap === 'beat' ? 1 / bb : 0;
   const snapR = (b: number) => (unit ? Math.round(b / unit) * unit : b);
   const snapD = (b: number) => (unit ? Math.floor(b / unit + 1e-9) * unit : b);
@@ -1838,15 +1838,7 @@ export function ArrangeScreen({
           <polygon points={`${line} ${W},${h} 0,${h}`} fill="rgba(124,224,255,.14)" />
           <polyline points={line} fill="none" stroke="#7CE0FF" strokeWidth="3" />
           {a.points.map(([b, v], pi) => (
-            <circle
-              key={pi}
-              cx={x(b)}
-              cy={y(v)}
-              r={touch ? 9 : 6}
-              fill="#fff"
-              stroke="#7CE0FF"
-              strokeWidth="2"
-            />
+            <circle key={pi} cx={x(b)} cy={y(v)} r={6} fill="#fff" stroke="#7CE0FF" strokeWidth="2" />
           ))}
         </svg>
       );
