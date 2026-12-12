@@ -97,7 +97,9 @@ test('a Kit Samples folder: its pieces play the kits, are kept after a reload, F
 
 test('CHOOSE FILES… (tablets): named one-shots like Kick_001.wav become kit pieces', async ({ page }) => {
   await page.goto('/');
+  await expect(page.getByTestId('play')).toBeVisible(); // F8 only works once the app is up
   await page.keyboard.press('F8');
+  await expect(page.getByTestId('kit-samples')).toBeVisible();
   const wav = Buffer.alloc(44 + 960);
   wav.write('RIFF', 0);
   wav.writeUInt32LE(36 + 960, 4);
