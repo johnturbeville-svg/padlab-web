@@ -47,12 +47,11 @@ import {
   describeOpenError,
   loadSong,
   newSongLoaded,
-  openBytes,
-  openFromDevice,
   quickSave,
   restoreCurrentFile,
   saveToDevice,
 } from './vault/session';
+import { ImportReport, importMidiFile, openAny, openFileMenu, openNamed, useFileDrop } from './vault/files';
 import { ensureEngine, getEngine, readCountIn, songCursor, useEngineStatus, writeCountIn } from './transport';
 import { recNote, setRecording, useRecState } from './arrange/recorder';
 
@@ -135,13 +134,7 @@ function Shell() {
   // The installed app opened with a .padlab file ("Open with PADLAB").
   useEffect(() => {
     onLaunchFile((name, bytes) => {
-      try {
-        const r = openBytes(name, bytes);
-        setScreen('build');
-        say(`Opened “${r.title}”.`);
-      } catch (e) {
-        say(describeOpenError(e));
-      }
+      if (openNamed(name, bytes, say)) setScreen('build');
     });
   }, [say]);
   useEffect(() => {
@@ -154,6 +147,8 @@ function Shell() {
     window.scrollTo(0, 0); // each screen starts at its top, as on Windows
     void autosaver.onScreenChange();
   }, []);
+  const toBuild = useCallback(() => go('build'), [go]);
+  const dropping = useFileDrop(say, toBuild);
   // On SONG, PLAY plays the song once it has Patterns placed.
   const hasClips = useSong((s) => s.arrange.clips.length > 0);
   useEffect(() => {
@@ -243,13 +238,12 @@ function Shell() {
       }
       if (ctrl && k === 'o') {
         e.preventDefault();
-        void openFromDevice()
-          .then((r) =>
-            say(
-              r ? `Opened “${r.title}”.${r.notes.length ? ' ' + r.notes.join(' ') : ''}` : 'Open cancelled.',
-            ),
-          )
-          .catch((err: unknown) => say(describeOpenError(err)));
+        void openAny(say);
+        return;
+      }
+      if (ctrl && e.shiftKey && k === 'i') {
+        e.preventDefault();
+        void importMidiFile(say);
         return;
       }
       if (typing) return;
@@ -357,6 +351,13 @@ function Shell() {
             data-hint="Count-in: one bar of clicks, 4-3-2-1, before playback starts."
           >
             COUNT-IN {countIn ? 'ON' : 'OFF'}
+          </ChromeButton>
+          <ChromeButton
+            onClick={(e) => openFileMenu(e.currentTarget, say, go)}
+            aria-haspopup="menu"
+            data-hint={`FILE: new song, open (any format), save, IMPORT MIDI into this song, export. Drop a file on the window to open or import it.`}
+          >
+            FILE ▾
           </ChromeButton>
         </div>
         <div className="lcds">
@@ -487,13 +488,11 @@ function Shell() {
                   .then(say)
                   .catch((e: unknown) => say(describeOpenError(e))),
             },
+            { label: 'Open a song or project…', sub: 'Ctrl+O', run: () => void openAny(say) },
             {
-              label: 'Open a song…',
-              sub: 'Ctrl+O',
-              run: () =>
-                void openFromDevice()
-                  .then((r) => r && say(`Opened “${r.title}”.`))
-                  .catch((e: unknown) => say(describeOpenError(e))),
+              label: 'Import MIDI into this song…',
+              sub: 'Ctrl+Shift+I',
+              run: () => void importMidiFile(say),
             },
             { label: 'New song (START)', sub: 'Templates, demo, recent songs', run: () => go('start') },
             { label: 'Undo', sub: 'Ctrl+Z', run: undo },
@@ -503,6 +502,12 @@ function Shell() {
       )}
       {powerUp && <PowerUp onDone={() => setPowerUp(false)} />}
       <MenuHost />
+      <ImportReport />
+      {dropping && (
+        <div className="file-drop" aria-hidden="true">
+          <span>Drop to open a song or project · a MIDI file is added to this song</span>
+        </div>
+      )}
       <MixerWindowHost touch={touch.on} />
       <SoundPickerHost />
 

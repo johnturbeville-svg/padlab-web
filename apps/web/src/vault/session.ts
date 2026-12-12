@@ -5,9 +5,11 @@
  */
 import { useSyncExternalStore } from 'react';
 import {
-  MidiFileError,
+  ImportError,
   PadlabFileError,
-  midiToSong,
+  arrangementToSong,
+  isImportable,
+  readAny,
   readPadlab,
   safeFileName,
   saveToCloud,
@@ -21,6 +23,7 @@ import {
 import { autosaver, projectFiles, store } from '../state';
 import { listQueue, listRecent, dropQueued, queueUpload, rememberRecent, type RecentSong } from './db';
 import { GoogleError, googleConnected, googleDrive } from './google';
+import { rememberedStandIn } from './importMap';
 
 // ---------------- device name and default save location (per device) ----------------
 
@@ -166,17 +169,18 @@ export function newSongLoaded(song: Song) {
 
 export interface OpenResult {
   title: string;
-  /** Notes for the person: VST3 stand-ins, MIDI import report. */
+  /** Notes for the person: VST3 stand-ins, an import report. */
   notes: string[];
+  /** Another program's file, opened as a new song (its notes are an IMPORT REPORT). */
+  imported?: boolean;
 }
 
-/** Read a chosen file: a .padlab (or song.json), or a MIDI file to import. */
+/** Read a chosen file: a .padlab (or song.json), or another program's project (MIDI, .wrk, .flp…) as a new song. */
 export function openBytes(name: string, bytes: Uint8Array, file: Partial<CurrentFile> = {}): OpenResult {
-  if (/\.midi?$/i.test(name)) {
-    const title = name.replace(/\.midi?$/i, '');
-    const { song, report } = midiToSong(bytes, title);
+  if (isImportable(name)) {
+    const { song, report } = arrangementToSong(readAny(name, bytes, rememberedStandIn));
     loadSong({ song, files: {} }, { fileName: '', where: 'new' });
-    return { title, notes: report };
+    return { title: song.meta.title, notes: report, imported: true };
   }
   const c = readPadlab(bytes);
   loadSong(c, { fileName: name, where: 'device', ...file });
@@ -202,8 +206,20 @@ export async function openFromDevice(): Promise<OpenResult | null> {
         id: 'padlab-songs',
         types: [
           {
-            description: 'PADLAB songs and MIDI files',
-            accept: { 'application/octet-stream': ['.padlab', '.mid', '.midi', '.json'] },
+            description: 'PADLAB songs, MIDI and other programs’ projects',
+            accept: {
+              'application/octet-stream': [
+                '.padlab',
+                '.json',
+                '.mid',
+                '.midi',
+                '.wrk',
+                '.flp',
+                '.dawproject',
+                '.als',
+                '.rpp',
+              ],
+            },
           },
         ],
       });
@@ -217,7 +233,7 @@ export async function openFromDevice(): Promise<OpenResult | null> {
       await remember({ id: `device:${f.name}`, fileName: f.name, where: 'device', handle });
     return res;
   }
-  const f = await chooseFile('.padlab,.mid,.midi,.json');
+  const f = await chooseFile('.padlab,.json,.mid,.midi,.wrk,.flp,.dawproject,.als,.rpp');
   if (!f) return null;
   const res = openBytes(f.name, new Uint8Array(await f.arrayBuffer()));
   if (/\.padlab$/i.test(f.name))
@@ -392,7 +408,6 @@ export async function quickSave(): Promise<string> {
 }
 
 export function describeOpenError(e: unknown): string {
-  if (e instanceof PadlabFileError || e instanceof MidiFileError || e instanceof GoogleError)
-    return e.message;
+  if (e instanceof PadlabFileError || e instanceof ImportError || e instanceof GoogleError) return e.message;
   return 'That file could not be opened.';
 }

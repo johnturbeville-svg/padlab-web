@@ -23,6 +23,7 @@ import {
   type OpenResult,
 } from '../vault/session';
 import { installApp, usePwa } from './pwa';
+import { openReport } from '../vault/files';
 
 const PAD_COLORS = ['#FF6A3D', '#FFB020', '#FFE45C', '#22D3A6', '#3AA0FF', '#8B6CFF', '#FF5FA2', '#7CE0FF'];
 const SHOW_KEY = 'padlab.showStart';
@@ -125,7 +126,8 @@ export function StartScreen({
   };
   const after = (r: OpenResult | null, screen: 'build' | 'arrange' = 'build') => {
     if (!r) return;
-    say(`Opened “${r.title}”.${r.notes.length ? ' ' + r.notes.join(' ') : ''}`);
+    if (r.imported) openReport(r.title, r.notes);
+    say(`Opened “${r.title}”.${!r.imported && r.notes.length ? ' ' + r.notes.join(' ') : ''}`);
     onDone(screen);
   };
   const guard = async (fn: () => Promise<void>) => {
@@ -238,13 +240,13 @@ export function StartScreen({
               className="big"
               onClick={() =>
                 void guard(async () => {
-                  const f = await chooseFile('.mid,.midi');
+                  const f = await chooseFile('.mid,.midi,.wrk,.flp,.dawproject,.als,.rpp');
                   if (f) after(openBytes(f.name, new Uint8Array(await f.arrayBuffer())), 'arrange');
                 })
               }
-              data-hint="Import a MIDI file: drums go to kit tracks, the rest to General MIDI tracks, laid out in SONG."
+              data-hint="A new song from a MIDI, Cakewalk (.wrk), FL Studio, Ableton, REAPER or DAWproject file: drums go to kit tracks, the rest to stand-in instruments, Patterns laid out in SONG."
             >
-              IMPORT MIDI…
+              IMPORT A PROJECT…
             </ChromeButton>
             <ChromeButton
               className="big"

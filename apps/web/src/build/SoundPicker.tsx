@@ -9,6 +9,7 @@ import { library } from '../sounds';
 import { choiceKey, instrumentChoices, instrumentFromChoice, instrumentLabel } from '../instruments';
 import { setHeart, useHearts } from '../library/hearts';
 import { preview, stopPreview } from '../library/preview';
+import { rememberStandIn } from '../vault/importMap';
 import { regroup, type Song } from '@padlab/model';
 
 export interface SoundAction {
@@ -85,6 +86,7 @@ export function SoundPickerHost() {
       if (!t.userNamed && t.kitPiece === undefined) t.name = label; // names follow the sound (yours and kit pieces stay)
       regroup(d as Song); // its family's place and colour, same undo step
     });
+    rememberStandIn(track.importSource, instrument); // the next import of that instrument gets this sound
     stopPreview();
     setPending(null);
     setOpen(null);

@@ -14,6 +14,8 @@ export * from './vault';
 export * from './notebook';
 export * from './templates';
 export * from './midi';
+export * from './importers';
+export * from './xml';
 export * from './catalog';
 export * from './build';
 export * from './guidance';

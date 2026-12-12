@@ -4244,3 +4244,22 @@ main:has(.livepads) {
   background: #3bd989;
   color: #04140b;
 }
+
+/* A file dragged over the window (FILE drop) */
+.file-drop {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: grid;
+  place-items: center;
+  border: 4px dashed var(--lcd-value);
+  background: rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+.file-drop span {
+  padding: 16px 22px;
+  border-radius: 12px;
+  background: #0b0c0e;
+  font: 800 20px var(--font-ui);
+  color: #fff;
+}

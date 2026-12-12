@@ -49,6 +49,7 @@ type Snap = 'bar' | 'beat' | 'off';
 const MINUS = '−';
 const ZOOM_BARS = [8, 16, 24, 32, 48, 64, 128, 256];
 const MARKERS = ['INTRO', 'VERSE', 'PRE-CHORUS', 'CHORUS', 'BRIDGE', 'BREAK', 'DROP', 'OUTRO'];
+const AUDIO_FILE = /\.(wav|mp3|flac|aiff?|ogg|opus|m4a)$/i;
 const MARKER_COLORS = ['#7CE0FF', '#3AA0FF', '#8B6CFF', '#FF5FA2', '#FFB020', '#22D3A6'];
 const BLOCK_COLORS = [
   '#FF6A3D',
@@ -965,7 +966,7 @@ export function ArrangeScreen({
 
   const importAudio = async (files: FileList | File[], atBar?: number, laneId?: string) => {
     for (const file of Array.from(files)) {
-      if (!/\.(wav|mp3|flac|aiff?|ogg|opus|m4a)$/i.test(file.name)) {
+      if (!AUDIO_FILE.test(file.name)) {
         setStatus(`${file.name}: not an audio file PADLAB can read.`);
         continue;
       }
@@ -1469,6 +1470,8 @@ export function ArrangeScreen({
           onScroll={onScroll}
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
+            // only audio is placed on a row; songs and MIDI go on to the window's FILE drop
+            if (![...e.dataTransfer.files].some((f) => AUDIO_FILE.test(f.name))) return;
             e.preventDefault();
             const row = (e.target as HTMLElement).closest('[data-row]') as HTMLElement | null;
             const bar = row ? snapD(at(e, row).bar) : 0;

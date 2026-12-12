@@ -277,7 +277,7 @@ describe('MIDI import (W13)', () => {
     const bad = smf([[...tempo, 0, 0xff, 0x58, 4, 0, 2, 24, 8], piano, drums]);
     const { song } = midiToSong(bad, 'Bad');
     expect(song.transport.timeSig).toEqual([4, 4]);
-    expect(song.arrange.clips.map((c) => c.startBar)).toEqual([0, 4]);
+    expect(song.arrange.clips.map((c) => c.startBar)).toEqual([0]);
   });
   it('parses notes, tempo and programs', () => {
     const m = parseMidi(file);
@@ -286,7 +286,7 @@ describe('MIDI import (W13)', () => {
     expect(m.notes.find((n) => n.pitch === 64)!.start).toBe(16);
     expect(m.names.get(0)).toBe('Grand');
   });
-  it('becomes a song with kit tracks, a GM track and 4-bar Patterns in SONG', () => {
+  it('becomes a song with kit tracks, a GM track and 8-bar Patterns in SONG', () => {
     const { song, report } = midiToSong(file, 'Imported');
     expect(song.transport.bpm).toBe(120);
     expect(song.tracks.map((t) => t.name)).toEqual([
@@ -298,12 +298,13 @@ describe('MIDI import (W13)', () => {
       'Cowbell', // family order: drums first
       'Grand',
     ]);
-    expect(song.blocks).toHaveLength(2);
-    expect(song.arrange.clips.map((c) => c.startBar)).toEqual([0, 4]);
+    expect(song.blocks).toHaveLength(1); // 5 bars fit one 8-bar section (Windows: markers, else 8 bars)
+    expect(song.arrange.clips.map((c) => [c.startBar, c.lengthBars])).toEqual([[0, 5]]);
     const p1 = song.blocks[0]!;
     expect(p1.parts.find((p) => p.trackId === 't1')!.steps.map((s) => s.i)).toEqual([0]);
     expect(p1.parts.find((p) => p.trackId === 't2')!.steps.map((s) => s.i)).toEqual([4]);
-    expect(song.blocks[1]!.parts[0]!.notes[0]).toMatchObject({ pitch: 64, start: 0 });
+    const grand = song.tracks.find((t) => t.name === 'Grand')!;
+    expect(p1.parts.find((p) => p.trackId === grand.id)!.notes.at(-1)).toMatchObject({ pitch: 64, start: 16 });
     expect(report.join(' ')).toMatch(/5 notes/);
   });
   it('refuses files that are not MIDI', () => {

@@ -103,13 +103,15 @@ test('import a MIDI file', async ({ page }) => {
   const body = [0x4d, 0x54, 0x72, 0x6b, 0, 0, 0, trk.length, ...trk];
   const [chooser] = await Promise.all([
     page.waitForEvent('filechooser'),
-    page.getByRole('button', { name: 'IMPORT MIDI…' }).click(),
+    page.getByRole('button', { name: 'IMPORT A PROJECT…' }).click(),
   ]);
   await chooser.setFiles({
     name: 'Groove.mid',
     mimeType: 'audio/midi',
     buffer: Buffer.from([...head, ...body]),
   });
+  await expect(page.getByRole('dialog', { name: 'Import report' })).toContainText('3 notes at 100 BPM');
+  await page.getByRole('button', { name: 'OK' }).click();
   await expect(page.locator('.clip')).toHaveCount(1);
   await expect(page.locator('.lcds')).toContainText('100');
   await page.keyboard.press('F6');

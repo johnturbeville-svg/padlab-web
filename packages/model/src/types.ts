@@ -27,6 +27,10 @@ export interface Track {
    * real plugin again when it goes back to Windows.
    */
   originalInstrument?: Instrument;
+  /** Imported from another program ("flp:Grand Piano"): a changed stand-in is remembered under this key. */
+  importSource?: string;
+  /** The stand-in PADLAB picked on import (`instrumentSpec`). */
+  importStandIn?: string;
   pitched: boolean;
   mute: boolean;
   solo: boolean;
