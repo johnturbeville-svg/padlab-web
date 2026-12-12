@@ -44,7 +44,7 @@ match Windows.
 3. MIXER ✅ (2026-12-11, + FL items 1, 10b, see below)
 4. LIVE PADS + keyboard / MIDI + recording ✅ (2026-12-11, see below)
 5. Sounds + starter song ✅ (2026-12-11, + FL item 2, see below; EDIT SOUND and Kit Samples moved to batch 6)
-6. Files / projects
+6. Files / projects ✅ (2026-12-11, see below)
 7. NOTES desk, FINISH pro, startup
 
 ## Batch 1 done (2026-12-11)
@@ -161,6 +161,28 @@ header already says it, and it cut "Closed Hat" short). **CUT ITSELF** (FL item 
 808 / sub tracks; a new note on the track fades the one before in 3 ms (engine flag 64; mono synth presets keep their glide).
 Moved to batch 6: the EDIT SOUND panel (C17, needs per-track engine parameters), John's Kit Samples folder (File System Access),
 a `track.icon` override.
+
+## Batch 6 done (2026-12-11)
+**FILE ▾** (header, after COUNT-IN): NEW SONG…, OPEN… (Ctrl+O, every format), SAVE, SAVE AS… (Ctrl+Shift+S), IMPORT MIDI…
+(Ctrl+Shift+I), EXPORT… (F12), SAVE AS TEMPLATE…, NEW MILESTONE…, TIME MACHINE…. **Importers**
+(`packages/model/src/importers.ts`, Windows Import.*): MIDI (+ marker events), Cakewalk .WRK, FL Studio .flp, DAWproject,
+Ableton .als and REAPER .rpp fill one Arrangement; `arrangementToSong` opens it as a new song, `importInto` adds it to the open
+song after ROW 1's last clip (unused tracks of the same GM group, then family, reused; kit pieces by GM key; Markers added), one
+undo step. Patterns are cut at markers, else every 8 bars (16 at most); identical sections share a Pattern. A one-sound drum
+channel named "Kick" / "Snare" / "OH" plays that piece. Stand-ins come from instrument names; a sound picked for an imported track
+is remembered for the next import (`padlab.importMap`). An **IMPORT REPORT** says what came across. **Drag & drop** on the window:
+.mid imports into this song, .padlab opens, other projects open as a new song (audio still goes on SONG rows).
+**EXPORT** formats in Windows' order: MP3, WAV, FLAC (own lossless writer, checked bit-exact with ffmpeg), AIFF, then project files
+written next to the mix without a render: MIDI (format 1, 960 PPQ, Markers), REAPER .rpp, DAWproject. WHAT: Full Mix or
+**Stems** (a solo render per playing track, unmastered, zipped). **START**: PROJECTS (opens when there is anything to show: cards
+with tempo · key · bars · tracks, PIN keeps a song at the top, REMOVE) and + NEW PROJECT (STYLES, MOODS, 1989 MODE,
+MY TEMPLATES). **Where you left off**: screen, Pattern and track per song, recorded on save, on START and when the page hides,
+restored when the song opens again. **My Templates**: SOUNDS / SOUNDS + PATTERNS / WHOLE PROJECT, kept in the browser;
+right-click (or hold) to delete. **Time Machine**: milestones inside the .padlab (`milestones/<stamp>.json` + `index.json`, never
+pruned); RESTORE is one undo step; the last 20 autosaves stay in CLOUD › VERSION HISTORY.
+Not done (moved on): FL Studio (.flp) and Ableton (.als) *writers* — PADLAB.Web can't check the files open in those apps (Windows'
+FlpExport / DawExport source isn't in the Nov 21 copy), so EXPORT offers MIDI for them meanwhile; undo history saved in the file
+(C15); the EDIT SOUND panel (C17), John's Kit Samples folder and a chosen track icon (carried from batch 5).
 
 ## FL Studio adoptions (John, 2026-12-11, one question at a time after he shared three FL tutorials)
 Keep the PADLAB DNA and names; these FL habits come in:

@@ -55,11 +55,11 @@ export class Autosaver {
   }
 
   /**
-   * Saves if anything changed since the last save. Saves never overlap. The song is captured right now
+   * Saves if anything changed since the last save (or always, with `force`: project files changed). Saves never overlap. The song is captured right now
    * (not when the write runs), so calling this just before opening another song keeps the old one.
    */
-  saveNow(reason: string): Promise<void> {
-    if (this.store.revision === this.lastSavedRevision) return this.busy;
+  saveNow(reason: string, force = false): Promise<void> {
+    if (!force && this.store.revision === this.lastSavedRevision) return this.busy;
     const rev = this.store.revision;
     const song = this.store.get();
     const files = this.files();

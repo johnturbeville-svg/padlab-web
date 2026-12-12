@@ -132,6 +132,11 @@ export interface Song {
     device?: string;
     /** START template the song came from, e.g. "style:Pop", "mood:Late Night", "1989". */
     template?: string;
+    /** My Templates (Windows): set on a saved template … */
+    templateKind?: 'sounds' | 'patterns' | 'project';
+    templateName?: string;
+    /** … and on a song started from one. */
+    templateSource?: string;
   };
   notebook: {
     bpm: number;

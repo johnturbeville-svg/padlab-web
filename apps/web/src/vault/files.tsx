@@ -6,11 +6,32 @@
  */
 import { useEffect, useState } from 'react';
 import { ChromeButton, KEYS } from '@padlab/ui-kit';
-import { importInto, isImportable, readAny } from '@padlab/model';
+import {
+  addMilestone,
+  importInto,
+  isImportable,
+  listMilestones,
+  readAny,
+  readMilestone,
+  replaceSong,
+  templateFrom,
+  TEMPLATE_KINDS,
+  writePadlab,
+  type TemplateKind,
+} from '@padlab/model';
 import { rememberedStandIn } from './importMap';
-import { store } from '../state';
+import { autosaver, projectFiles, store } from '../state';
+import { saveTemplate } from './db';
 import { openMenu, type MenuItem } from '../menu';
-import { chooseFile, describeOpenError, openBytes, openFromDevice, quickSave, saveToDevice } from './session';
+import {
+  chooseFile,
+  currentFile,
+  describeOpenError,
+  openBytes,
+  openFromDevice,
+  quickSave,
+  saveToDevice,
+} from './session';
 
 // ---------------------------------------------------------------- IMPORT REPORT
 
@@ -142,6 +163,18 @@ export function openFileMenu(
       action: () => void importMidiFile(say),
     },
     { label: 'EXPORT…  F12', action: () => go('bounce') },
+    { sep: true },
+    {
+      label: 'SAVE AS TEMPLATE…',
+      hint: 'Keep this song’s sounds (and its Patterns, or all of it) to start new songs from: START › + NEW PROJECT › MY TEMPLATES.',
+      action: openSaveTemplate,
+    },
+    {
+      label: 'NEW MILESTONE…',
+      hint: 'Keep the whole song as it is now, inside its file, for good.',
+      action: openNewMilestone,
+    },
+    { label: 'TIME MACHINE…', hint: 'Go back to a milestone of this song.', action: openTimeMachine },
   ];
   openMenu(el, items);
 }
@@ -201,4 +234,189 @@ export function useFileDrop(say: (m: string) => void, after: () => void) {
     };
   }, [say, after]);
   return over;
+}
+
+// ---------------------------------------------------------------- My Templates, milestones, Time Machine
+
+type Dialog = 'template' | 'milestone' | 'machine';
+let showDialog: ((d: Dialog) => void) | null = null;
+export const openSaveTemplate = () => showDialog?.('template');
+export const openNewMilestone = () => showDialog?.('milestone');
+export const openTimeMachine = () => showDialog?.('machine');
+
+/** FILE > SAVE AS TEMPLATE…, NEW MILESTONE…, TIME MACHINE… (Windows MyTemplates, TimeMachine). */
+export function FileDialogs({ say }: { say: (m: string) => void }) {
+  const [d, setD] = useState<Dialog | null>(null);
+  const [name, setName] = useState('');
+  const [notes, setNotes] = useState('');
+  const [kind, setKind] = useState<TemplateKind>('sounds');
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    showDialog = (x) => {
+      const s = store.get();
+      setName(
+        x === 'template'
+          ? s.meta.title
+          : x === 'milestone'
+            ? `${s.meta.title} · ${new Date().toLocaleDateString()}`
+            : '',
+      );
+      setNotes('');
+      setD(x);
+    };
+    return () => {
+      showDialog = null;
+    };
+  }, []);
+  useEffect(() => {
+    if (!d) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setD(null);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [d]);
+  if (!d) return null;
+  const close = () => setD(null);
+  const saveTpl = async () => {
+    const t = templateFrom(store.get(), kind, name.trim() || 'My Template');
+    const bytes = writePadlab(t, kind === 'project' ? Object.fromEntries(projectFiles) : {});
+    await saveTemplate({
+      id: `tpl-${Date.now()}`,
+      name: t.meta.templateName!,
+      kind,
+      at: new Date().toISOString(),
+      bytes,
+    });
+    say(`Saved “${t.meta.templateName}” to My Templates (START › + NEW PROJECT › MY TEMPLATES).`);
+    close();
+  };
+  const saveMilestone = async () => {
+    for (const [k, v] of Object.entries(addMilestone(projectFiles, store.get(), name, notes)))
+      projectFiles.set(k, v);
+    await autosaver.saveNow('milestone', true).catch(() => undefined);
+    const f = currentFile();
+    // Windows saves the song with it; a song that was never saved keeps it in autosave until it is
+    if (f.where !== 'new') await quickSave().catch(() => undefined);
+    say(
+      `Milestone “${name.trim() || 'Milestone'}” is in this song${f.where === 'new' ? ' (it goes into the file when you save)' : ''}. FILE › TIME MACHINE brings it back.`,
+    );
+    close();
+  };
+  const list = listMilestones(projectFiles).reverse();
+  return (
+    <div
+      className="modal"
+      role="dialog"
+      aria-modal="true"
+      aria-label={
+        d === 'template' ? 'Save as template' : d === 'milestone' ? 'New milestone' : 'Time Machine'
+      }
+      onClick={(e) => e.target === e.currentTarget && close()}
+    >
+      <div className="pl-gloss mx-why file-dlg">
+        {d === 'template' && (
+          <>
+            <h2 className="pl-gloss-title">SAVE AS TEMPLATE</h2>
+            <label className="file-field">
+              <span className="plate">NAME</span>
+              <input
+                value={name}
+                maxLength={40}
+                onChange={(e) => setName(e.target.value)}
+                aria-label="Template name"
+                autoFocus
+              />
+            </label>
+            <div className="choice2">
+              {(Object.keys(TEMPLATE_KINDS) as TemplateKind[]).map((k) => (
+                <ChromeButton key={k} on={kind === k} onClick={() => setKind(k)}>
+                  <b>{TEMPLATE_KINDS[k].name}</b>
+                  <span className="psub">{TEMPLATE_KINDS[k].what}</span>
+                </ChromeButton>
+              ))}
+            </div>
+            <div className="row">
+              <ChromeButton className="go" onClick={() => void saveTpl()}>
+                SAVE TEMPLATE
+              </ChromeButton>
+              <ChromeButton onClick={close}>CANCEL</ChromeButton>
+            </div>
+          </>
+        )}
+        {d === 'milestone' && (
+          <>
+            <h2 className="pl-gloss-title">NEW MILESTONE</h2>
+            <p className="hint">
+              A milestone keeps the whole song as it is now, inside its file, for good. FILE › TIME MACHINE
+              brings it back.
+            </p>
+            <label className="file-field">
+              <span className="plate">NAME</span>
+              <input
+                value={name}
+                maxLength={60}
+                onChange={(e) => setName(e.target.value)}
+                aria-label="Milestone name"
+                autoFocus
+              />
+            </label>
+            <label className="file-field">
+              <span className="plate">NOTES</span>
+              <textarea
+                value={notes}
+                rows={3}
+                onChange={(e) => setNotes(e.target.value)}
+                aria-label="Milestone notes"
+              />
+            </label>
+            <div className="row">
+              <ChromeButton className="go" onClick={() => void saveMilestone()}>
+                SAVE MILESTONE
+              </ChromeButton>
+              <ChromeButton onClick={close}>CANCEL</ChromeButton>
+            </div>
+          </>
+        )}
+        {d === 'machine' && (
+          <>
+            <h2 className="pl-gloss-title">TIME MACHINE</h2>
+            <div className="mx-why-list">
+              {list.length ? (
+                list.map((m) => (
+                  <section key={m.entry} className="tm-row">
+                    <div>
+                      <h3>{m.name}</h3>
+                      <p>
+                        {new Date(m.created).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
+                      </p>
+                      {m.notes && <p>{m.notes}</p>}
+                    </div>
+                    <ChromeButton
+                      onClick={() => {
+                        try {
+                          const song = readMilestone(projectFiles, m);
+                          store.edit(`Restore milestone “${m.name}”`, (draft) => replaceSong(draft, song));
+                          say(`Back to “${m.name}”. Ctrl+Z returns to where you were.`);
+                          setTick((n) => n + 1);
+                          close();
+                        } catch (e) {
+                          say(e instanceof Error ? e.message : String(e));
+                        }
+                      }}
+                      data-hint="The whole song goes back to this milestone, as one step (Ctrl+Z undoes it)."
+                    >
+                      RESTORE
+                    </ChromeButton>
+                  </section>
+                ))
+              ) : (
+                <p>No milestones yet. FILE › NEW MILESTONE… keeps the song as it is now.</p>
+              )}
+            </div>
+            <p className="hint">Autosaved versions (the last 20) are in CLOUD › VERSION HISTORY.</p>
+            <ChromeButton onClick={close}>CLOSE</ChromeButton>
+          </>
+        )}
+      </div>
+    </div>
+  );
 }

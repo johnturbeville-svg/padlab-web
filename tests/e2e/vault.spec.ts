@@ -30,8 +30,13 @@ test('save a song to this device, start another, and open it back', async ({ pag
   const [dl2] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+s')]);
   expect(dl2.suggestedFilename()).toBe('Vault Test Song.padlab');
 
-  // New song from START, then open the file back.
+  // START opens on PROJECTS now that there is a song to show (Windows); a new song is on + NEW PROJECT.
   await page.getByRole('button', { name: 'START screen' }).click();
+  const card = page.locator('.proj', { hasText: 'Vault Test Song' });
+  await expect(card).toContainText('120 BPM · A minor');
+  await card.getByRole('button', { name: 'Pin Vault Test Song' }).click();
+  await expect(card).toHaveClass(/pinned/);
+  await page.getByRole('tab', { name: '+ NEW PROJECT' }).click();
   await page.getByTestId('new-song').click();
   await page.getByRole('button', { name: 'CLOUD' }).click();
   await expect(page.locator('.vault-title')).toHaveText(/Untitled/);
@@ -82,4 +87,91 @@ test('Google Drive says plainly when it is not set up yet', async ({ page }) => 
   await page.getByRole('button', { name: 'CLOUD' }).click();
   await expect(page.locator('.cloud', { hasText: 'Google Drive' })).toContainText(/Not set up yet|CONNECT/);
   await expect(page.locator('.cloud', { hasText: 'OneDrive' })).toContainText('Coming in a later update');
+});
+
+test('My Templates: SAVE AS TEMPLATE, then a new song from it keeps the sounds and tempo', async ({
+  page,
+}) => {
+  await page.goto('/?debug');
+  await page.evaluate(() =>
+    (
+      globalThis as unknown as {
+        padlab: { store: { edit(l: string, f: (d: { transport: { bpm: number } }) => void): void } };
+      }
+    ).padlab.store.edit('tempo', (d) => {
+      d.transport.bpm = 87;
+    }),
+  );
+  await page.getByRole('button', { name: 'FILE ▾' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'SAVE AS TEMPLATE…' }).click();
+  await page.getByLabel('Template name').fill('Slow Jam Kit');
+  await page.getByRole('button', { name: /^SOUNDS Tracks/ }).click();
+  await page.getByRole('button', { name: 'SAVE TEMPLATE' }).click();
+  await page.getByRole('button', { name: 'START screen' }).click();
+  await page.getByRole('tab', { name: '+ NEW PROJECT' }).click();
+  await page.getByRole('button', { name: 'MY TEMPLATES' }).click();
+  await page.locator('.tpl', { hasText: 'Slow Jam Kit' }).click();
+  await expect(page.locator('.lcds')).toContainText('87');
+  const meta = await page.evaluate(
+    () =>
+      (
+        globalThis as unknown as {
+          padlab: { store: { get(): { meta: { title: string; templateSource?: string } } } };
+        }
+      ).padlab.store.get().meta,
+  );
+  expect(meta).toMatchObject({ title: 'Untitled Song', templateSource: 'Slow Jam Kit' });
+});
+
+test('Time Machine: a milestone brings the song back in one undoable step', async ({ page }) => {
+  await page.goto('/?debug');
+  type W = {
+    padlab: {
+      store: {
+        get(): { transport: { bpm: number } };
+        edit(l: string, f: (d: { transport: { bpm: number } }) => void): void;
+      };
+    };
+  };
+  const bpm = () => page.evaluate(() => (globalThis as unknown as W).padlab.store.get().transport.bpm);
+  await page.getByRole('button', { name: 'FILE ▾' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'NEW MILESTONE…' }).click();
+  await page.getByLabel('Milestone name').fill('Rough mix');
+  await page.getByLabel('Milestone notes').fill('before the new drums');
+  await page.getByRole('button', { name: 'SAVE MILESTONE' }).click();
+  await page.evaluate(() =>
+    (globalThis as unknown as W).padlab.store.edit('Faster', (d) => {
+      d.transport.bpm = 140;
+    }),
+  );
+  await page.getByRole('button', { name: 'FILE ▾' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'TIME MACHINE…' }).click();
+  const tm = page.getByRole('dialog', { name: 'Time Machine' });
+  await expect(tm).toContainText('before the new drums');
+  await tm.locator('.tm-row', { hasText: 'Rough mix' }).getByRole('button', { name: 'RESTORE' }).click();
+  expect(await bpm()).toBe(120);
+  await page.keyboard.press('Control+z');
+  expect(await bpm()).toBe(140);
+});
+
+test('where you left off: opening a song again goes back to its screen', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /^PIANO GRID/ }).click();
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+s')]);
+  const bytes = readFileSync(await dl.path());
+  await page.getByRole('button', { name: 'START screen' }).click();
+  await page.getByRole('tab', { name: '+ NEW PROJECT' }).click();
+  await page.getByTestId('new-song').click();
+  await expect(page.locator('.bg-strip').first()).toBeVisible(); // a new song starts on BEAT GRID
+  await page.getByRole('button', { name: 'FILE ▾' }).click();
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.getByRole('menuitemcheckbox', { name: /^OPEN/ }).click(),
+  ]);
+  await chooser.setFiles({
+    name: dl.suggestedFilename(),
+    mimeType: 'application/octet-stream',
+    buffer: bytes,
+  });
+  await expect(page.getByTestId('notes')).toBeVisible(); // PIANO GRID's note grid
 });

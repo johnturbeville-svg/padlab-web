@@ -39,7 +39,7 @@ import { armPatternRec, resumeMidi, setLiveScreen, setLiveTransport, useLiveRec,
 import { askRecordMode, recordMenu } from './live/recMenu';
 import { FinishScreen } from './finish/FinishScreen';
 import { BounceScreen } from './bounce/BounceScreen';
-import { ScreenActionsContext, shiftLatch } from './actions';
+import { ScreenActionsContext, getSelectedTrack, setSelectedTrack, shiftLatch } from './actions';
 import { MenuHost } from './menu';
 import { SoundPickerHost } from './build/SoundPicker';
 import { VaultScreen } from './vault/VaultScreen';
@@ -51,7 +51,8 @@ import {
   restoreCurrentFile,
   saveToDevice,
 } from './vault/session';
-import { ImportReport, importMidiFile, openAny, openFileMenu, openNamed, useFileDrop } from './vault/files';
+import { recordPlace, setPlaceHandlers } from './vault/places';
+import { FileDialogs, ImportReport, importMidiFile, openAny, openFileMenu, openNamed, useFileDrop } from './vault/files';
 import { ensureEngine, getEngine, readCountIn, songCursor, useEngineStatus, writeCountIn } from './transport';
 import { recNote, setRecording, useRecState } from './arrange/recorder';
 
@@ -121,7 +122,9 @@ function Shell() {
       firstEdit();
     });
     const onHide = () => {
-      if (document.visibilityState === 'hidden') void autosaver.saveNow('hidden');
+      if (document.visibilityState !== 'hidden') return;
+      void autosaver.saveNow('hidden');
+      recordPlace();
     };
     document.addEventListener('visibilitychange', onHide);
     return () => {
@@ -142,12 +145,30 @@ function Shell() {
   }, [template]);
 
   const go = useCallback((id: ScreenId | 'start') => {
+    if (id === 'start') recordPlace(); // where you left off, before leaving for START (Windows)
     setScreen(id);
     setLiveScreen(id);
     window.scrollTo(0, 0); // each screen starts at its top, as on Windows
     void autosaver.onScreenChange();
   }, []);
   const toBuild = useCallback(() => go('build'), [go]);
+  // Where you left off: the screen, Pattern and track, per song on the recent list.
+  const here = useRef({ screen, bi });
+  here.current = { screen, bi };
+  useEffect(() => {
+    setPlaceHandlers(
+      () => ({
+        screen: here.current.screen === 'start' ? 'build' : here.current.screen,
+        block: here.current.bi,
+        track: getSelectedTrack() || undefined,
+      }),
+      (p) => {
+        setBlockIndex(p.block);
+        if (p.track && store.get().tracks.some((t) => t.id === p.track)) setSelectedTrack(p.track);
+        go(p.screen);
+      },
+    );
+  }, [go]);
   const dropping = useFileDrop(say, toBuild);
   // On SONG, PLAY plays the song once it has Patterns placed.
   const hasClips = useSong((s) => s.arrange.clips.length > 0);
@@ -503,6 +524,7 @@ function Shell() {
       {powerUp && <PowerUp onDone={() => setPowerUp(false)} />}
       <MenuHost />
       <ImportReport />
+      <FileDialogs say={say} />
       {dropping && (
         <div className="file-drop" aria-hidden="true">
           <span>Drop to open a song or project · a MIDI file is added to this song</span>

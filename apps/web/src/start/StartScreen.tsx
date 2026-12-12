@@ -6,10 +6,22 @@ import {
   STYLE_TEMPLATES,
   demoSong,
   songFromTemplate,
+  songFromMyTemplate,
+  readPadlab,
+  TEMPLATE_KINDS,
   type Song,
   type Template,
 } from '@padlab/model';
-import { RecentTiles, useRecent } from '../vault/VaultScreen';
+import { useRecent } from '../vault/VaultScreen';
+import {
+  deleteTemplate,
+  forgetRecent,
+  listTemplates,
+  setPinned,
+  type MyTemplate,
+  type RecentSong,
+} from '../vault/db';
+import { openMenu } from '../menu';
 import {
   chooseFile,
   describeOpenError,
@@ -87,7 +99,7 @@ export function PowerUp({ onDone }: { onDone: () => void }) {
   );
 }
 
-type Tab = 'Styles' | 'Moods' | '1989';
+type Tab = 'Styles' | 'Moods' | '1989' | 'Mine';
 
 /** START (W13) — from Start.dc.html: new song from a template, open, import, demo, recent songs. */
 export function StartScreen({
@@ -101,6 +113,11 @@ export function StartScreen({
   const { say } = useHint();
   const pwa = usePwa();
   const recent = useRecent();
+  const [page, setPage] = useState<'projects' | 'new' | null>(null);
+  // Windows: START opens on PROJECTS when there is anything to show
+  const shown = page ?? (recovery || recent.length ? 'projects' : 'new');
+  const [mine, setMine] = useState<MyTemplate[]>([]);
+  useEffect(() => void listTemplates().then(setMine), []);
   const [tab, setTab] = useState<Tab>('Styles');
   const [pick, setPick] = useState<string>(() => {
     try {
@@ -112,7 +129,7 @@ export function StartScreen({
   const [showAtLaunch, setShow] = useState(startAtLaunch());
   const [err, setErr] = useState('');
   const list: Template[] =
-    tab === 'Styles' ? STYLE_TEMPLATES : tab === 'Moods' ? MOOD_TEMPLATES : [MODE_1989];
+    tab === 'Styles' ? STYLE_TEMPLATES : tab === 'Moods' ? MOOD_TEMPLATES : tab === '1989' ? [MODE_1989] : [];
   const chosen =
     [...STYLE_TEMPLATES, ...MOOD_TEMPLATES, MODE_1989].find((t) => t.id === pick) ?? STYLE_TEMPLATES[0]!;
 
@@ -141,65 +158,195 @@ export function StartScreen({
     }
   };
 
+  const openRecent = (r: RecentSong) =>
+    void guard(async () => {
+      if (r.where === 'google' && r.link) return after(await openFromGoogle(r.link.fileId, r.fileName));
+      if (!r.handle) return void say('That song was downloaded. Use OPEN A SONG… to pick it.');
+      after(await openRecentDevice(r));
+    });
+  const fromMine = (t: MyTemplate) =>
+    void guard(async () => {
+      const c = readPadlab(t.bytes);
+      // a WHOLE PROJECT template brings its audio; its milestones stay with the template
+      const files = Object.fromEntries(Object.entries(c.files).filter(([k]) => !k.startsWith('milestones/')));
+      loadSong({ song: songFromMyTemplate(c.song), files }, { fileName: '', where: 'new' });
+      say(`New song from your template “${t.name}”.`);
+      onDone('build');
+    });
+
+  const pages = (
+    <div className="start-pages row" role="tablist" aria-label="START">
+      <ChromeButton
+        role="tab"
+        aria-selected={shown === 'projects'}
+        on={shown === 'projects'}
+        onClick={() => setPage('projects')}
+      >
+        PROJECTS
+      </ChromeButton>
+      <ChromeButton
+        role="tab"
+        aria-selected={shown === 'new'}
+        on={shown === 'new'}
+        onClick={() => setPage('new')}
+      >
+        + NEW PROJECT
+      </ChromeButton>
+    </div>
+  );
+
   return (
     <div className="start">
-      <GlossPanel title="NEW SONG">
-        <div className="row">
-          {(['Styles', 'Moods', '1989'] as Tab[]).map((t) => (
-            <ChromeButton
-              key={t}
-              on={tab === t}
-              onClick={() => {
-                setTab(t);
-                if (t === '1989') choose(MODE_1989);
-              }}
-            >
-              {t === '1989' ? '1989 MODE' : t.toUpperCase()}
-            </ChromeButton>
-          ))}
-        </div>
-        <div className={`tpl-grid${tab === '1989' ? ' one' : ''}`} role="radiogroup" aria-label="Templates">
-          {list.map((t) => (
-            <button
-              key={t.id}
-              role="radio"
-              aria-checked={pick === t.id}
-              className={`tpl${pick === t.id ? ' on' : ''}${t.id === '1989' ? ' t1989' : ''}`}
-              onClick={() => choose(t)}
-              onDoubleClick={() => {
-                choose(t);
-                newSongLoaded(songFromTemplate(t));
-                onDone('build');
-              }}
-              data-hint={t.desc}
-            >
-              <b>{t.name}</b>
-              <span>{t.desc}</span>
-            </button>
-          ))}
-        </div>
-        <div className="row start-go">
-          <ChromeButton
-            className="go big"
-            data-testid="new-song"
-            onClick={() => {
-              newSongLoaded(songFromTemplate(chosen));
-              say(
-                `New ${chosen.name} song: ${chosen.bpm} BPM, ${['Acoustic', '808', 'Latin', 'Brush'][chosen.kit - 1]} kit, ${chosen.mixStyle} AutoMix style.`,
-              );
-              onDone('build');
-            }}
-          >
-            NEW SONG · {chosen.name.toUpperCase()}
-          </ChromeButton>
-          <span className="hint" style={{ margin: 0 }}>
-            {chosen.desc}
-          </span>
-        </div>
-      </GlossPanel>
+      {pages}
+      {shown === 'projects' ? (
+        <GlossPanel title="PROJECTS">
+          {recent.length ? (
+            <div className="proj-grid">
+              {recent.map((r) => (
+                <div
+                  key={r.id}
+                  className={`proj${r.pinned ? ' pinned' : ''}`}
+                  style={{ '--c': r.color } as CSSProperties}
+                >
+                  <button
+                    className="proj-open"
+                    onClick={() => openRecent(r)}
+                    data-hint={`Open ${r.title} where you left off (${r.where === 'google' ? 'Google Drive' : 'this device'}).`}
+                  >
+                    <span className="tile-badge">{r.where === 'google' ? 'DRIVE' : 'DEVICE'}</span>
+                    <b>{r.title}</b>
+                    {r.summary && <span className="proj-sum">{r.summary}</span>}
+                    <span className="proj-meta">
+                      {r.device} ·{' '}
+                      {new Date(r.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
+                    </span>
+                  </button>
+                  <div className="proj-acts">
+                    <ChromeButton
+                      on={!!r.pinned}
+                      onClick={() => void setPinned(r, !r.pinned)}
+                      aria-label={`${r.pinned ? 'Unpin' : 'Pin'} ${r.title}`}
+                      data-hint="Pinned songs stay at the top of PROJECTS."
+                    >
+                      {r.pinned ? '📌 PINNED' : 'PIN'}
+                    </ChromeButton>
+                    <ChromeButton
+                      onClick={() => void forgetRecent(r.id)}
+                      aria-label={`Remove ${r.title} from PROJECTS`}
+                    >
+                      REMOVE
+                    </ChromeButton>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="hint" style={{ marginTop: 0 }}>
+              Songs you open or save show up here, with where you left off. + NEW PROJECT starts one.
+            </p>
+          )}
+        </GlossPanel>
+      ) : (
+        <GlossPanel title="NEW SONG">
+          <div className="row">
+            {(['Styles', 'Moods', '1989', 'Mine'] as Tab[]).map((t) => (
+              <ChromeButton
+                key={t}
+                on={tab === t}
+                onClick={() => {
+                  setTab(t);
+                  if (t === '1989') choose(MODE_1989);
+                }}
+              >
+                {t === '1989' ? '1989 MODE' : t === 'Mine' ? 'MY TEMPLATES' : t.toUpperCase()}
+              </ChromeButton>
+            ))}
+          </div>
+          {tab === 'Mine' && (
+            <div className="tpl-grid">
+              {mine.length ? (
+                mine.map((t) => (
+                  <button
+                    key={t.id}
+                    className="tpl"
+                    onClick={() => fromMine(t)}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      openMenu(e.currentTarget, [
+                        {
+                          label: `DELETE “${t.name.toUpperCase()}”`,
+                          action: () =>
+                            void deleteTemplate(t.id).then(() => {
+                              setMine((m) => m.filter((x) => x.id !== t.id));
+                              say(`Deleted the template “${t.name}”.`);
+                            }),
+                        },
+                      ]);
+                    }}
+                    data-hint={`${TEMPLATE_KINDS[t.kind].name}: ${TEMPLATE_KINDS[t.kind].what} Right-click (or hold) to delete it.`}
+                  >
+                    <b>{t.name}</b>
+                    <span>{TEMPLATE_KINDS[t.kind].name}</span>
+                  </button>
+                ))
+              ) : (
+                <p className="hint">
+                  FILE › SAVE AS TEMPLATE… keeps a song’s sounds (and its Patterns, or all of it) here.
+                </p>
+              )}
+            </div>
+          )}
+          {tab !== 'Mine' && (
+            <>
+              <div
+                className={`tpl-grid${tab === '1989' ? ' one' : ''}`}
+                role="radiogroup"
+                aria-label="Templates"
+              >
+                {list.map((t) => (
+                  <button
+                    key={t.id}
+                    role="radio"
+                    aria-checked={pick === t.id}
+                    className={`tpl${pick === t.id ? ' on' : ''}${t.id === '1989' ? ' t1989' : ''}`}
+                    onClick={() => choose(t)}
+                    onDoubleClick={() => {
+                      choose(t);
+                      newSongLoaded(songFromTemplate(t));
+                      onDone('build');
+                    }}
+                    data-hint={t.desc}
+                  >
+                    <b>{t.name}</b>
+                    <span>{t.desc}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="row start-go">
+                <ChromeButton
+                  className="go big"
+                  data-testid="new-song"
+                  onClick={() => {
+                    newSongLoaded(songFromTemplate(chosen));
+                    say(
+                      `New ${chosen.name} song: ${chosen.bpm} BPM, ${['Acoustic', '808', 'Latin', 'Brush'][chosen.kit - 1]} kit, ${chosen.mixStyle} AutoMix style.`,
+                    );
+                    onDone('build');
+                  }}
+                >
+                  NEW SONG · {chosen.name.toUpperCase()}
+                </ChromeButton>
+                <span className="hint" style={{ margin: 0 }}>
+                  {chosen.desc}
+                </span>
+              </div>
+            </>
+          )}
+        </GlossPanel>
+      )}
 
       <div className="start-side">
-        {recovery && (
+        {recovery && shown === 'projects' && (
           <GlossPanel title="PICK UP WHERE YOU LEFT OFF?">
             <p className="hint" style={{ marginTop: 0 }}>
               “{recovery.title}” was autosaved
@@ -259,27 +406,7 @@ export function StartScreen({
               DEMO SONG
             </ChromeButton>
           </div>
-          <p className="hint">FL Studio (.flp) and Cakewalk (.WRK) import come in a later update.</p>
           {err && <p className="hint warn">{err}</p>}
-        </GlossPanel>
-        <GlossPanel title="RECENT SONGS">
-          {recent.length ? (
-            <RecentTiles
-              list={recent.slice(0, 8)}
-              onOpen={(r) =>
-                void guard(async () => {
-                  if (r.where === 'google' && r.link)
-                    return after(await openFromGoogle(r.link.fileId, r.fileName));
-                  if (!r.handle) return void say('That song was downloaded. Use OPEN A SONG… to pick it.');
-                  after(await openRecentDevice(r));
-                })
-              }
-            />
-          ) : (
-            <p className="hint" style={{ marginTop: 0 }}>
-              Songs you open or save show up here, with the device they were saved on.
-            </p>
-          )}
         </GlossPanel>
         <div className="row">
           <ChromeButton

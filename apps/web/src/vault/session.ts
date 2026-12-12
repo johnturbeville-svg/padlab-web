@@ -18,12 +18,16 @@ import {
   type CloudLink,
   type PadlabContents,
   type Song,
+  NOTE_NAMES,
+  blockBars,
+  songLength,
   type SyncFolder,
 } from '@padlab/model';
 import { autosaver, projectFiles, store } from '../state';
 import { listQueue, listRecent, dropQueued, queueUpload, rememberRecent, type RecentSong } from './db';
 import { GoogleError, googleConnected, googleDrive } from './google';
 import { rememberedStandIn } from './importMap';
+import { recordPlace, restorePlace, setCurrentSongId } from './places';
 
 // ---------------- device name and default save location (per device) ----------------
 
@@ -136,14 +140,34 @@ export function songBytes(): Uint8Array {
   return writePadlab(song, Object.fromEntries(projectFiles));
 }
 
-const remember = (r: Partial<RecentSong> & Pick<RecentSong, 'id' | 'fileName' | 'where'>) => {
+/** What a PROJECTS card says about a song: tempo, key, length, tracks. */
+export function songSummary(s: Song): string {
+  const bars = songLength(s) || (s.blocks[0] ? blockBars(s, s.blocks[0]) : 0);
+  const key = `${NOTE_NAMES[s.notebook.key.root]} ${s.notebook.key.scale}`;
+  return `${s.transport.bpm} BPM · ${key} · ${bars} bar${bars === 1 ? '' : 's'} · ${s.tracks.length} tracks`;
+}
+
+/**
+ * Puts the open song on the recent list. After a save the app's place is recorded for it; after an open the place
+ * it was left at is restored, once the opener's own screen change has happened (Windows onOpenedFile).
+ */
+const remember = (
+  r: Partial<RecentSong> & Pick<RecentSong, 'id' | 'fileName' | 'where'>,
+  how: 'saved' | 'opened',
+) => {
   const s = store.get();
+  if (how === 'saved') recordPlace(r.id);
+  else setCurrentSongId(r.id);
   return rememberRecent({
     title: s.meta.title,
     device: deviceName(),
     at: new Date().toISOString(),
     color: s.blocks[0]?.color ?? '#3AA0FF',
+    summary: songSummary(s),
     ...r,
+  }).then(() => {
+    // a timer, so the opener's own screen change (it runs as soon as this resolves) comes first
+    if (how === 'opened') setTimeout(() => restorePlace(r.id), 0);
   });
 };
 
@@ -153,6 +177,7 @@ export function loadSong(
   file: Partial<CurrentFile> & { fileName: string; where: CurrentFile['where'] },
 ) {
   void autosaver.saveNow('before-open').catch(() => undefined); // the song being replaced goes into history
+  setCurrentSongId(null); // a file's own id is set when it goes on the recent list
   projectFiles.clear();
   for (const [k, v] of Object.entries(c.files)) projectFiles.set(k, v);
   store.load(c.song);
@@ -230,14 +255,14 @@ export async function openFromDevice(): Promise<OpenResult | null> {
     const f = await handle.getFile();
     const res = openBytes(f.name, new Uint8Array(await f.arrayBuffer()), { handle });
     if (/\.padlab$/i.test(f.name))
-      await remember({ id: `device:${f.name}`, fileName: f.name, where: 'device', handle });
+      await remember({ id: `device:${f.name}`, fileName: f.name, where: 'device', handle }, 'opened');
     return res;
   }
   const f = await chooseFile('.padlab,.json,.mid,.midi,.wrk,.flp,.dawproject,.als,.rpp');
   if (!f) return null;
   const res = openBytes(f.name, new Uint8Array(await f.arrayBuffer()));
   if (/\.padlab$/i.test(f.name))
-    await remember({ id: `device:${f.name}`, fileName: f.name, where: 'device' });
+    await remember({ id: `device:${f.name}`, fileName: f.name, where: 'device' }, 'opened');
   return res;
 }
 
@@ -303,7 +328,7 @@ export async function saveToDevice(saveAs = false): Promise<string | null> {
     download(name, bytes, 'application/x-padlab');
   }
   setCurrent({ fileName: name, where: 'device', handle, link: undefined, savedRevision: rev });
-  await remember({ id: `device:${name}`, fileName: name, where: 'device', handle });
+  await remember({ id: `device:${name}`, fileName: name, where: 'device', handle }, 'saved');
   return name;
 }
 
@@ -319,7 +344,7 @@ export async function openRecentDevice(r: RecentSong): Promise<OpenResult | null
   }
   const f = await h.getFile();
   const res = openBytes(f.name, new Uint8Array(await f.arrayBuffer()), { handle: h });
-  await remember({ id: r.id, fileName: f.name, where: 'device', handle: h });
+  await remember({ id: r.id, fileName: f.name, where: 'device', handle: h }, 'opened');
   return res;
 }
 
@@ -349,7 +374,10 @@ export async function saveToGoogle(): Promise<CloudSaved> {
       handle: undefined,
       savedRevision: rev,
     });
-    await remember({ id: `google:${r.file.id}`, fileName: r.file.name, where: 'google', link: r.link });
+    await remember(
+      { id: `google:${r.file.id}`, fileName: r.file.name, where: 'google', link: r.link },
+      'saved',
+    );
     return { name: r.file.name, keptBoth: r.keptBoth, queued: false };
   } catch (e) {
     if (!isNetworkError(e)) throw e;
@@ -384,7 +412,7 @@ export async function openFromGoogle(fileId: string, name: string): Promise<Open
   const bytes = await googleDrive.download(fileId);
   const link: CloudLink = { provider: 'google', fileId, name: file.name, version: file.version };
   const res = openBytes(name, bytes, { where: 'google', link, fileName: file.name });
-  await remember({ id: `google:${fileId}`, fileName: file.name, where: 'google', link });
+  await remember({ id: `google:${fileId}`, fileName: file.name, where: 'google', link }, 'opened');
   return res;
 }
 

@@ -4263,3 +4263,104 @@ main:has(.livepads) {
   font: 800 20px var(--font-ui);
   color: #fff;
 }
+
+/* START: PROJECTS / + NEW PROJECT */
+.start-pages {
+  grid-column: 1 / -1;
+  gap: 10px;
+}
+.start-pages .pl-btn {
+  min-height: 48px;
+  padding: 0 22px;
+  font-size: 17px;
+}
+.proj-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 12px;
+}
+.proj {
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  background: #101114;
+  border: 1px solid #2a2c31;
+  border-top: 6px solid var(--c);
+  overflow: hidden;
+}
+.proj.pinned {
+  border-color: var(--lcd-value);
+}
+.proj-open {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-height: 108px;
+  padding: 10px 12px;
+  border: 0;
+  background: none;
+  color: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+.proj-open .tile-badge {
+  left: auto;
+  right: 10px;
+  font-size: 14px;
+}
+.proj-open b {
+  padding-right: 80px; /* clear of the DEVICE / DRIVE badge */
+}
+.proj-open:hover {
+  background: #1a1c20;
+}
+.proj-open b {
+  font: 800 18px var(--font-ui);
+}
+.proj-sum,
+.proj-meta {
+  font: 600 14px var(--font-ui);
+  color: var(--text2);
+}
+.proj-sum {
+  color: var(--lcd-value);
+}
+.proj-acts {
+  display: flex;
+  gap: 6px;
+  padding: 0 8px 8px;
+}
+.proj-acts .pl-btn {
+  flex: 1;
+  min-height: 44px;
+}
+/* FILE dialogs */
+.file-dlg {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.file-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.file-field input,
+.file-field textarea {
+  font: 600 16px var(--font-ui);
+  color: #fff;
+  background: #0b0c0e;
+  border: 1px solid #4a4d54;
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.tm-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid #2a2c31;
+}
