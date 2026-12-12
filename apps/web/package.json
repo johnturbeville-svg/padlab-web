@@ -15,6 +15,7 @@
     "@padlab/model": "workspace:*",
     "@padlab/soundlib": "workspace:*",
     "@padlab/ui-kit": "workspace:*",
+    "fflate": "^0.8.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },

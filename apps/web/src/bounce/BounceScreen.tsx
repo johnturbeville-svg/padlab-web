@@ -1,30 +1,114 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ChromeButton, GlossPanel } from '@padlab/ui-kit';
+import { zipSync } from 'fflate';
 import { NOTE_NAMES, TARGETS, barBeats, songLength, type FinishState, type Song } from '@padlab/model';
-import { encodeMp3, encodeWav, type Tags } from '@padlab/engine';
+import {
+  encodeAiff,
+  encodeFlac,
+  encodeMp3,
+  encodeWav,
+  exportSong,
+  writeDawProject,
+  writeMidi,
+  writeReaper,
+  type Tags,
+} from '@padlab/engine';
 import { projectFiles, store, useSong } from '../state';
 import { matchLoudness, renderOffline } from '../render';
 import { googleConnected } from '../vault/google';
 import { exportToGoogle } from '../vault/session';
 
-/** v1 formats (native M10). The rest of the mockup's list arrives in W16. */
+/** EXPORT formats in Windows' order: MP3, WAV, FLAC, AIFF, then project files written next to the mix. */
 interface Fmt {
   mp3: { on: boolean; br: number; sr: number };
   wav: { on: boolean; bits: 16 | 24 | 32; sr: number };
+  flac: { on: boolean; bits: 16 | 24; sr: number };
+  aiff: { on: boolean; bits: 16 | 24; sr: number };
+  midi: { on: boolean };
+  reaper: { on: boolean };
+  dawproject: { on: boolean };
 }
+type AudioKey = 'mp3' | 'wav' | 'flac' | 'aiff';
+type ProjectKey = 'midi' | 'reaper' | 'dawproject';
+const AUDIO: AudioKey[] = ['mp3', 'wav', 'flac', 'aiff'];
+const PROJECT: ProjectKey[] = ['midi', 'reaper', 'dawproject'];
+const NAMES: Record<keyof Fmt, string> = {
+  mp3: 'MP3',
+  wav: 'WAV',
+  flac: 'FLAC',
+  aiff: 'AIFF',
+  midi: 'MIDI',
+  reaper: 'REAPER',
+  dawproject: 'DAWproject',
+};
+const PROJECT_INFO: Record<ProjectKey, { ext: string; mime: string; sub: string }> = {
+  midi: {
+    ext: 'mid',
+    mime: 'audio/midi',
+    sub: 'Notes of every track, tempo and Markers (any DAW, FL Studio, Ableton)',
+  },
+  reaper: {
+    ext: 'rpp',
+    mime: 'text/plain',
+    sub: 'A REAPER project: tracks, notes, tempo, Markers, volume and pan',
+  },
+  dawproject: {
+    ext: 'dawproject',
+    mime: 'application/zip',
+    sub: 'Bitwig, Studio One, Cubase: tracks, notes, tempo, Markers',
+  },
+};
 type Target = NonNullable<FinishState['target']> | 'off';
 interface Settings {
   F: Fmt;
   range: 'song' | 'loop';
+  what: 'mix' | 'stems';
   target: Target;
 }
 
 const DEFAULTS: Settings = {
-  F: { mp3: { on: true, br: 320, sr: 44100 }, wav: { on: true, bits: 24, sr: 48000 } },
+  F: {
+    mp3: { on: true, br: 320, sr: 44100 },
+    wav: { on: true, bits: 24, sr: 48000 },
+    flac: { on: false, bits: 24, sr: 48000 },
+    aiff: { on: false, bits: 24, sr: 48000 },
+    midi: { on: false },
+    reaper: { on: false },
+    dawproject: { on: false },
+  },
   range: 'song',
+  what: 'mix',
   target: 'stream',
 };
-const LATER = ['FLAC', 'AIFF', 'OGG', 'M4A', 'MKV video', 'MIDI', 'FL Studio', 'DAWproject'];
+const LATER = ['FL Studio', 'Ableton Live', 'OGG', 'M4A', 'video'];
+const MIME: Record<AudioKey, string> = {
+  mp3: 'audio/mpeg',
+  wav: 'audio/wav',
+  flac: 'audio/flac',
+  aiff: 'audio/aiff',
+};
+const mimeOf = (name: string) => {
+  const ext = name.split('.').pop()!.toLowerCase();
+  if (ext === 'aif') return MIME.aiff;
+  if (ext in MIME) return MIME[ext as AudioKey];
+  return ext === 'zip' || ext === 'dawproject'
+    ? 'application/zip'
+    : ext === 'mid'
+      ? 'audio/midi'
+      : 'text/plain';
+};
+/** Tracks that make a sound in what is exported: one stem each (muted tracks are left out). */
+function stemTracks(song: Song, bi: number) {
+  const playing = new Set(
+    exportSong(song, bi)
+      .tracks.filter((t) => t.notes.length)
+      .map((t) => t.t.id),
+  );
+  for (const l of song.arrange.lanes)
+    if (l.type === 'audio' && l.trackId && song.arrange.clips.some((c) => c.laneId === l.id))
+      playing.add(l.trackId);
+  return song.tracks.filter((t) => playing.has(t.id) && !t.mute);
+}
 const khz = (sr: number) => `${(sr / 1000).toString().replace(/\.0$/, '')} kHz`;
 const mb = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${(b / 1e6).toFixed(1)} MB`);
 const safeName = (s: string) => s.replace(/[\\/:*?"<>|]+/g, '').trim() || 'PADLAB Song';
@@ -43,9 +127,10 @@ export function BounceScreen({ blockIndex }: { blockIndex: number }) {
     ...DEFAULTS,
     ...saved,
     F: { ...DEFAULTS.F, ...(saved.F ?? {}) },
+    what: saved.what ?? 'mix',
     target: saved.target ?? song.finish.target ?? DEFAULTS.target,
   });
-  const [edit, setEdit] = useState<'mp3' | 'wav'>('mp3');
+  const [edit, setEdit] = useState<AudioKey>('mp3');
   const [busy, setBusy] = useState('');
   const [progress, setProgress] = useState(0);
   const [done, setDone] = useState<Done[]>([]);
@@ -70,25 +155,49 @@ export function BounceScreen({ blockIndex }: { blockIndex: number }) {
     key: `${NOTE_NAMES[song.notebook.key.root]}${song.notebook.key.scale === 'minor' ? 'm' : ''}`,
     cover: projectFiles.get('cover.png'),
   };
-  const outputs = [
+  const stems = useMemo(() => stemTracks(song, blockIndex), [song, blockIndex]);
+  const per = S.what === 'stems' ? Math.max(1, stems.length) : 1;
+  const pcm = (f: { bits: number; sr: number }) => f.sr * (f.bits / 8) * 2 * secs * per;
+  const audioOut = [
     S.F.mp3.on && {
       k: 'mp3',
       label: `MP3 · ${S.F.mp3.br} kbps · ${khz(S.F.mp3.sr)}`,
-      bytes: S.F.mp3.br * 125 * secs,
+      bytes: S.F.mp3.br * 125 * secs * per,
     },
     S.F.wav.on && {
       k: 'wav',
       label: `WAV · ${S.F.wav.bits === 32 ? '32-bit float' : `${S.F.wav.bits}-bit`} · ${khz(S.F.wav.sr)}`,
-      bytes: S.F.wav.sr * (S.F.wav.bits / 8) * 2 * secs,
+      bytes: pcm(S.F.wav),
     },
-  ].filter(Boolean) as { k: string; label: string; bytes: number }[];
+    S.F.flac.on && {
+      k: 'flac',
+      label: `FLAC · ${S.F.flac.bits}-bit · ${khz(S.F.flac.sr)} · lossless`,
+      bytes: pcm(S.F.flac) * 0.6,
+    },
+    S.F.aiff.on && {
+      k: 'aiff',
+      label: `AIFF · ${S.F.aiff.bits}-bit · ${khz(S.F.aiff.sr)}`,
+      bytes: pcm(S.F.aiff),
+    },
+  ].filter(Boolean) as { k: AudioKey; label: string; bytes: number }[];
+  const outputs = [
+    ...audioOut.map((o) =>
+      S.what === 'stems' ? { ...o, label: `${o.label} · ${stems.length} stems (zip)` } : o,
+    ),
+    ...PROJECT.filter((k) => S.F[k].on).map((k) => ({
+      k,
+      label: `${NAMES[k]} project (.${PROJECT_INFO[k].ext})`,
+      bytes: 0,
+    })),
+  ];
   const ditherNote =
     (S.target === 'off'
       ? 'Mastering is off: files use the MIXER mix as-is.'
       : 'The FINISH chain is applied to the mix.') +
-    (S.F.mp3.on || (S.F.wav.on && S.F.wav.bits === 16)
+    (S.F.mp3.on || [S.F.wav, S.F.flac, S.F.aiff].some((f) => f.on && f.bits === 16)
       ? ' Dither is added automatically when going to 16-bit or MP3.'
-      : '');
+      : '') +
+    (S.what === 'stems' ? ' Stems are never mastered: each track as the MIXER plays it.' : '');
 
   const bounce = async () => {
     setErr('');
@@ -99,63 +208,100 @@ export function BounceScreen({ blockIndex }: { blockIndex: number }) {
       d.bounce.lastSettings = S as unknown as Record<string, unknown>;
     });
     let s: Song = store.get();
+    const files: Done[] = [];
+    const add = (name: string, bytes: Uint8Array, mime: string) =>
+      files.push({
+        name,
+        url: URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: mime })),
+        bytes: bytes.length,
+      });
+    const suffix = S.range === 'loop' ? ` (bars ${loop.startBar + 1}-${loop.endBar})` : '';
     try {
-      // Mastering: reuse FINISH's match if it was for this target, otherwise match first.
-      if (S.target === 'off') s = { ...s, finish: { ...s.finish, master: false } };
-      else if (s.finish.target !== S.target || s.finish.gainDb === undefined || !s.finish.master) {
-        setBusy('Matching loudness…');
-        const tmp: Song = { ...s, finish: { ...s.finish, master: true, target: S.target } };
-        const r = await matchLoudness(
-          tmp,
-          blockIndex,
-          (m) => setBusy(m),
-          () => cancel.current,
-        );
-        s = { ...tmp, finish: { ...tmp.finish, gainDb: r.gainDb } };
+      // Project files: no render, written next to the mix (Windows).
+      for (const k of PROJECT.filter((x) => S.F[x].on)) {
+        const info = PROJECT_INFO[k];
+        const bytes =
+          k === 'midi'
+            ? writeMidi(s, blockIndex)
+            : k === 'reaper'
+              ? new TextEncoder().encode(writeReaper(s, blockIndex))
+              : writeDawProject(s, blockIndex);
+        add(`${title}.${info.ext}`, bytes, info.mime);
       }
-      const rates = [...new Set(outputs.map((o) => (o.k === 'mp3' ? S.F.mp3.sr : S.F.wav.sr)))];
-      const renders = new Map<number, AudioBuffer>();
-      for (const [i, sr] of rates.entries()) {
-        setBusy(`Rendering ${khz(sr)}${rates.length > 1 ? ` (${i + 1} of ${rates.length})` : ''}…`);
-        renders.set(
-          sr,
-          await renderOffline(s, {
-            pattern: blockIndex,
-            sampleRate: sr,
-            range: S.range,
-            cancelled: () => cancel.current,
-            onProgress: (f) => setProgress((i + f) / (rates.length + (S.F.mp3.on ? 0.5 : 0))),
-          }),
-        );
-      }
-      const files: Done[] = [];
-      const chans = (b: AudioBuffer) => [
-        b.getChannelData(0),
-        b.getChannelData(b.numberOfChannels > 1 ? 1 : 0),
-      ];
-      const suffix = S.range === 'loop' ? ` (bars ${loop.startBar + 1}-${loop.endBar})` : '';
-      if (S.F.wav.on) {
-        setBusy('Writing WAV…');
-        const b = renders.get(S.F.wav.sr)!;
-        const w = encodeWav(chans(b), b.sampleRate, S.F.wav.bits, tags);
-        files.push({
-          name: `${title}${suffix}.wav`,
-          url: URL.createObjectURL(new Blob([w as Uint8Array<ArrayBuffer>], { type: 'audio/wav' })),
-          bytes: w.length,
-        });
-      }
-      if (S.F.mp3.on) {
-        setBusy('Encoding MP3…');
-        const b = renders.get(S.F.mp3.sr)!;
-        const m = await encodeMp3(chans(b), b.sampleRate, S.F.mp3.br, tags, (f) =>
-          setProgress((rates.length + f * 0.5) / (rates.length + 0.5)),
-        );
-        if (cancel.current) throw new Error('Cancelled');
-        files.push({
-          name: `${title}${suffix}.mp3`,
-          url: URL.createObjectURL(new Blob([m as Uint8Array<ArrayBuffer>], { type: 'audio/mpeg' })),
-          bytes: m.length,
-        });
+      const fmts = AUDIO.filter((k) => S.F[k].on);
+      if (fmts.length && S.what === 'stems' && !stems.length)
+        throw new Error('No track plays anything yet, so there are no stems to export.');
+      if (fmts.length) {
+        // Mastering (the mix only): reuse FINISH's match if it was for this target, otherwise match first.
+        if (S.target === 'off' || S.what === 'stems') s = { ...s, finish: { ...s.finish, master: false } };
+        else if (s.finish.target !== S.target || s.finish.gainDb === undefined || !s.finish.master) {
+          setBusy('Matching loudness…');
+          const tmp: Song = { ...s, finish: { ...s.finish, master: true, target: S.target } };
+          const r = await matchLoudness(
+            tmp,
+            blockIndex,
+            (m) => setBusy(m),
+            () => cancel.current,
+          );
+          s = { ...tmp, finish: { ...tmp.finish, gainDb: r.gainDb } };
+        }
+        const rateOf = (k: AudioKey) => S.F[k].sr;
+        const rates = [...new Set(fmts.map(rateOf))];
+        // the mix, or one solo render per track (stems), each at every sample rate the formats ask for
+        const jobs =
+          S.what === 'stems'
+            ? stems.map((t, i) => ({
+                name: `${String(i + 1).padStart(2, '0')} ${safeName(t.name)}`,
+                song: { ...s, tracks: s.tracks.map((x) => ({ ...x, solo: x.id === t.id, mute: false })) },
+              }))
+            : [{ name: `${title}${suffix}`, song: s }];
+        const zipped: Record<string, Uint8Array> = {};
+        const steps = jobs.length * (rates.length + fmts.length);
+        let step = 0;
+        const tick = (f = 0) => setProgress((step + f) / steps);
+        for (const [ji, job] of jobs.entries()) {
+          const renders = new Map<number, AudioBuffer>();
+          for (const sr of rates) {
+            setBusy(
+              S.what === 'stems'
+                ? `Rendering stem ${ji + 1} of ${jobs.length}: ${job.name.slice(3)}…`
+                : `Rendering ${khz(sr)}${rates.length > 1 ? ` (${rates.indexOf(sr) + 1} of ${rates.length})` : ''}…`,
+            );
+            renders.set(
+              sr,
+              await renderOffline(job.song, {
+                pattern: blockIndex,
+                sampleRate: sr,
+                range: S.range,
+                cancelled: () => cancel.current,
+                onProgress: tick,
+              }),
+            );
+            step++;
+          }
+          for (const k of fmts) {
+            if (S.what === 'mix') setBusy(`Writing ${NAMES[k]}…`);
+            const b = renders.get(rateOf(k))!;
+            const chans = [b.getChannelData(0), b.getChannelData(b.numberOfChannels > 1 ? 1 : 0)];
+            const bytes =
+              k === 'wav'
+                ? encodeWav(chans, b.sampleRate, S.F.wav.bits, tags)
+                : k === 'mp3'
+                  ? await encodeMp3(chans, b.sampleRate, S.F.mp3.br, tags, tick)
+                  : k === 'flac'
+                    ? await encodeFlac(chans, b.sampleRate, S.F.flac.bits, tags, tick)
+                    : encodeAiff(chans, b.sampleRate, S.F.aiff.bits, tags);
+            if (cancel.current) throw new Error('Cancelled');
+            const ext = k === 'aiff' ? 'aif' : k;
+            if (S.what === 'stems') zipped[`${job.name}.${ext}`] = bytes;
+            else add(`${job.name}.${ext}`, bytes, MIME[k]);
+            step++;
+          }
+        }
+        if (S.what === 'stems') {
+          setBusy('Packing the stems…');
+          add(`${title}${suffix} stems.zip`, zipSync(zipped, { level: 0 }), 'application/zip');
+        }
       }
       setDone(files);
       for (const f of files) {
@@ -208,26 +354,27 @@ export function BounceScreen({ blockIndex }: { blockIndex: number }) {
     <div className="bounce">
       <div className="bcol">
         <GlossPanel title="FORMATS">
-          {(['mp3', 'wav'] as const).map((k) => {
+          {AUDIO.map((k) => {
             const f = S.F[k],
               ed = edit === k;
+            const depth = 'bits' in f ? (f.bits === 32 ? '32-bit float' : `${f.bits}-bit`) : '';
             const summary =
               k === 'mp3'
                 ? `${S.F.mp3.br} kbps · ${khz(S.F.mp3.sr)}${S.F.mp3.br === 320 ? ' · highest quality' : ''}`
-                : `${S.F.wav.bits === 32 ? '32-bit float' : `${S.F.wav.bits}-bit`} · ${khz(S.F.wav.sr)}${S.F.wav.bits === 16 && S.F.wav.sr === 44100 ? ' · CD quality' : ''}`;
+                : `${depth} · ${khz(f.sr)}${k === 'flac' ? ' · lossless, about half the size' : ''}${'bits' in f && f.bits === 16 && f.sr === 44100 ? ' · CD quality' : ''}`;
             return (
               <div key={k} className={`fmt${ed ? ' ed' : ''}`}>
                 <button
                   className={`tick${f.on ? ' on' : ''}`}
                   role="checkbox"
                   aria-checked={f.on}
-                  aria-label={k.toUpperCase()}
+                  aria-label={NAMES[k]}
                   onClick={() => setF(k, { on: !f.on })}
                 >
                   {f.on ? '✓' : ''}
                 </button>
                 <div className="fi">
-                  <b>{k.toUpperCase()}</b>
+                  <b>{NAMES[k]}</b>
                   <span>{summary}</span>
                 </div>
                 <ChromeButton on={ed} onClick={() => setEdit(k)}>
@@ -236,9 +383,29 @@ export function BounceScreen({ blockIndex }: { blockIndex: number }) {
               </div>
             );
           })}
-          <p className="hint">Coming later: {LATER.join(', ')}.</p>
+          {PROJECT.map((k) => (
+            <div key={k} className="fmt">
+              <button
+                className={`tick${S.F[k].on ? ' on' : ''}`}
+                role="checkbox"
+                aria-checked={S.F[k].on}
+                aria-label={NAMES[k]}
+                onClick={() => setF(k, { on: !S.F[k].on })}
+              >
+                {S.F[k].on ? '✓' : ''}
+              </button>
+              <div className="fi">
+                <b>{NAMES[k]}</b>
+                <span>{PROJECT_INFO[k].sub}</span>
+              </div>
+            </div>
+          ))}
+          <p className="hint">
+            Project files are written next to the mix in a moment (no render). Coming later:{' '}
+            {LATER.join(', ')}.
+          </p>
         </GlossPanel>
-        <GlossPanel title={`${edit.toUpperCase()} SETTINGS`}>
+        <GlossPanel title={`${NAMES[edit]} SETTINGS`}>
           {edit === 'mp3' ? (
             <>
               {opt(
@@ -271,10 +438,10 @@ export function BounceScreen({ blockIndex }: { blockIndex: number }) {
                 [
                   [16, '16-bit'],
                   [24, '24-bit'],
-                  [32, '32-bit float'],
+                  ...(edit === 'wav' ? ([[32, '32-bit float']] as [number, string][]) : []),
                 ],
-                S.F.wav.bits,
-                (v) => setF('wav', { bits: v }),
+                S.F[edit].bits,
+                (v) => setF(edit, { bits: v as 16 | 24 }),
               )}
               {opt(
                 'SAMPLE RATE (kHz)',
@@ -283,10 +450,16 @@ export function BounceScreen({ blockIndex }: { blockIndex: number }) {
                   [48000, '48'],
                   [96000, '96'],
                 ],
-                S.F.wav.sr,
-                (v) => setF('wav', { sr: v }),
+                S.F[edit].sr,
+                (v) => setF(edit, { sr: v }),
               )}
-              <p className="hint">16-bit / 44.1 kHz is classic CD quality. 24-bit keeps the most detail.</p>
+              <p className="hint">
+                {edit === 'flac'
+                  ? 'FLAC is lossless: the same sound as WAV in about half the space, with title and artist tags.'
+                  : edit === 'aiff'
+                    ? 'AIFF is the Mac / Logic Pro twin of WAV.'
+                    : '16-bit / 44.1 kHz is classic CD quality. 24-bit keeps the most detail.'}
+              </p>
             </>
           )}
         </GlossPanel>
@@ -308,7 +481,22 @@ export function BounceScreen({ blockIndex }: { blockIndex: number }) {
               </span>
             </ChromeButton>
           </div>
-          <p className="hint">Full Mix: one stereo file per format. Stems and Each Pattern come later.</p>
+          <div className="choice2">
+            <ChromeButton on={S.what === 'mix'} onClick={() => set({ what: 'mix' })}>
+              <b>Full Mix</b>
+              <span className="psub">One stereo file per format</span>
+            </ChromeButton>
+            <ChromeButton
+              on={S.what === 'stems'}
+              onClick={() => set({ what: 'stems' })}
+              data-hint="Stems: one file per track that plays (muted tracks left out), each with its MIXER effects, in one zip."
+            >
+              <b>Stems</b>
+              <span className="psub">
+                {stems.length} track{stems.length === 1 ? '' : 's'}: a file each per format, zipped
+              </span>
+            </ChromeButton>
+          </div>
         </GlossPanel>
         <GlossPanel title="MASTERING">
           <div className="choice2">
@@ -330,13 +518,16 @@ export function BounceScreen({ blockIndex }: { blockIndex: number }) {
             {preset(
               'Share',
               'MP3 320 + WAV 24/48',
-              { ...S, F: { mp3: { on: true, br: 320, sr: 44100 }, wav: { on: true, bits: 24, sr: 48000 } } },
+              {
+                ...S,
+                F: { ...S.F, mp3: { on: true, br: 320, sr: 44100 }, wav: { on: true, bits: 24, sr: 48000 } },
+              },
               'mp3',
             )}
             {preset(
               'CD Quality',
               'WAV 16-bit / 44.1 kHz',
-              { ...S, F: { mp3: { ...S.F.mp3, on: false }, wav: { on: true, bits: 16, sr: 44100 } } },
+              { ...S, F: { ...S.F, mp3: { ...S.F.mp3, on: false }, wav: { on: true, bits: 16, sr: 44100 } } },
               'wav',
             )}
             {preset(
@@ -345,14 +536,14 @@ export function BounceScreen({ blockIndex }: { blockIndex: number }) {
               {
                 ...S,
                 target: 'soundcloud',
-                F: { mp3: { ...S.F.mp3, on: false }, wav: { on: true, bits: 24, sr: 48000 } },
+                F: { ...S.F, mp3: { ...S.F.mp3, on: false }, wav: { on: true, bits: 24, sr: 48000 } },
               },
               'wav',
             )}
             {preset(
               'Hi-Res',
               'WAV 24-bit / 96 kHz',
-              { ...S, F: { mp3: { ...S.F.mp3, on: false }, wav: { on: true, bits: 24, sr: 96000 } } },
+              { ...S, F: { ...S.F, mp3: { ...S.F.mp3, on: false }, wav: { on: true, bits: 24, sr: 96000 } } },
               'wav',
             )}
           </div>
@@ -381,7 +572,8 @@ export function BounceScreen({ blockIndex }: { blockIndex: number }) {
             {song.transport.bpm} BPM{tags.cover ? ', cover art' : ''}.
           </p>
           <p className="hint">
-            Saves to this device (your Downloads folder). Saving to CLOUD arrives with W11.
+            Saves to this device (your Downloads folder). With Google Drive connected, SAVE TO GOOGLE DRIVE
+            appears afterwards.
           </p>
           {busy ? (
             <>
@@ -443,7 +635,7 @@ export function BounceScreen({ blockIndex }: { blockIndex: number }) {
                           folder,
                           d.name,
                           new Uint8Array(await (await fetch(d.url)).arrayBuffer()),
-                          d.name.endsWith('.mp3') ? 'audio/mpeg' : 'audio/wav',
+                          mimeOf(d.name),
                         ),
                       ),
                     ).then(

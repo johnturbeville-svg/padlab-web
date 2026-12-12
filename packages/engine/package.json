@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@breezystack/lamejs": "^1.2.7",
+    "fflate": "^0.8.2",
     "@padlab/model": "workspace:*",
     "@padlab/soundlib": "workspace:*"
   }

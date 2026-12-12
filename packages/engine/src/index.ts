@@ -5,3 +5,5 @@ export * from './library';
 export * from './effects';
 export * from './loudness';
 export * from './encode';
+export * from './flac';
+export * from './projectExport';
