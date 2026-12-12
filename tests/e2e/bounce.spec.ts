@@ -143,13 +143,22 @@ test('FLAC, Stems (zipped) and the MIDI / REAPER / DAWproject project files', as
   expect(files.get('Null Test.dawproject')!.toString('latin1', 0, 2)).toBe('PK');
   // Stems: one FLAC per playing track, in one zip
   files.clear();
-  for (const f of ['MIDI', 'REAPER', 'DAWproject']) await page.getByRole('checkbox', { name: f, exact: true }).click();
+  for (const f of ['MIDI', 'REAPER', 'DAWproject'])
+    await page.getByRole('checkbox', { name: f, exact: true }).click();
   await page.getByRole('button', { name: /^Stems/ }).click();
   await expect(page.locator('.outrow').first()).toContainText('3 stems (zip)');
   await page.getByTestId('bounce').click();
   await expect.poll(() => files.size, { timeout: 150_000 }).toBe(1);
   const zip = files.get('Null Test stems.zip')!;
-  const names = [...zip.toString('latin1').matchAll(/PK\x01\x02[\s\S]{42}([^\x00-\x1f]+?\.flac)/g)].map((m) => m[1]);
+  // the zip's central directory: entry count and offset from its end record, then each entry's name
+  const eocd = zip.lastIndexOf(Buffer.from([0x50, 0x4b, 5, 6]));
+  const names: string[] = [];
+  for (let k = 0, o = zip.readUInt32LE(eocd + 16); k < zip.readUInt16LE(eocd + 10); k++) {
+    const n = zip.readUInt16LE(o + 28);
+    names.push(zip.toString('utf8', o + 46, o + 46 + n));
+    o += 46 + n + zip.readUInt16LE(o + 30) + zip.readUInt16LE(o + 32);
+  }
   expect(names).toHaveLength(3);
+  expect(names.every((n) => n.endsWith('.flac'))).toBe(true);
   expect(names[0]).toMatch(/^01 /);
 });
