@@ -89,7 +89,7 @@ tests/e2e/           Playwright
 `padlab_dsp.wasm` is a standalone module (no JS glue, no imports). The worklet instantiates it from bytes in
 `processorOptions`, copies song snapshots into `pd_snapshot_buffer()` and calls `pd_load_snapshot(bytes)`;
 transport is `pd_play / pd_stop / pd_set_block / pd_set_loop / pd_set_metronome`; live pads use
-`pd_note_on(track, pitch, vel)`; audio comes from `pd_process(frames)` and status (playhead, meters) from
+`pd_note_on(track, pitch, vel)` and Note Repeat / ARP `pd_repeat_pitch / pd_repeat_start / pd_repeat_stop` (8 engine-timed slots; fired notes in the status ring at `ST.live`); audio comes from `pd_process(frames)` and status (playhead, meters) from
 `pd_status()` — layout in `engine.h` (StatusIndex) and `protocol.ts` (ST). The snapshot layout (v2: + audio clips, automation) is in
 packages/dsp/src/engine/snapshot.h (v3 console + inserts, v4 FINISH chain, v5 clips in ticks + send / master automation, v6 user buses 1–8 (owner 66 + k, route 2 + k), insert MIX, MONO BASS, mid SWEEP); change `snapshot.ts` and `snapshot.h` together.
 MIXER: strip keys `track:<id>` / `return:A|B` / `drums` / `bus:<id>` / `master` (`insertsOf`, `stripName` in packages/model/src/console.ts); bus peaks in status are 0 drums, 1–2 returns, 3 + k user bus k; the master's left / right output feeds `engine.analysers` for the MASTER METER. POP OUT draws the MIXER into a second window through a React portal (apps/web/src/console/popout.tsx), so it shares the store, Undo and the engine.
@@ -115,7 +115,7 @@ FREEZE: an event with flag bit 9 plays audio clip `pitch` (a Pattern render); au
 | W12 NOTEBOOK + song key                     | Built (docs/modules/W12_NOTEBOOK.md)                                                                                                               |
 | W13 START + install                         | Built — install/offline device check pending (docs/modules/W13_START.md)                                                                           |
 | W15 LIBRARY + hearts                        | Built (docs/modules/W15_LIBRARY.md)                                                                                                                |
-| W14 Akai Fire + MIDI                        | Set aside                                                                                                                                          |
+| W14 LIVE PADS + MIDI                        | LIVE PADS, PC keyboard, USB MIDI (Web MIDI), Note Repeat / ARP, recording into Patterns, CAPTURE (PARITY_PLAN batch 4); Akai Fire set aside        |
 | W16 Later features                          | Not scheduled                                                                                                                                      |
 
 ## Reference

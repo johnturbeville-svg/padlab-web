@@ -305,6 +305,56 @@ void Engine::schedule(const EventInfo& e, const BlockInfo& b, uint32_t bi, doubl
     }
 }
 
+void Engine::repeatStart(int slot, uint32_t track, float vel01, double rateTicks, uint32_t steps, bool chord, float gate) {
+    if (slot < 0 || slot >= kRepeatSlots || track >= snap->nTracks || !(rateTicks >= 30.0) || !steps) return;
+    RepeatSlot& r = rep[slot];
+    const uint32_t v = uint32_t(std::lround(vel01 * 127));
+    if (r.on && r.track == track && r.rate == rateTicks) {   // the same ARP with other notes held: keep its timing
+        r.n = steps < uint32_t(kRepeatSteps) ? steps : uint32_t(kRepeatSteps); r.chord = chord;
+        r.vel = v < 1 ? 1 : v > 127 ? 127 : v;
+        return;
+    }
+    r.on = true; r.track = track; r.vel = v < 1 ? 1 : v > 127 ? 127 : v; r.rate = rateTicks; r.step = 0;
+    r.n = steps < uint32_t(kRepeatSteps) ? steps : uint32_t(kRepeatSteps); r.chord = chord;
+    r.gate = gate > 0.05f && gate <= 1.f ? gate : 0.5f;
+    fireRepeat(r, now);   // the first hit sounds at once
+    r.locked = playing && contTickAt(now) >= 0;
+    if (r.locked) { r.nextTick = (std::floor(contTickAt(now) / r.rate) + 1) * r.rate; r.next = sampleAtContTick(r.nextTick); }
+    else r.next = now + std::max<int64_t>(1, std::llround(r.rate * samplesPerTick()));
+}
+void Engine::fireRepeat(RepeatSlot& r, int64_t sample) {
+    if (r.track >= snap->nTracks) { r.on = false; return; }
+    const int64_t off = sample + std::max<int64_t>(1, std::llround(r.rate * samplesPerTick() * r.gate));
+    const double c = playing ? contTickAt(sample) : -1.0;
+    const float tick = c >= 0 ? float(posAt(c)) : -1.f;
+    const uint32_t first = r.chord ? 0 : r.step % r.n, count = r.chord ? r.n : 1;
+    for (uint32_t k = 0; k < count; ++k) {
+        const uint32_t pitch = r.pitch[first + k];
+        pushPending({ sample, r.track, pitch, r.vel, snap->tracks[r.track].kind, off, false });
+        const int at = kStLive + 1 + int(liveCount % kStLiveRing) * 3;
+        st[at] = float(r.track); st[at + 1] = float(pitch); st[at + 2] = tick;
+        ++liveCount;
+    }
+    if (!r.chord) ++r.step;
+    st[kStLive] = float(liveCount);
+}
+void Engine::runRepeats(int len) {
+    const int64_t end = now + len;
+    for (auto& r : rep) {
+        if (!r.on) continue;
+        const bool locked = playing && contTickAt(now) >= 0;
+        if (locked != r.locked) {   // the transport started or stopped: lock to the beat, or run free
+            r.locked = locked;
+            if (locked) { r.nextTick = (std::floor(contTickAt(now) / r.rate) + 1) * r.rate; r.next = sampleAtContTick(r.nextTick); }
+            else r.next = now + std::max<int64_t>(1, std::llround(r.rate * samplesPerTick()));
+        }
+        while (r.on && r.next < end) {
+            fireRepeat(r, r.next > now ? r.next : now);
+            if (r.locked) { r.nextTick += r.rate; r.next = sampleAtContTick(r.nextTick); }
+            else r.next += std::max<int64_t>(1, std::llround(r.rate * samplesPerTick()));
+        }
+    }
+}
 void Engine::pushPending(const Pending& p) {
     if (nPending >= kMaxPending) return;   // overload: drop rather than allocate
     int i = nPending++;
@@ -537,6 +587,7 @@ void Engine::process(float* L, float* R, int n) {
                 if (end <= 0 || posAt(c) >= end) stop();
             }
         }
+        runRepeats(len);
         // Render in sub-chunks split exactly at each pending trigger (sample-accurate).
         int pos = 0;
         while (pos < len) {

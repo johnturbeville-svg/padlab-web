@@ -38,6 +38,7 @@ body {
 }
 .tabs .pl-btn {
   min-height: 48px;
+  padding: 0 12px; /* ten screens since LIVE PADS: one row on a 1280-wide screen */
 }
 .tabs kbd {
   margin-left: 6px;
@@ -138,7 +139,8 @@ code {
 }
 :root.touch .tabs .pl-btn {
   min-height: 60px;
-  font-size: 17px;
+  font-size: 16px;
+  padding: 0 10px;
 }
 :root.touch .transport .pl-btn {
   min-height: 60px;
@@ -3925,4 +3927,292 @@ body.mx-popout {
 }
 .mx-popout-app > .pl-hintbar {
   flex: none;
+}
+
+/* ---------- LIVE PADS (batch 4: Windows LivePadsScreen, F2) ---------- */
+main:has(.livepads) {
+  max-width: none;
+}
+.livepads {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: var(--lph, 560px);
+  user-select: none;
+}
+.lp-head {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #2c2e34 0%, #0b0c0e 50%, #050506 100%);
+}
+.livepads:not(.touch) .lp-head .pl-btn {
+  padding: 0 10px;
+  font-size: 15px;
+}
+.lp-lcd {
+  min-width: 118px;
+  max-width: 190px;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+.lp-lcd.sm {
+  min-width: 78px;
+}
+.lp-lcd .pl-lcd-v,
+.lp-oct .pl-lcd-v {
+  font-size: 17px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lp-grp {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.lp-oct {
+  min-width: 64px;
+}
+.lp-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 10px;
+}
+.lp-kit,
+.lp-notes {
+  min-width: 0;
+  border-radius: 12px;
+  border: 1px solid #2e3036;
+  background: linear-gradient(180deg, #1d1f24 0%, #0c0d10 100%);
+  padding: 8px;
+}
+.lp-kit {
+  flex: 1.25;
+  container-type: size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.view-drums .lp-kit {
+  flex: 1;
+}
+.lp-kit-in {
+  position: relative;
+  aspect-ratio: 12.2 / 4.2;
+  width: min(100cqw, 100cqh * 2.905);
+}
+.lp-piece {
+  position: absolute;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  cursor: pointer;
+  box-shadow:
+    0 4px 10px rgba(0, 0, 0, 0.7),
+    inset 0 0 0 2px rgba(0, 0, 0, 0.5);
+  transition: filter 60ms;
+}
+.lp-piece.drum {
+  background: radial-gradient(
+    circle at 50% 42%,
+    #f6f6f3 0,
+    #dfe1e4 52%,
+    #a3a8b0 66%,
+    #2a2c31 69%,
+    #121316 100%
+  );
+}
+.lp-piece.kick {
+  background: radial-gradient(
+    circle at 50% 45%,
+    #2c2f36 0,
+    #17181c 60%,
+    #c9ccd1 63%,
+    #6e737b 70%,
+    #0b0c0e 100%
+  );
+}
+.lp-piece.cymbal,
+.lp-piece.china,
+.lp-piece.ride,
+.lp-piece.hat {
+  background:
+    radial-gradient(circle at 50% 50%, #8a6420 0 7%, transparent 8%),
+    repeating-radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.08) 0 2px, transparent 2px 5px),
+    radial-gradient(circle at 40% 35%, #ffe39a 0, #d4a23e 40%, #9c6b1c 80%, #5c3d0c 100%);
+}
+.lp-piece.hat {
+  background:
+    radial-gradient(circle at 50% 50%, #6e5020 0 7%, transparent 8%),
+    repeating-radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.07) 0 2px, transparent 2px 5px),
+    radial-gradient(circle at 40% 35%, #e9d08f 0, #b98f3e 40%, #85601f 80%, #4d340d 100%);
+}
+.lp-piece.china {
+  background:
+    radial-gradient(circle at 50% 50%, #7a3e12 0 7%, transparent 8%),
+    repeating-radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.08) 0 2px, transparent 2px 5px),
+    radial-gradient(circle at 40% 35%, #ffc78a 0, #d9782e 40%, #9c4a14 80%, #5a2808 100%);
+}
+.lp-piece.cowbell,
+.lp-piece.triangle {
+  background: radial-gradient(circle at 40% 35%, #ffffff 0, #c9ccd1 45%, #6e737b 100%);
+}
+.lp-piece.sub {
+  background: radial-gradient(circle at 50% 45%, #b78cff 0, #6b3fd1 55%, #22123f 100%);
+}
+.lp-piece.borrowed {
+  outline: 2px dashed rgba(196, 200, 206, 0.55);
+  outline-offset: 2px;
+}
+.lp-piece.lit {
+  box-shadow:
+    0 0 0 3px #7cffb2,
+    0 0 22px #7cffb2;
+}
+.lp-pname {
+  position: relative;
+  z-index: 3; /* names stay readable over the neighbouring pieces */
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(0, 0, 0, 0.66);
+  color: #fff;
+  font: 800 14px var(--font-ui);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.lp-notes {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+}
+.lp-chords {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 6px;
+}
+.lp-chord,
+.lp-note {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  touch-action: none;
+  cursor: pointer;
+  font-family: var(--font-ui);
+}
+.lp-chord {
+  min-height: 44px;
+  border: 1px solid #4a4d54;
+  background: linear-gradient(180deg, #31343b 0%, #17181c 100%);
+  color: #fff;
+}
+.lp-chord b {
+  font-size: 17px;
+  font-weight: 800;
+}
+.lp-chord i {
+  font-size: 14px;
+  font-style: normal;
+  font-weight: 700;
+  color: var(--text2);
+}
+.lp-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  grid-template-rows: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+.lp-note {
+  min-height: 0;
+  border: 1px solid #2f4258;
+  background: linear-gradient(180deg, #23344a 0%, #142030 100%);
+  color: #e6e8eb;
+  font-size: 15px;
+  font-weight: 800;
+}
+.lp-note.root {
+  border-color: #7cffb2;
+  background: linear-gradient(180deg, #24432f 0%, #11251a 100%);
+}
+.lp-chord.lit,
+.lp-note.lit {
+  background: #7cffb2;
+  border-color: #c9ffe0;
+  color: #04140b;
+}
+.lp-chord.lit i {
+  color: #04140b;
+}
+.lp-keys {
+  position: relative;
+  flex: none;
+  height: 84px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #111;
+  border: 1px solid #2e3036;
+}
+.lp-w,
+.lp-b {
+  position: absolute;
+  top: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding-bottom: 6px;
+  touch-action: none;
+  cursor: pointer;
+  font-family: var(--font-ui);
+}
+.lp-w {
+  bottom: 0;
+  border-right: 1px solid #8a8d93;
+  background: linear-gradient(180deg, #ffffff 0%, #e4e5e7 85%, #c9cbd0 100%);
+  color: #1b1c1f;
+}
+.lp-w span {
+  font-size: 15px;
+  font-weight: 800;
+}
+.lp-w em {
+  font-size: 14px;
+  font-style: normal;
+  font-weight: 700;
+  color: #3a3d44;
+}
+.lp-b {
+  z-index: 1;
+  height: 58%;
+  border-radius: 0 0 5px 5px;
+  background: linear-gradient(180deg, #3a3c42 0%, #050506 100%);
+  color: #fff;
+}
+.lp-b span {
+  font-size: 14px;
+  font-weight: 800;
+}
+.lp-w.lit {
+  background: #7cffb2;
+}
+.lp-b.lit {
+  background: #3bd989;
+  color: #04140b;
 }

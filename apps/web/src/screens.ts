@@ -4,6 +4,7 @@ export const SCREENS = [
   { id: 'arrange', name: 'SONG', key: 'F5', module: 'W07' },
   { id: 'piano', name: 'PIANO GRID', key: 'F7', module: 'W06' },
   { id: 'console', name: 'MIXER', key: 'F9', module: 'W08' },
+  { id: 'live', name: 'LIVE PADS', key: 'F2', module: 'W14' },
   { id: 'finish', name: 'FINISH', key: 'F10', module: 'W09' },
   { id: 'library', name: 'SOUNDS', key: 'F8', module: 'W15' },
   { id: 'bounce', name: 'EXPORT', key: 'F12', module: 'W10' },

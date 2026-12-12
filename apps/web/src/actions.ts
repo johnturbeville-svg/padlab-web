@@ -24,6 +24,7 @@ export function setSelectedTrack(id: string) {
   selectedTrack = id;
   selListeners.forEach((l) => l());
 }
+export const getSelectedTrack = () => selectedTrack;
 export function useSelectedTrack(): string {
   return useSyncExternalStore(
     (l) => {
@@ -42,6 +43,7 @@ export function setPianoTrack(id: string) {
   pianoTrack = id;
   pianoListeners.forEach((l) => l());
 }
+export const getPianoTrack = () => pianoTrack;
 export function usePianoTrack(): string {
   return useSyncExternalStore(
     (l) => {

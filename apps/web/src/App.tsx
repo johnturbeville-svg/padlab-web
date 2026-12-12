@@ -13,7 +13,14 @@ import {
   useHint,
   withKey,
 } from '@padlab/ui-kit';
-import { NOTE_NAMES, barBeats, findRecovery, newSong, requestPersistentStorage } from '@padlab/model';
+import {
+  NOTE_NAMES,
+  barBeats,
+  findRecovery,
+  newSong,
+  patternHasNotes,
+  requestPersistentStorage,
+} from '@padlab/model';
 import { SCREENS, type ScreenId } from './screens';
 import { NotebookScreen } from './notebook/NotebookScreen';
 import { LibraryScreen } from './library/LibraryScreen';
@@ -27,6 +34,9 @@ import { PianoGrid } from './piano/PianoGrid';
 import { ArrangeScreen } from './arrange/ArrangeScreen';
 import { ConsoleScreen } from './console/ConsoleScreen';
 import { MixerWindowHost } from './console/popout';
+import { LivePadsScreen } from './live/LivePadsScreen';
+import { armPatternRec, resumeMidi, setLiveScreen, setLiveTransport, useLiveRec, getLive } from './live/live';
+import { askRecordMode, recordMenu } from './live/recMenu';
 import { FinishScreen } from './finish/FinishScreen';
 import { BounceScreen } from './bounce/BounceScreen';
 import { ScreenActionsContext, shiftLatch } from './actions';
@@ -94,6 +104,8 @@ function Shell() {
     }
   }, [playMode, bi, countIn, say]);
   const stop = useCallback(() => getEngine()?.stop(), []);
+  useEffect(() => setLiveTransport({ play: () => void play(), stop }), [play, stop]); // MIDI Start / Stop
+  useEffect(() => void resumeMidi(), []);
   const togglePlay = useCallback(() => (getEngine()?.status().playing ? stop() : void play()), [play, stop]);
   useEffect(() => {
     getEngine()?.setBlock(bi);
@@ -138,6 +150,7 @@ function Shell() {
 
   const go = useCallback((id: ScreenId | 'start') => {
     setScreen(id);
+    setLiveScreen(id);
     window.scrollTo(0, 0); // each screen starts at its top, as on Windows
     void autosaver.onScreenChange();
   }, []);
@@ -153,10 +166,31 @@ function Shell() {
     if (wasRec.current && !rec && recNote()) say(recNote());
     wasRec.current = rec;
   }, [rec, say]);
+  const liveRec = useLiveRec();
+  // ● REC: in SONG mode it records armed audio rows (as before); in PATTERN mode what you play goes into the Pattern.
   const toggleRec = useCallback(() => {
-    if (!rec) setPlayMode('song');
-    void setRecording(!rec).then((m) => m && say(m));
-  }, [rec, say]);
+    if (liveRec) {
+      armPatternRec(false, bi);
+      say('Record off.');
+      return;
+    }
+    const audioArmed = store.get().arrange.lanes.some((l) => l.type === 'audio' && l.arm);
+    if (rec || playMode === 'song' || audioArmed) {
+      void setRecording(!rec).then((m) => m && say(m));
+      return;
+    }
+    const s = store.get();
+    const arm = () => {
+      armPatternRec(true, bi);
+      const l = getLive();
+      say(
+        `Record on (${l.recMode === 'fill' ? 'FILL GAPS' : l.recMode.toUpperCase()}): press PLAY and play; each pass of ${s.blocks[bi]?.name ?? 'the Pattern'} is one undo step. Right-click ● REC for the mode.`,
+      );
+    };
+    const btn = document.querySelector('[data-testid="rec"]'); // R works too: the question opens under ● REC
+    if (patternHasNotes(s, bi) && btn) askRecordMode(btn, s.blocks[bi]!.name, arm);
+    else arm();
+  }, [rec, liveRec, playMode, bi, say]);
   const undo = useCallback(() => {
     const l = store.undo();
     say(l ? `Undone: ${l}` : 'Nothing to undo.');
@@ -281,12 +315,16 @@ function Shell() {
             ■ STOP
           </ChromeButton>
           <ChromeButton
-            on={rec}
-            className={rec ? 'rec on' : 'rec'}
+            on={rec || liveRec}
+            className={rec || liveRec ? 'rec on' : 'rec'}
             onClick={toggleRec}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              recordMenu(e.currentTarget);
+            }}
             data-testid="rec"
             data-hint={withKey(
-              '● REC: arm an audio row (●) on SONG, then PLAY. With LOOP on, every pass becomes a take.',
+              '● REC: in PATTERN mode what you play (LIVE PADS, keys, MIDI) goes into the Pattern; in SONG mode armed audio rows record. Right-click for REPLACE / OVERDUB / FILL GAPS and quantize.',
               'record',
             )}
           >
@@ -427,6 +465,7 @@ function Shell() {
             <ArrangeScreen blockIndex={bi} setBlockIndex={setBlockIndex} touch={touch.on} onGo={go} />
           )}
           {screen === 'console' && <ConsoleScreen touch={touch.on} />}
+          {screen === 'live' && <LivePadsScreen touch={touch.on} />}
           {screen === 'finish' && <FinishScreen blockIndex={bi} />}
           {screen === 'bounce' && <BounceScreen blockIndex={bi} />}
           {screen === 'library' && <LibraryScreen />}
@@ -468,7 +507,8 @@ function Shell() {
       <SoundPickerHost />
 
       <footer className="foot">
-        {touch.on ? (
+        {touch.on &&
+        screen !== 'live' /* LIVE PADS has nothing to copy or quantize: its pads get the room */ ? (
           <ActionBar
             shift={shift}
             onShift={() => {

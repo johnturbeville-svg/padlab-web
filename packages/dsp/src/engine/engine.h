@@ -16,7 +16,9 @@ enum StatusIndex {
     kStMasterPeakL, kStMasterPeakR, kStMasterRms, kStTruePeak, kStLufsM, kStLufsS, kStLufsI, kStBlockIndex,
     kStTracks = 32,   // then [peak, rms] per track
     kStBuses = kStTracks + kMaxTracks * 2,   // drums bus, return A, return B, then user buses 1–8 peaks
-    kStatusSize = kStBuses + 3 + kMaxUserBuses + 1
+    kStLive = kStBuses + 3 + kMaxUserBuses + 1,   // notes REPEAT / ARP fired: count, then a ring of 16 × [track, pitch, song tick or −1]
+    kStLiveRing = 16,
+    kStatusSize = kStLive + 1 + kStLiveRing * 3
 };
 
 /** For tests: every note-on the engine triggers. */
@@ -40,6 +42,16 @@ public:
     /** Live pad / key preview: plays now, on the given track. */
     void noteOn(uint32_t track, uint32_t pitch, float vel01);
     void noteOff(uint32_t track, uint32_t pitch);
+    /** LIVE PADS Note Repeat / live ARP (engine-timed, Windows startNoteRepeat / setLiveArp): slot k plays its steps in
+        turn every `rateTicks` (on the beat while the song plays, free-running when stopped) until stopped.
+        Starting a running slot again with the same track and rate only changes its steps (an ARP whose held notes
+        changed keeps its timing). */
+    static constexpr int kRepeatSlots = 8, kRepeatSteps = 32;
+    void repeatPitch(int slot, int index, uint32_t pitch) {
+        if (slot >= 0 && slot < kRepeatSlots && index >= 0 && index < kRepeatSteps) rep[slot].pitch[index] = uint8_t(pitch & 127);
+    }
+    void repeatStart(int slot, uint32_t track, float vel01, double rateTicks, uint32_t steps, bool chord, float gate);
+    void repeatStop(int slot) { if (slot >= 0 && slot < kRepeatSlots) rep[slot].on = false; }
     /** Renders n (≤ kMaxBlockFrames) stereo samples into L/R (overwrites). */
     void process(float* L, float* R, int n);
     const float* status() const { return st; }
@@ -73,6 +85,18 @@ private:
     void renderChunk(int64_t s0, int n, float* L, float* R);
     void publish();
     void startAudioClip(const Pending& p);
+    struct RepeatSlot {
+        bool on = false, chord = false, locked = false;
+        uint32_t track = 0, n = 0, step = 0, vel = 100;
+        uint8_t pitch[kRepeatSteps]{};
+        float gate = 0.5f;
+        double rate = 240, nextTick = 0;
+        int64_t next = 0;
+    };
+    void runRepeats(int len);
+    void fireRepeat(RepeatSlot& r, int64_t sample);
+    RepeatSlot rep[kRepeatSlots];
+    uint32_t liveCount = 0;
     void applyTrackMix(uint32_t t, float gainDb, float pan);
     void setTrackFilters(uint32_t t, float lowCutHz, float highCutHz);
     void applyAutomation();

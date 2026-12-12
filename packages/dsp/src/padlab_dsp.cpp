@@ -49,6 +49,12 @@ PD_EXPORT void pd_set_metronome(int on) { gEngine.setMetronome(on != 0); }
 PD_EXPORT void pd_reset_loudness() { gEngine.resetLoudness(); }
 PD_EXPORT void pd_note_on(int track, int pitch, float vel01) { if (gReady) gEngine.noteOn(uint32_t(track), uint32_t(pitch), vel01); }
 PD_EXPORT void pd_note_off(int track, int pitch) { if (gReady) gEngine.noteOff(uint32_t(track), uint32_t(pitch)); }
+// LIVE PADS Note Repeat / ARP: set the steps with pd_repeat_pitch, then pd_repeat_start; pd_repeat_stop ends it.
+PD_EXPORT void pd_repeat_pitch(int slot, int index, int pitch) { gEngine.repeatPitch(slot, index, uint32_t(pitch)); }
+PD_EXPORT void pd_repeat_start(int slot, int track, float vel01, double rateTicks, int steps, int chord, float gate) {
+    if (gReady) gEngine.repeatStart(slot, uint32_t(track), vel01, rateTicks, uint32_t(steps < 0 ? 0 : steps), chord != 0, gate);
+}
+PD_EXPORT void pd_repeat_stop(int slot) { gEngine.repeatStop(slot); }
 
 /** Renders `frames` samples into the output buffers. Returns 0 on success. */
 PD_EXPORT int pd_process(int frames) {

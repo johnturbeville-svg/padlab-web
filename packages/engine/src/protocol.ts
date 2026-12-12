@@ -9,6 +9,18 @@ export type ToEngine =
   | { type: 'resetLoudness' }
   | { type: 'noteOn'; track: number; pitch: number; velocity: number }
   | { type: 'noteOff'; track: number; pitch: number }
+  /** LIVE PADS Note Repeat / ARP: slot 0–7 plays `pitches` in turn (all at once with `chord`) every `rateTicks`. */
+  | {
+      type: 'repeat';
+      slot: number;
+      track: number;
+      velocity: number;
+      rateTicks: number;
+      pitches: number[];
+      chord: boolean;
+      gate: number;
+    }
+  | { type: 'repeatStop'; slot: number }
   | {
       type: 'instrument';
       slot: number;
@@ -57,5 +69,8 @@ export const ST = {
   tracks: 32,
   /** Peaks of the drums bus, return A, return B, then user buses 1–8. */
   buses: 32 + 64 * 2,
-  size: 32 + 64 * 2 + 12,
+  /** Notes REPEAT / ARP fired: count, then a ring of 16 × [track, pitch, song tick or −1]. */
+  live: 32 + 64 * 2 + 12,
+  liveRing: 16,
+  size: 32 + 64 * 2 + 12 + 1 + 16 * 3,
 } as const;

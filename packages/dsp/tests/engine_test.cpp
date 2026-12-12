@@ -187,10 +187,46 @@ static void testTypeScriptFixture() {
 #endif
 }
 
+static void testNoteRepeat() {
+    // LIVE PADS REPEAT: free-running from the press when stopped; on the 1/16 grid while playing; ARP walks its steps.
+    const double sr = 48000, spt = sr * 60.0 / (120.0 * kPPQ);
+    {
+        W w; W::T t; t.kind = kKick; w.tracks.push_back(t); W::B b; w.blocks.push_back(b);
+        auto e = makeEngine(w);
+        render(*e, 1000);   // press somewhere off the grid
+        e->repeatPitch(0, 0, 36);
+        e->repeatStart(0, 0, 0.8f, 240, 1, false, 0.5f);
+        render(*e, 23000);   // just under 0.5 s (renders round up to 128-sample blocks): hits at 0, 1/8, 1/4, 3/8 s
+        e->repeatStop(0);
+        render(*e, int(sr * 0.5));
+        CHECK(e->log.count == 4, "just under 0.5 s of 1/16 repeats at 120 BPM should give 4 hits, got %d", e->log.count);
+        for (int i = 1; i < e->log.count; ++i)
+            CHECK(e->log.e[i].sample - e->log.e[0].sample == std::llround(i * 240 * spt), "free-running hit %d off", i);
+        CHECK(e->status()[kStLive] == 4.f, "the fired ring counts 4 (%g)", e->status()[kStLive]);
+    }
+    {
+        W w; W::T t; t.kind = kKick; w.tracks.push_back(t); W::B b; w.blocks.push_back(b);
+        auto e = makeEngine(w);
+        e->play(PlayMode::Block, 0, 0, false);
+        render(*e, 3000);   // 3000 samples = 0.0625 s: between grid lines
+        for (int k = 0; k < 3; ++k) e->repeatPitch(1, k, uint32_t(60 + 4 * k));
+        e->repeatStart(1, 0, 1.f, 240, 3, false, 0.5f);
+        render(*e, int(sr * 0.4));
+        CHECK(e->log.count >= 4, "playing: repeats keep coming (%d)", e->log.count);
+        for (int i = 1; i < e->log.count; ++i) {
+            const double tick = double(e->log.e[i].sample) / spt;
+            CHECK(std::fabs(tick - std::round(tick / 240) * 240) < 0.6, "playing: hit %d at tick %.2f, off the 1/16 grid", i, tick);
+            CHECK(e->log.e[i].pitch == uint32_t(60 + 4 * (i % 3)), "ARP step %d plays %u", i, e->log.e[i].pitch);
+        }
+        const float* st = e->status();
+        CHECK(st[kStLive + 1 + 3 * 1 + 2] == 240.f, "the second fired note is logged at song tick 240 (%g)", st[kStLive + 1 + 3 * 1 + 2]);
+    }
+}
+
 int main() {
     testSampleAccurate(); testSwing(); testHumanFeel(); testChanceRatchetNudge(); testSongModeAndLoop();
     testCountIn(); testTempoChangeKeepsPosition(); testLoudnessAndTruePeak(); testAudibleAndMix();
-    testBadSnapshotRejected(); testTypeScriptFixture(); testSampler(); testSynth(); testAudioClipsAndAutomation(); testConsole();
+    testBadSnapshotRejected(); testTypeScriptFixture(); testSampler(); testSynth(); testAudioClipsAndAutomation(); testConsole(); testNoteRepeat();
     std::printf(failures ? "%d FAILED\n" : "all engine tests passed\n", failures);
     return failures ? 1 : 0;
 }

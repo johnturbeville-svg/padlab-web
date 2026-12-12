@@ -18,6 +18,17 @@ interface DspExports {
   pd_reset_loudness(): void;
   pd_note_on(track: number, pitch: number, vel: number): void;
   pd_note_off(track: number, pitch: number): void;
+  pd_repeat_pitch(slot: number, index: number, pitch: number): void;
+  pd_repeat_start(
+    slot: number,
+    track: number,
+    vel01: number,
+    rateTicks: number,
+    steps: number,
+    chord: number,
+    gate: number,
+  ): void;
+  pd_repeat_stop(slot: number): void;
   pd_process(frames: number): number;
   pd_out_left(): number;
   pd_out_right(): number;
@@ -166,6 +177,21 @@ class PadlabProcessor extends AudioWorkletProcessor {
         return;
       case 'noteOff':
         d.pd_note_off(m.track, m.pitch);
+        return;
+      case 'repeat':
+        m.pitches.slice(0, 32).forEach((p, i) => d.pd_repeat_pitch(m.slot, i, p));
+        d.pd_repeat_start(
+          m.slot,
+          m.track,
+          m.velocity,
+          m.rateTicks,
+          Math.min(32, m.pitches.length),
+          m.chord ? 1 : 0,
+          m.gate,
+        );
+        return;
+      case 'repeatStop':
+        d.pd_repeat_stop(m.slot);
         return;
       case 'instrument':
         this.loadInstrument(m);

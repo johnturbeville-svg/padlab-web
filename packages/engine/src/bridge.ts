@@ -40,6 +40,20 @@ export interface EngineStatus {
   masterPeakR: number;
   /** Linear master RMS (both sides). */
   masterRms: number;
+  /** How many notes REPEAT / ARP have fired so far, and the k-th of them (kept for the last 16). */
+  liveCount: number;
+  liveFired(k: number): { track: number; pitch: number; tick: number } | undefined;
+}
+
+export interface RepeatOptions {
+  track: number;
+  /** Played in turn (all at once with `chord`); 1 pitch = Note Repeat. Up to 32. */
+  pitches: number[];
+  rateTicks: number;
+  velocity?: number;
+  chord?: boolean;
+  /** Note length as a part of the step, 0–1. */
+  gate?: number;
 }
 
 /** The master output, left and right, for spectrum / scope meters (live engine only). */
@@ -74,6 +88,9 @@ export interface Engine {
   resetLoudness(): void;
   noteOn(track: number, pitch: number, velocity?: number): void;
   noteOff(track: number, pitch: number): void;
+  /** LIVE PADS Note Repeat / live ARP in engine slot 0–7 (engine-timed, on the beat while playing). */
+  repeatStart(slot: number, o: RepeatOptions): void;
+  repeatStop(slot: number): void;
   status(): EngineStatus;
   /** Undefined for offline renders. */
   readonly analysers?: MasterAnalysers;
@@ -230,6 +247,18 @@ export async function createEngine(
     resetLoudness: () => send({ type: 'resetLoudness' }),
     noteOn: (track, pitch, velocity = 1) => send({ type: 'noteOn', track, pitch, velocity }),
     noteOff: (track, pitch) => send({ type: 'noteOff', track, pitch }),
+    repeatStart: (slot, o) =>
+      send({
+        type: 'repeat',
+        slot,
+        track: o.track,
+        velocity: o.velocity ?? 0.8,
+        rateTicks: o.rateTicks,
+        pitches: o.pitches,
+        chord: !!o.chord,
+        gate: o.gate ?? 0.5,
+      }),
+    repeatStop: (slot) => send({ type: 'repeatStop', slot }),
     status() {
       const s = statusData;
       return {
@@ -251,6 +280,13 @@ export async function createEngine(
         masterPeakL: s[ST.masterPeakL]!,
         masterPeakR: s[ST.masterPeakR]!,
         masterRms: s[ST.masterRms]!,
+        liveCount: s[ST.live]!,
+        liveFired(k) {
+          const n = s[ST.live]!;
+          if (k < 0 || k >= n || k < n - ST.liveRing) return undefined;
+          const at = ST.live + 1 + (k % ST.liveRing) * 3;
+          return { track: s[at]!, pitch: s[at + 1]!, tick: s[at + 2]! };
+        },
       };
     },
     onError: (fn) => {

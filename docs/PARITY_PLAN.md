@@ -42,7 +42,7 @@ match Windows.
 2. SONG ✅ (2026-12-11, see below)
 2b. FL Studio additions to the finished screens ✅ (2026-12-11, items 3–8, 10a, see below)
 3. MIXER ✅ (2026-12-11, + FL items 1, 10b, see below)
-4. LIVE PADS + keyboard / MIDI + recording
+4. LIVE PADS + keyboard / MIDI + recording ✅ (2026-12-11, see below)
 5. Sounds + starter song
 6. Files / projects
 7. NOTES desk, FINISH pro, startup
@@ -126,6 +126,26 @@ Engine snapshot v6. Not changed: the return strips still run one effect each (Wi
 The effect-allocation review note: effects are created when a snapshot arrives, between audio blocks, never inside
 `process()`; a fixed pool would cost megabytes up front, so it stays as it is.
 
+## Batch 4 done (2026-12-11)
+**LIVE PADS** (F2, tab after MIXER; `apps/web/src/live/`: LivePadsScreen, live.ts, recMenu.ts; model `packages/model/src/live.ts`):
+head PLAYS ▾ (the track NOTES, CHORDS, KEYS and MIDI play) · − OCT + · VEL ▾ · REPEAT · ARP · RATE ▾ (1/4 … 1/16T) · ARP ▾
+(UP, DOWN, UP-DOWN, DOWN-UP, RANDOM, AS PLAYED; 1–4 octaves) · CAPTURE · REC ▾ · MIDI · VIEW ▾ (BOTH / DRUMS / NOTES, KEYS on /
+off). The performance kit is Windows' (19 pieces placed as on PlayDock; the ride's dome plays the bell; a piece without its own
+track plays through the kit — hats through a hat track so the closed hat chokes the open one — and recording makes its track).
+The key's 8 chords (triads in the song key + the tonic up an octave, with I–vii numerals), 8 × 4 note pads in the key (rows a
+fourth apart, roots marked), KEYS (a piano with the PC keys printed on it). **PC keyboard** = Windows' map: A W S E D F T G Y H U
+J K O L P ; from C, Z / X octave, while LIVE PADS shows. **Note Repeat and ARP** run in the engine (8 slots, `pd_repeat_*`, on
+the beat while playing, free when stopped; fired notes come back through a status ring so they light and record on the grid).
+**● REC** in PATTERN mode records into the current Pattern while it plays (after the count-in), one undo step per loop pass:
+REPLACE (inside the span played, only on the tracks played), OVERDUB, FILL GAPS, QUANTIZE OFF / 1/8 / 1/16 / 1/32 (kit tracks
+always land on their steps); arming on a Pattern with notes asks how first; right-click (or hold) ● REC = the record menu. In
+SONG mode (or with an audio row armed) ● REC records audio as before. **CAPTURE** turns the last phrase (after a 2.5 s pause)
+into "Captured n" (1, 2, 4 or 8 bars, 1/16 grid). **USB MIDI keyboard** (Web MIDI; the browser asks once, then it reconnects at
+start): notes with velocity play the selected track (LIVE PADS: PLAYS; PIANO GRID: its track; else BEAT GRID's), kit tracks and
+the DRUMS view use the GM drum map, sustain pedal (CC64), All Notes Off, MIDI Start / Continue / Stop drive the transport.
+Not done here: pitch bend / mod wheel (the engine has no live controllers yet), MIDI Learn, the Akai Fire (set aside).
+Touch Mode on LIVE PADS swaps the action bar for the pads (nothing to copy there).
+
 ## FL Studio adoptions (John, 2026-12-11, one question at a time after he shared three FL tutorials)
 Keep the PADLAB DNA and names; these FL habits come in:
 1. **MIXER:** drag an effect slot onto another channel = a copy with its settings (touch: long-press + drag). ✅ batch 3
@@ -141,7 +161,7 @@ Keep the PADLAB DNA and names; these FL habits come in:
    and MAKE UNIQUE (+ Ctrl+G: the selected clips become a new Pattern "Pattern 1 b"). → 2b
 7. **POSITION LCD** shows both: BAR.BEAT.STEP, with MIN:SEC in small text under it. → 2b
 8. **Hints:** every hint ends with its shortcut key, e.g. "… (Ctrl+B)", from one shared list of keys. → 2b, then each batch
-9. **PC keyboard playing** uses PADLAB for Windows' own key map (not FL's). → batch 4
+9. **PC keyboard playing** uses PADLAB for Windows' own key map (not FL's). ✅ batch 4
 10. **Side by side:** (a) double-tap a clip on SONG opens its notes in a PIANO GRID panel under the timeline → 2b;
     (b) a pop-out MIXER window for a second monitor that follows the song live ✅ batch 3. Otherwise one screen at a time.
 Already in PADLAB (no change): Pattern / Song play switch, tap again to delete, Ctrl/Shift+arrows, Ctrl+B, ghost notes,
