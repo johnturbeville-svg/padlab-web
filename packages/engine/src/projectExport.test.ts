@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { newSong, readDawProject, readMidi, readReaper, type Song } from '@padlab/model';
-import { exportSong, writeDawProject, writeMidi, writeReaper } from './projectExport';
+import { gunzipSync, strFromU8 } from 'fflate';
+import {
+  newSong,
+  readAbleton,
+  readDawProject,
+  readFlp,
+  readMidi,
+  readReaper,
+  type Arrangement,
+  type Song,
+} from '@padlab/model';
+import { exportSong, writeAbleton, writeDawProject, writeFlp, writeMidi, writeReaper } from './projectExport';
 
 /** The starter song with a kick on beats 1 and 3, a piano C–E, and the 2-bar Pattern placed for 3 bars from bar 2. */
 function demo(): Song {
@@ -74,5 +84,60 @@ describe('EXPORT: MIDI, REAPER, DAWproject', () => {
         [60, 12, 1],
       ]);
     }
+  });
+});
+
+/** demo() plus a 1-bar clip at bar 6 that starts 4 beats into the Pattern (its E). */
+function withOffset(): Song {
+  const s = demo();
+  s.arrange.clips.push({
+    laneId: 'L1',
+    blockId: s.blocks[0]!.id,
+    startBar: 5,
+    lengthBars: 1,
+    offsetSteps: 16,
+  });
+  return s;
+}
+/** Every track's notes as [pitch, start, length] in beats, by track name. */
+const byName = (a: Arrangement) =>
+  Object.fromEntries(
+    a.parts
+      .filter((p) => p.notes.length)
+      .map((p) => [p.name, p.notes.map((n) => [n.pitch, +n.start.toFixed(3), +n.length.toFixed(3)]).sort()]),
+  );
+const expected = (s: Song) =>
+  Object.fromEntries(
+    exportSong(s, 0)
+      .tracks.filter((t) => t.notes.length)
+      .map((t) => [t.t.name, t.notes.map((n) => [n.pitch, n.tick / 960, n.dur / 960]).sort()]),
+  );
+
+describe('EXPORT: FL Studio and Ableton Live', () => {
+  it('the FL Studio project reads back with the same notes, tempo and playlist', () => {
+    const s = withOffset();
+    const a = readFlp(writeFlp(s, 0), 'F');
+    expect(a.bpm).toBe(100);
+    expect(byName(a)).toEqual(expected(s));
+    expect(a.report[0]).toContain('3 playlist clips'); // 2 passes of the 3-bar clip + the offset clip
+  });
+  it('the Ableton Live set reads back with the same notes, tempo and locator', () => {
+    const s = withOffset();
+    s.tracks.find((t) => t.id === 't9')!.mute = true;
+    const bytes = writeAbleton(s, 0);
+    const a = readAbleton(bytes, 'A');
+    expect(a.bpm).toBe(100);
+    expect(a.markers).toEqual([{ beat: 4, name: 'Verse' }]);
+    expect(byName(a)).toEqual(expected(s));
+    expect(a.parts.find((p) => p.name === s.tracks.find((t) => t.id === 't9')!.name)!.muted).toBe(true);
+    // Live refuses a set whose shared ids repeat or reach NextPointeeId
+    const xml = strFromU8(gunzipSync(bytes));
+    const ids = [
+      ...xml.matchAll(/<(?:\w*ModulationTarget|AutomationTarget|Pointee|ControllerTargets\.\d+) Id="(\d+)"/g),
+    ].map((m) => +m[1]!);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(Math.max(...ids)).toBeLessThan(+xml.match(/<NextPointeeId Value="(\d+)"/)![1]!);
+    expect(xml).not.toMatch(/__[A-Z]+__|Id="@"/);
+    expect(xml).toContain('<Manual Value="201" />'); // 4/4
   });
 });

@@ -8,7 +8,9 @@ import {
   encodeMp3,
   encodeWav,
   exportSong,
+  writeAbleton,
   writeDawProject,
+  writeFlp,
   writeMidi,
   writeReaper,
   type Tags,
@@ -25,32 +27,46 @@ interface Fmt {
   flac: { on: boolean; bits: 16 | 24; sr: number };
   aiff: { on: boolean; bits: 16 | 24; sr: number };
   midi: { on: boolean };
+  flp: { on: boolean };
   reaper: { on: boolean };
+  als: { on: boolean };
   dawproject: { on: boolean };
 }
 type AudioKey = 'mp3' | 'wav' | 'flac' | 'aiff';
-type ProjectKey = 'midi' | 'reaper' | 'dawproject';
+type ProjectKey = 'midi' | 'flp' | 'reaper' | 'als' | 'dawproject';
 const AUDIO: AudioKey[] = ['mp3', 'wav', 'flac', 'aiff'];
-const PROJECT: ProjectKey[] = ['midi', 'reaper', 'dawproject'];
+const PROJECT: ProjectKey[] = ['midi', 'flp', 'reaper', 'als', 'dawproject'];
 const NAMES: Record<keyof Fmt, string> = {
   mp3: 'MP3',
   wav: 'WAV',
   flac: 'FLAC',
   aiff: 'AIFF',
   midi: 'MIDI',
+  flp: 'FL Studio',
   reaper: 'REAPER',
+  als: 'Ableton Live',
   dawproject: 'DAWproject',
 };
 const PROJECT_INFO: Record<ProjectKey, { ext: string; mime: string; sub: string }> = {
   midi: {
     ext: 'mid',
     mime: 'audio/midi',
-    sub: 'Notes of every track, tempo and Markers (any DAW, FL Studio, Ableton)',
+    sub: 'Notes of every track, tempo and Markers (any DAW)',
+  },
+  flp: {
+    ext: 'flp',
+    mime: 'application/octet-stream',
+    sub: 'An FL Studio project: a channel per track, your Patterns in the playlist, tempo, Markers',
   },
   reaper: {
     ext: 'rpp',
     mime: 'text/plain',
     sub: 'A REAPER project: tracks, notes, tempo, Markers, volume and pan',
+  },
+  als: {
+    ext: 'als',
+    mime: 'application/octet-stream',
+    sub: 'An Ableton Live 11+ set: MIDI tracks and clips, tempo, Markers, volume, pan, sends',
   },
   dawproject: {
     ext: 'dawproject',
@@ -73,14 +89,16 @@ const DEFAULTS: Settings = {
     flac: { on: false, bits: 24, sr: 48000 },
     aiff: { on: false, bits: 24, sr: 48000 },
     midi: { on: false },
+    flp: { on: false },
     reaper: { on: false },
+    als: { on: false },
     dawproject: { on: false },
   },
   range: 'song',
   what: 'mix',
   target: 'stream',
 };
-const LATER = ['FL Studio', 'Ableton Live', 'OGG', 'M4A', 'video'];
+const LATER = ['OGG', 'M4A', 'video'];
 const MIME: Record<AudioKey, string> = {
   mp3: 'audio/mpeg',
   wav: 'audio/wav',
@@ -95,7 +113,9 @@ const mimeOf = (name: string) => {
     ? 'application/zip'
     : ext === 'mid'
       ? 'audio/midi'
-      : 'text/plain';
+      : ext === 'rpp'
+        ? 'text/plain'
+        : 'application/octet-stream';
 };
 /** Tracks that make a sound in what is exported: one stem each (muted tracks are left out). */
 function stemTracks(song: Song, bi: number) {
@@ -220,12 +240,14 @@ export function BounceScreen({ blockIndex }: { blockIndex: number }) {
       // Project files: no render, written next to the mix (Windows).
       for (const k of PROJECT.filter((x) => S.F[x].on)) {
         const info = PROJECT_INFO[k];
-        const bytes =
-          k === 'midi'
-            ? writeMidi(s, blockIndex)
-            : k === 'reaper'
-              ? new TextEncoder().encode(writeReaper(s, blockIndex))
-              : writeDawProject(s, blockIndex);
+        const write: Record<ProjectKey, () => Uint8Array> = {
+          midi: () => writeMidi(s, blockIndex),
+          flp: () => writeFlp(s, blockIndex),
+          reaper: () => new TextEncoder().encode(writeReaper(s, blockIndex)),
+          als: () => writeAbleton(s, blockIndex),
+          dawproject: () => writeDawProject(s, blockIndex),
+        };
+        const bytes = write[k]();
         add(`${title}.${info.ext}`, bytes, info.mime);
       }
       const fmts = AUDIO.filter((k) => S.F[k].on);

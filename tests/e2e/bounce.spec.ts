@@ -121,7 +121,9 @@ test('MP3 320 with title, artist, key and tempo tags; cancel stops a bounce', as
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
-test('FLAC, Stems (zipped) and the MIDI / REAPER / DAWproject project files', async ({ page }) => {
+test('FLAC, Stems (zipped) and the MIDI / FL Studio / REAPER / Ableton / DAWproject project files', async ({
+  page,
+}) => {
   test.setTimeout(180_000);
   await page.goto('/?debug');
   await synthSong(page);
@@ -129,21 +131,23 @@ test('FLAC, Stems (zipped) and the MIDI / REAPER / DAWproject project files', as
     .getByRole('button', { name: /EXPORT/ })
     .first()
     .click();
-  for (const f of ['MP3', 'WAV', 'FLAC', 'MIDI', 'REAPER', 'DAWproject'])
+  for (const f of ['MP3', 'WAV', 'FLAC', 'MIDI', 'FL Studio', 'REAPER', 'Ableton Live', 'DAWproject'])
     await page.getByRole('checkbox', { name: f, exact: true }).click(); // MP3 / WAV off; FLAC + the projects on
   await page.getByRole('button', { name: /No mastering/ }).click();
   const files = new Map<string, Buffer>();
   page.on('download', (d) => void d.path().then((p) => files.set(d.suggestedFilename(), readFileSync(p))));
   await page.getByTestId('bounce').click();
   await expect(page.getByTestId('done')).toBeVisible({ timeout: 120_000 });
-  await expect.poll(() => files.size).toBe(4);
+  await expect.poll(() => files.size).toBe(6);
   expect(files.get('Null Test.flac')!.toString('latin1', 0, 4)).toBe('fLaC');
   expect(files.get('Null Test.mid')!.toString('latin1', 0, 4)).toBe('MThd');
   expect(files.get('Null Test.rpp')!.toString('utf8')).toMatch(/^<REAPER_PROJECT/);
   expect(files.get('Null Test.dawproject')!.toString('latin1', 0, 2)).toBe('PK');
+  expect(files.get('Null Test.flp')!.toString('latin1', 0, 4)).toBe('FLhd');
+  expect(files.get('Null Test.als')!.readUInt16BE(0)).toBe(0x1f8b); // gzip
   // Stems: one FLAC per playing track, in one zip
   files.clear();
-  for (const f of ['MIDI', 'REAPER', 'DAWproject'])
+  for (const f of ['MIDI', 'FL Studio', 'REAPER', 'Ableton Live', 'DAWproject'])
     await page.getByRole('checkbox', { name: f, exact: true }).click();
   await page.getByRole('button', { name: /^Stems/ }).click();
   await expect(page.locator('.outrow').first()).toContainText('3 stems (zip)');

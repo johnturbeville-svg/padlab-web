@@ -4,8 +4,9 @@
  * them: pad steps at the track's note (ratchets split), PIANO GRID notes (ARP written out), Patterns repeated
  * where a SONG clip is longer than its Pattern. Swing and Human Feel stay off the grid (the DAW has its own).
  */
-import { zipSync, strToU8 } from 'fflate';
+import { gunzipSync, gzipSync, strFromU8, strToU8, zipSync } from 'fflate';
 import { arpOf, arpRender, barBeats, type Song, type Track } from '@padlab/model';
+import { ALS_TEMPLATE } from './alsTemplate';
 import { seedFor, stepNoteFor } from './snapshot';
 
 export const EXPORT_PPQ = 960;
@@ -76,20 +77,59 @@ function patternNotes(song: Song, bi: number, t: Track): ExpNote[] {
   return out;
 }
 
+const patternTicks = (song: Song, bi: number) => {
+  const b = song.blocks[bi]!;
+  return b.lengthSteps * Math.round(EXPORT_PPQ / (b.stepsPerBeat || 4));
+};
+
+/** One Pattern placed on the song: SONG clip span in ticks, `offset` ticks into the Pattern at its start. */
+export interface Placement {
+  bi: number;
+  start: number;
+  end: number;
+  offset: number;
+  /** Index of its SONG lane among the Pattern lanes. */
+  lane: number;
+}
+
+/** Where the SONG clips play their Patterns. */
+function songPlacements(song: Song): Placement[] {
+  const barTicks = Math.round(barBeats(song) * EXPORT_PPQ);
+  const blockIndex = new Map(song.blocks.map((b, i) => [b.id, i]));
+  const lanes = song.arrange.lanes.filter((l) => l.type === 'block');
+  const laneOf = new Map(lanes.map((l, i) => [l.id, i]));
+  const out: Placement[] = [];
+  for (const c of song.arrange.clips) {
+    const i = c.blockId === undefined ? undefined : blockIndex.get(c.blockId);
+    const lane = laneOf.get(c.laneId);
+    if (i === undefined || lane === undefined || patternTicks(song, i) <= 0) continue;
+    const stepTicks = Math.round(EXPORT_PPQ / (song.blocks[i]!.stepsPerBeat || 4));
+    out.push({
+      bi: i,
+      start: Math.round(c.startBar * barTicks),
+      end: Math.round((c.startBar + c.lengthBars) * barTicks),
+      offset: (c.offsetSteps ?? 0) * stepTicks,
+      lane,
+    });
+  }
+  return out;
+}
+
+/** Where Patterns play: the SONG clips, or Pattern `bi` once from bar 1 when nothing is placed in SONG. */
+export function placements(song: Song, bi: number): Placement[] {
+  const out = songPlacements(song);
+  if (out.length || !song.blocks.length) return out;
+  const i = Math.max(0, Math.min(song.blocks.length - 1, bi));
+  return [{ bi: i, start: 0, end: patternTicks(song, i), offset: 0, lane: 0 }];
+}
+
 /** Every track's notes over the song (SONG clips), or over Pattern `bi` when nothing is placed in SONG. */
 export function exportSong(song: Song, bi: number): ExpSong {
   const barTicks = Math.round(barBeats(song) * EXPORT_PPQ);
-  const blockIndex = new Map(song.blocks.map((b, i) => [b.id, i]));
-  const lanes = new Map(song.arrange.lanes.map((l) => [l.id, l]));
-  const clips = song.arrange.clips.filter(
-    (c) => c.blockId && lanes.get(c.laneId)?.type === 'block' && blockIndex.has(c.blockId),
-  );
-  const lengthOf = (i: number) => {
-    const b = song.blocks[i]!;
-    return b.lengthSteps * Math.round(EXPORT_PPQ / (b.stepsPerBeat || 4));
-  };
+  const fromSong = songPlacements(song);
+  const placed = fromSong.length ? fromSong : placements(song, bi);
+  const endTick = Math.max(0, ...placed.map((p) => p.end));
   let nextChannel = 0;
-  let endTick = 0;
   const tracks: ExpTrack[] = [];
   for (const t of song.tracks) {
     if (t.instrument.type === 'audio') continue;
@@ -100,28 +140,15 @@ export function exportSong(song: Song, bi: number): ExpSong {
       if (channel === 9) channel = Math.min(15, nextChannel++);
     }
     const notes: ExpNote[] = [];
-    if (clips.length)
-      for (const c of clips) {
-        const i = blockIndex.get(c.blockId!)!;
-        const len = lengthOf(i);
-        if (len <= 0) continue;
-        const start = Math.round(c.startBar * barTicks),
-          end = Math.round((c.startBar + c.lengthBars) * barTicks);
-        const pn = patternNotes(song, i, t);
-        const stepTicks = Math.round(EXPORT_PPQ / (song.blocks[i]!.stepsPerBeat || 4));
-        for (let base = start - (c.offsetSteps ?? 0) * stepTicks; base < end; base += len)
-          for (const n of pn) {
-            const at = base + n.tick;
-            if (at >= start && at < end) notes.push({ ...n, tick: at, dur: Math.min(n.dur, end - at) });
-          }
-        endTick = Math.max(endTick, end);
-      }
-    else {
-      const i = Math.max(0, Math.min(song.blocks.length - 1, bi));
-      if (song.blocks[i]) {
-        notes.push(...patternNotes(song, i, t));
-        endTick = Math.max(endTick, lengthOf(i));
-      }
+    for (const pl of placed) {
+      const len = patternTicks(song, pl.bi);
+      const pn = patternNotes(song, pl.bi, t);
+      for (let base = pl.start - pl.offset; base < pl.end; base += len)
+        for (const n of pn) {
+          const at = base + n.tick;
+          if (at >= pl.start && at < pl.end)
+            notes.push({ ...n, tick: at, dur: Math.min(n.dur, pl.end - at) });
+        }
     }
     notes.sort((a, z) => a.tick - z.tick || a.pitch - z.pitch);
     tracks.push({
@@ -135,7 +162,7 @@ export function exportSong(song: Song, bi: number): ExpSong {
       notes,
     });
   }
-  const markers = clips.length
+  const markers = fromSong.length
     ? song.arrange.sections.map((s) => ({
         tick: Math.round(s.startBar * barTicks),
         name: s.name,
@@ -338,4 +365,222 @@ export function writeDawProject(song: Song, bi: number): Uint8Array {
     .filter(Boolean)
     .join('\n');
   return zipSync({ 'metadata.xml': strToU8(metadata), 'project.xml': strToU8(xml) });
+}
+
+// ---------------------------------------------------------------- FL Studio
+
+/** FL Studio's own pulses per quarter note for exported projects (Windows FlpExport). */
+export const FLP_PPQ = 96;
+
+/**
+ * FL Studio project (.flp, FL 20 event layout, 96 PPQ): one plain Sampler channel per track, PADLAB's Patterns as
+ * FL patterns and SONG clips as playlist clips on the same lanes, tempo, meter and Markers. Event ids and record
+ * layouts follow PyFLP; `readFlp` reads it back.
+ */
+export function writeFlp(song: Song, bi: number): Uint8Array {
+  const x = exportSong(song, bi);
+  const placed = placements(song, bi);
+  const [num, den] = song.transport.timeSig;
+  const fl = (tick: number) => Math.round(tick / (EXPORT_PPQ / FLP_PPQ));
+  const out: number[] = [];
+  const le = (v: number, n: number) => {
+    for (let i = 0; i < n; i++) out.push(Math.floor(v / 256 ** i) & 255);
+  };
+  const byte = (id: number, v: number) => out.push(id, v & 255);
+  const word = (id: number, v: number) => (out.push(id), le(v, 2));
+  const dword = (id: number, v: number) => (out.push(id), le(v >>> 0, 4));
+  const data = (id: number, b: number[]) => {
+    out.push(id);
+    let n = b.length;
+    do {
+      out.push((n & 0x7f) | (n > 0x7f ? 0x80 : 0));
+      n >>>= 7;
+    } while (n);
+    for (const v of b) out.push(v); // a long song's notes are too many for push(...b)
+  };
+  const utf16 = (s: string) => [...s, '\0'].flatMap((c) => [c.charCodeAt(0) & 255, c.charCodeAt(0) >> 8]);
+  const rec = (fields: [number, number][]) => {
+    const b: number[] = [];
+    for (const [v, n] of fields) for (let i = 0; i < n; i++) b.push(Math.floor((v >>> 0) / 256 ** i) & 255);
+    return b;
+  };
+
+  data(199, utf16('20.8.4.2576')); // FL version decides text encoding (UTF-16) and record sizes
+  dword(159, 2576);
+  dword(156, Math.round(song.transport.bpm * 1000));
+  byte(17, num);
+  byte(18, den);
+  data(194, utf16(song.meta.title));
+  // patterns: the Patterns SONG plays, numbered from 1 in song order
+  const used = [...new Set(placed.map((p) => p.bi))];
+  const patNo = new Map(used.map((b, k) => [b, k + 1]));
+  for (const b of used) {
+    const notes: number[] = [];
+    x.tracks.forEach((tr, ch) => {
+      for (const n of patternNotes(song, b, tr.t))
+        notes.push(
+          ...rec([
+            [fl(n.tick), 4],
+            [0x4000, 2], // flags
+            [ch, 2],
+            [Math.max(1, fl(n.dur)), 4],
+            [Math.max(0, Math.min(127, n.pitch)), 2],
+            [0, 2], // group
+            [120, 1], // fine pitch (centre)
+            [0, 1],
+            [64, 1], // release
+            [0, 1], // MIDI channel / colour
+            [64, 1], // pan (centre)
+            [Math.max(1, Math.min(128, Math.round((n.vel * 128) / 127))), 1],
+            [128, 1], // mod X
+            [128, 1], // mod Y
+          ]),
+        );
+    });
+    word(65, patNo.get(b)!);
+    data(224, notes);
+  }
+  x.tracks.forEach((tr, ch) => {
+    word(64, ch);
+    byte(21, 0); // Sampler
+    data(203, utf16(tr.t.name));
+    byte(0, tr.t.mute ? 0 : 1);
+  });
+  for (const b of used) {
+    word(65, patNo.get(b)!);
+    data(193, utf16(song.blocks[b]!.name));
+  }
+  // playlist: a clip per Pattern repeat (FL pattern clips don't repeat), trimmed at the SONG clip's edges
+  word(99, 0);
+  data(241, utf16('Arrangement'));
+  const items: number[] = [];
+  for (const p of placed) {
+    const len = patternTicks(song, p.bi);
+    for (let base = p.start - (p.offset % len); base < p.end; base += len) {
+      const from = Math.max(p.start, base),
+        to = Math.min(p.end, base + len);
+      if (fl(to) <= fl(from)) continue;
+      items.push(
+        ...rec([
+          [fl(from), 4],
+          [20480, 2],
+          [20480 + patNo.get(p.bi)!, 2],
+          [fl(to) - fl(from), 4],
+          [499 - Math.min(499, p.lane), 2], // playlist track, stored reversed
+          [0, 2],
+          [0, 2],
+          [0, 2], // flags
+          [0, 4],
+          [fl(from - base), 4], // start / end inside the pattern
+          [fl(to - base), 4],
+        ]),
+      );
+    }
+  }
+  data(233, items);
+  for (const m of x.markers) {
+    dword(148, fl(m.tick));
+    data(205, utf16(m.name));
+  }
+  const body = out;
+  const head = [...text('FLhd'), 6, 0, 0, 0, 0, 0];
+  head.push(x.tracks.length & 255, x.tracks.length >> 8, FLP_PPQ & 255, FLP_PPQ >> 8);
+  const dt = [...text('FLdt'), ...rec([[body.length, 4]])];
+  return new Uint8Array([...head, ...dt, ...body]);
+}
+
+// ---------------------------------------------------------------- Ableton Live
+
+interface AlsTemplate {
+  set: string;
+  track: string;
+  clip: string;
+  next: number;
+}
+let als: AlsTemplate | undefined;
+const alsTemplate = () =>
+  (als ??= JSON.parse(
+    strFromU8(gunzipSync(Uint8Array.from(atob(ALS_TEMPLATE), (c) => c.charCodeAt(0)))),
+  ) as AlsTemplate);
+const fill = (tpl: string, v: Record<string, string | number>) =>
+  tpl.replace(/__([A-Z]+)__/g, (m, k: string) => (k in v ? String(v[k]) : m));
+
+/**
+ * Ableton Live set (.als, Live 11.1 layout, opens in Live 11.1 and later): a MIDI track per PADLAB track (no
+ * instrument loaded) with a looping clip per SONG clip, so a Pattern repeats as it does in PADLAB; volume, pan,
+ * mute and Return A / B sends; tempo, meter and Markers as locators. Built on a set Live saved (alsTemplate.ts).
+ */
+export function writeAbleton(song: Song, bi: number): Uint8Array {
+  const T = alsTemplate();
+  const x = exportSong(song, bi);
+  const placed = placements(song, bi);
+  const [num, den] = song.transport.timeSig;
+  let next = T.next; // ids Live needs unique across the set start past the template's own
+  const gain = (g: number) => Math.max(0.0003162277571, Math.min(1.99526238, g)).toFixed(7);
+  const tracks = x.tracks.map((tr, k) => {
+    const clips: string[] = [];
+    for (const p of placed) {
+      const notes = patternNotes(song, p.bi, tr.t);
+      if (!notes.length) continue;
+      const len = patternTicks(song, p.bi);
+      const keys = new Map<number, ExpNote[]>();
+      for (const n of notes) {
+        const key = Math.max(0, Math.min(127, n.pitch));
+        let list = keys.get(key);
+        if (!list) keys.set(key, (list = []));
+        list.push(n);
+      }
+      let noteId = 0;
+      const keyTracks = [...keys]
+        .sort((a, z) => a[0] - z[0])
+        .map(
+          ([key, list], i) =>
+            `<KeyTrack Id="${i}"><Notes>${list
+              .map(
+                (n) =>
+                  `<MidiNoteEvent Time="${beats(n.tick)}" Duration="${beats(n.dur)}" Velocity="${Math.max(1, Math.min(127, n.vel))}" VelocityDeviation="0" OffVelocity="64" Probability="1" IsEnabled="true" NoteId="${++noteId}" />`,
+              )
+              .join('')}</Notes><MidiKey Value="${key}" /></KeyTrack>`,
+        )
+        .join('');
+      clips.push(
+        fill(T.clip, {
+          CID: clips.length,
+          TIME: beats(p.start),
+          END: beats(p.end),
+          LEN: beats(len),
+          REL: beats(p.offset % len),
+          NAME: esc(song.blocks[p.bi]!.name),
+          NUM: num,
+          DEN: den,
+          NEXTNOTE: noteId + 1,
+          KEYTRACKS: keyTracks,
+        }),
+      );
+    }
+    return fill(T.track, {
+      TID: 100 + k,
+      NAME: esc(tr.t.name),
+      VOL: gain(10 ** ((tr.t.fader || 0) / 20)),
+      PAN: Math.max(-1, Math.min(1, tr.t.pan || 0)).toFixed(4),
+      ON: tr.t.mute ? 'false' : 'true',
+      SENDA: gain(tr.t.sends?.A ?? 0),
+      SENDB: gain(tr.t.sends?.B ?? 0),
+      CLIPS: clips.join(''),
+    }).replace(/Id="@"/g, () => `Id="${next++}"`);
+  });
+  const locators = x.markers
+    .map(
+      (m, i) =>
+        `<Locator Id="${i}"><LomId Value="0" /><Time Value="${beats(m.tick)}" /><Name Value="${esc(m.name)}" /><Annotation Value="" /><IsSongStart Value="false" /></Locator>`,
+    )
+    .join('');
+  const xml = fill(T.set, {
+    TRACKS: tracks.join(''),
+    BPM: Math.max(20, Math.min(999, song.transport.bpm)),
+    SIG: num - 1 + 99 * Math.round(Math.log2(den)), // Live's meter code: 4/4 = 201
+    LOCATORS: locators,
+    NEXTID: next,
+  });
+  return gzipSync(strToU8(xml));
 }
