@@ -213,7 +213,11 @@ export function demoSong(now = new Date()): Song {
   const prog = 'Am7 Fmaj7 C G';
   const id = (name: string) => song.tracks.find((t) => t.name === name)!.id;
   placeChords(song, 0, id('Pad'), prog, 4, 0, 78);
-  const bass = { trackId: id('Bass Guitar'), steps: [] as Step[], notes: [] as Song['blocks'][0]['parts'][0]['notes'] };
+  const bass = {
+    trackId: id('Bass Guitar'),
+    steps: [] as Step[],
+    notes: [] as Song['blocks'][0]['parts'][0]['notes'],
+  };
   splitChords(prog).forEach((c, i) => {
     const root = parseChord(c)!.root;
     const pitch = 36 + root;

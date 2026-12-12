@@ -304,7 +304,10 @@ describe('MIDI import (W13)', () => {
     expect(p1.parts.find((p) => p.trackId === 't1')!.steps.map((s) => s.i)).toEqual([0]);
     expect(p1.parts.find((p) => p.trackId === 't2')!.steps.map((s) => s.i)).toEqual([4]);
     const grand = song.tracks.find((t) => t.name === 'Grand')!;
-    expect(p1.parts.find((p) => p.trackId === grand.id)!.notes.at(-1)).toMatchObject({ pitch: 64, start: 16 });
+    expect(p1.parts.find((p) => p.trackId === grand.id)!.notes.at(-1)).toMatchObject({
+      pitch: 64,
+      start: 16,
+    });
     expect(report.join(' ')).toMatch(/5 notes/);
   });
   it('refuses files that are not MIDI', () => {

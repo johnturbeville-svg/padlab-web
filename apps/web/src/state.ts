@@ -1,5 +1,13 @@
 import { useSyncExternalStore } from 'react';
-import { Autosaver, OpfsStorage, SongStore, UNDO_FILE, newSong, undoFileBytes, type Song } from '@padlab/model';
+import {
+  Autosaver,
+  OpfsStorage,
+  SongStore,
+  UNDO_FILE,
+  newSong,
+  undoFileBytes,
+  type Song,
+} from '@padlab/model';
 
 /** The one SongStore for the app (W02). */
 export const store = new SongStore(newSong());

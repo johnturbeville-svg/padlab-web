@@ -12,7 +12,11 @@ export const isBusy = () => busy;
 
 const safe = (s: string) => s.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Track';
 const wav = (buf: AudioBuffer) =>
-  encodeWav([buf.getChannelData(0), buf.getChannelData(Math.min(1, buf.numberOfChannels - 1))], buf.sampleRate, 24);
+  encodeWav(
+    [buf.getChannelData(0), buf.getChannelData(Math.min(1, buf.numberOfChannels - 1))],
+    buf.sampleRate,
+    24,
+  );
 function freePath(base: string) {
   let p = `${base}.wav`;
   for (let k = 2; projectFiles.has(p); k++) p = `${base} ${k}.wav`;
@@ -45,7 +49,9 @@ export async function freezeTrack(trackId: string, say: (m: string) => void) {
       const x = d.tracks.find((y) => y.id === trackId);
       if (x) x.freeze = { frozenSong: '', frozenBlocks: files.join(';') };
     });
-    say(`${t.name} is FROZEN: it plays its render (less CPU). Fader, pan, EQ and sends still work; UNFREEZE to change its sound or notes.`);
+    say(
+      `${t.name} is FROZEN: it plays its render (less CPU). Fader, pan, EQ and sends still work; UNFREEZE to change its sound or notes.`,
+    );
   } catch (e) {
     say(`Could not render ${t.name}: ${e instanceof Error ? e.message : String(e)}`);
   } finally {
@@ -68,7 +74,8 @@ export async function bounceInPlace(trackId: string, say: (m: string) => void) {
   const song = store.get();
   const t = song.tracks.find((x) => x.id === trackId);
   if (!t) return;
-  if (!song.arrange.clips.some((c) => c.blockId)) return say('BOUNCE IN PLACE renders the song: place some Patterns in SONG first.');
+  if (!song.arrange.clips.some((c) => c.blockId))
+    return say('BOUNCE IN PLACE renders the song: place some Patterns in SONG first.');
   busy = true;
   try {
     say(`Bouncing ${t.name}…`);
@@ -82,8 +89,14 @@ export async function bounceInPlace(trackId: string, say: (m: string) => void) {
     const seconds = buf.length / buf.sampleRate;
     store.edit(`Bounce ${t.name} in place`, (d) => {
       const name = `${t.name} (audio)`;
-      const tid = uniqueId('a', d.tracks.map((x) => x.id));
-      const id = uniqueId('A', d.arrange.lanes.map((l) => l.id));
+      const tid = uniqueId(
+        'a',
+        d.tracks.map((x) => x.id),
+      );
+      const id = uniqueId(
+        'A',
+        d.arrange.lanes.map((l) => l.id),
+      );
       d.tracks.push(makeTrack(tid, name, t.color, { type: 'audio', id: 'audio' }, false));
       d.arrange.lanes.push({ id, name, type: 'audio', trackId: tid });
       const clip: ArrangeClip = {

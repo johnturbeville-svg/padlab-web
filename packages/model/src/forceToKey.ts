@@ -40,4 +40,3 @@ export function forcePitch(song: Song, block: Block, pitch: number, beat: number
   }
   return pitch;
 }
-

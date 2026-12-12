@@ -57,7 +57,14 @@ export interface Track {
    * EDIT SOUND (Windows C17): changes to the sound itself, each unset = the sound's own. tune in semitones;
    * attack, release and glide in seconds; sustain 0–1; decay as a multiple of the sound's own (samples only get shorter).
    */
-  sound?: { tune?: number; attack?: number; decay?: number; sustain?: number; release?: number; glide?: number };
+  sound?: {
+    tune?: number;
+    attack?: number;
+    decay?: number;
+    sustain?: number;
+    release?: number;
+    glide?: number;
+  };
   fader: number;
   pan: number;
   automixLocked: boolean;
@@ -302,7 +309,15 @@ export interface FinishState {
   /** Mastering chain on/off and its stages. */
   master?: boolean;
   /** multi = MULTIBAND compressor, clip = SOFT CLIP before the limiter (FINISH pro; off unless turned on). */
-  chain?: { eq: boolean; comp: boolean; sat: boolean; width: boolean; lim: boolean; multi?: boolean; clip?: boolean };
+  chain?: {
+    eq: boolean;
+    comp: boolean;
+    sat: boolean;
+    width: boolean;
+    lim: boolean;
+    multi?: boolean;
+    clip?: boolean;
+  };
   target?: 'stream' | 'soundcloud' | 'apple' | 'podcast' | 'loud';
   /** Gain into the limiter that reaches the target (set by ANALYZE & MATCH), and what was measured. */
   gainDb?: number;

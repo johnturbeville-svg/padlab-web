@@ -55,7 +55,8 @@ export function nextChords(key: SongKey, last?: string, count = 3): string[] {
   const minor = key.scale !== 'major';
   const scale = minor ? MINOR : MAJOR;
   const table = minor ? NEXT_MINOR : NEXT_MAJOR;
-  const toName = (x: number | 'V7') => (x === 'V7' ? name(key.root, scale[4]!, true) : name(key.root, scale[x]!, false));
+  const toName = (x: number | 'V7') =>
+    x === 'V7' ? name(key.root, scale[4]!, true) : name(key.root, scale[x]!, false);
   if (!last) return (minor ? [0, 3, 5] : [0, 5, 3]).map(toName).slice(0, count);
   const c = parseChord(last);
   if (!c) return [toName(0), toName(3), toName('V7')].slice(0, count);

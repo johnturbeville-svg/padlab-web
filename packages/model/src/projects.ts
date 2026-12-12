@@ -12,7 +12,10 @@ import { normalizeSong, songForFile } from './file';
 export type TemplateKind = 'sounds' | 'patterns' | 'project';
 export const TEMPLATE_KINDS: Record<TemplateKind, { name: string; what: string }> = {
   sounds: { name: 'SOUNDS', what: 'Tracks, sounds, MIXER, tempo and key, with one empty 4-bar Pattern.' },
-  patterns: { name: 'SOUNDS + PATTERNS', what: 'The sounds plus every Pattern and its chords; SONG starts empty.' },
+  patterns: {
+    name: 'SOUNDS + PATTERNS',
+    what: 'The sounds plus every Pattern and its chords; SONG starts empty.',
+  },
   project: { name: 'WHOLE PROJECT', what: 'Everything: Patterns, SONG, Markers, NOTES and audio.' },
 };
 
@@ -93,7 +96,10 @@ export function addMilestone(
 ): Record<string, Uint8Array> {
   const created = now.toISOString();
   const entry = `milestones/${created.replace(/[:.]/g, '-')}.json`;
-  const list = [...listMilestones(files), { entry, name: name.trim() || 'Milestone', notes: notes.trim(), created }];
+  const list = [
+    ...listMilestones(files),
+    { entry, name: name.trim() || 'Milestone', notes: notes.trim(), created },
+  ];
   return {
     [entry]: strToU8(JSON.stringify(songForFile(song))),
     [INDEX]: strToU8(JSON.stringify(list, null, 1)),
@@ -101,7 +107,10 @@ export function addMilestone(
 }
 
 /** The song a milestone holds, upgraded like any song that is opened. */
-export function readMilestone(files: Record<string, Uint8Array> | Map<string, Uint8Array>, m: Milestone): Song {
+export function readMilestone(
+  files: Record<string, Uint8Array> | Map<string, Uint8Array>,
+  m: Milestone,
+): Song {
   const raw = files instanceof Map ? files.get(m.entry) : files[m.entry];
   if (!raw) throw new Error('That milestone is missing from the file.');
   return normalizeSong(JSON.parse(strFromU8(raw))).song;

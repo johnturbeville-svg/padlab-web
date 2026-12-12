@@ -32,11 +32,13 @@ export async function renderOffline(song: Song, opts: RenderOptions = {}): Promi
   const bi = Math.min(opts.pattern ?? 0, song.blocks.length - 1);
   const loop = song.transport.loop;
   const useLoop = opts.range === 'loop' && loop.endBar > loop.startBar;
-  const seconds = opts.seconds ?? (useLoop
-    ? (loop.endBar - loop.startBar) * barSecs
-    : hasSong
-      ? songLength(song) * barSecs
-      : Math.max(8, 2 * blockBars(song, song.blocks[bi]!) * barSecs));
+  const seconds =
+    opts.seconds ??
+    (useLoop
+      ? (loop.endBar - loop.startBar) * barSecs
+      : hasSong
+        ? songLength(song) * barSecs
+        : Math.max(8, 2 * blockBars(song, song.blocks[bi]!) * barSecs));
   const total = seconds + (opts.tail ?? 2);
   const ctx = new OfflineAudioContext(2, Math.ceil(total * sr), sr);
   const e = await createEngine(undefined, ctx);
@@ -87,7 +89,12 @@ export function measure(buf: AudioBuffer): Measure {
  * ANALYZE & MATCH: finds the gain into the FINISH limiter that lands the song on its loudness target
  * (a few renders, since the limiter takes some loudness back), then measures the original mix for a fair A/B.
  */
-export async function matchLoudness(song: Song, pattern: number, onStep: (msg: string) => void, cancelled?: () => boolean) {
+export async function matchLoudness(
+  song: Song,
+  pattern: number,
+  onStep: (msg: string) => void,
+  cancelled?: () => boolean,
+) {
   const target = TARGETS[song.finish.target ?? 'stream'];
   const withGain = (g: number): Song => ({ ...song, finish: { ...song.finish, master: true, gainDb: g } });
   let gain = 0,
@@ -103,7 +110,10 @@ export async function matchLoudness(song: Song, pattern: number, onStep: (msg: s
   onStep('Measuring the original mix for A/B…');
   const a = song.finish.original
     ? measure(
-        await renderOffline({ ...song, finish: { ...song.finish, matchDb: 0 } }, { listen: 'A', pattern, cancelled }),
+        await renderOffline(
+          { ...song, finish: { ...song.finish, matchDb: 0 } },
+          { listen: 'A', pattern, cancelled },
+        ),
       )
     : m;
   return {
