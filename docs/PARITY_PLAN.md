@@ -46,6 +46,8 @@ match Windows.
 5. Sounds + starter song ✅ (2026-12-11, + FL item 2, see below; EDIT SOUND and Kit Samples moved to batch 6)
 6. Files / projects ✅ (2026-12-11, see below)
 7. NOTES desk, FINISH pro, startup ✅ (2026-12-11, see below)
+8. The carried-over items ✅ (2026-12-12, see below): track icon by hand, undo history in the file, EDIT SOUND, Kit Samples,
+   FL Studio and Ableton writers; John's 1990s songs run through the importers.
 
 ## Batch 1 done (2026-12-11)
 **BEAT GRID** (`apps/web/src/build/`, model `packages/model/src/build.ts`): views 1–8 (Alt+1…8: FULL, PADS ONLY,
@@ -220,3 +222,16 @@ Already in PADLAB (no change): Pattern / Song play switch, tap again to delete, 
 scale highlight, velocity lane, track volume / pan, per-track MIXER channels (no routing step needed), WAV / MP3 export.
 Not taken: FL's "typing keyboard" layout, the song-building category guide (John declined guidance extras earlier).
 
+## Batch 8 done (2026-12-12) — the items carried from batches 5 and 6
+**Track icon by hand** (C18): track ⋮ › ICON… (AUTOMATIC + the 18 pictures), saved as `track.icon`. **Undo history in the file**
+(C15): `undo.json` in the .padlab holds the last 200 steps (`undoForFile` / `restoreUndo`, refused whole if any step no longer
+applies), so Ctrl+Z works after opening a song. **EDIT SOUND** (C17): double-click a BEAT GRID track name, or ⋮ › EDIT SOUND…;
+kits get TUNE, DECAY; samples TUNE, ATTACK, DECAY, SUSTAIN, RELEASE; the synth also GLIDE; ▶ HEAR, RESET ALL; `track.sound`,
+engine track words 18–23 (0 = the sound's own). **Kit Samples** (SOUNDS › KIT SAMPLES): John's own drum folder (File System
+Access, kept in the browser; ALLOW after a restart) plays the GM kits: files named "<GM note> <Piece> <Set> v<layer>.wav" play in every kit, a "Kit N …" sub-folder only in kit N. **FL Studio** (.flp, FL 20 event layout, 96 PPQ): a Sampler channel per track, Patterns as FL patterns,
+SONG clips as playlist clips on the same rows (a clip per Pattern repeat). **Ableton Live** (.als, Live 11.1 layout): built on a
+set Live saved (`tools/als/make_template.py`, structure only), a MIDI track per track with a looping clip per SONG clip, volume,
+pan, mute, Return A / B sends, locators. Both read back through PADLAB's own importers in tests; neither app was available to
+open them. **John's songs** (D:\John.Cakewalk.1990s, 56 MIDI files, no .WRK there): all 53 with notes import, and each one reads
+back unchanged through all five project exports. That run found drum rolls inside one 16th (32nd hats, triplet rolls) being
+dropped; they now become ratchets, and the IMPORT REPORT counts rolls kept and doubled hits merged.
