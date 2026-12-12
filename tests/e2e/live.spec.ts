@@ -43,6 +43,7 @@ test('F2 opens LIVE PADS: the kit, the key’s 8 chords, note pads in the key an
   await page.mouse.move(b.x + 10, b.y + 10);
   await page.mouse.down();
   await expect(page.getByRole('button', { name: 'Note A3' })).toHaveClass(/lit/);
+  await expect(page.getByRole('button', { name: 'CRASH 2' })).not.toHaveClass(/lit/); // same note number, but not a drum
   await page.mouse.up();
   await expect(page.getByRole('button', { name: 'Note A3' })).not.toHaveClass(/lit/);
 });

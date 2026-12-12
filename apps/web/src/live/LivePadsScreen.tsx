@@ -14,7 +14,7 @@ import {
   RIDE_BELL,
   type KitPiece,
 } from '@padlab/model';
-import { useSong } from '../state';
+import { store, useSong } from '../state';
 import { openMenu } from '../menu';
 import { recordMenu } from './recMenu';
 import {
@@ -72,7 +72,9 @@ export function LivePadsScreen({ touch = false }: { touch?: boolean }) {
       onLight(({ trackId, pitch, on }) =>
         setLit((s) => {
           const n = new Set(s);
-          for (const k of [`${trackId}:${pitch}`, `kit:${pitch}`]) {
+          const kit = store.get().tracks.find((t) => t.id === trackId);
+          const keys = [`${trackId}:${pitch}`, ...(kit && isKitTrack(kit) ? [`kit:${pitch}`] : [])]; // only drums light the kit
+          for (const k of keys) {
             if (on) n.add(k);
             else n.delete(k);
           }
