@@ -1121,7 +1121,43 @@ type Resolve = (p: ImpPart, pitch: number) => string;
  * Cuts the arrangement into Patterns (identical sections share one), places them on `laneId` from `startBar`,
  * and adds the markers. Drum parts are written as steps on kit-piece tracks, tonal parts as notes.
  */
+/**
+ * Drum hits (in steps from the Pattern start) onto 16th steps. Hits that share a step keep their sound: two or more
+ * at different places inside one step (32nd hats, triplet rolls) become a ratchet; doubled hits merge (loudest wins).
+ */
+function placeHits(
+  pt: Part,
+  hits: { x: number; vel: number }[],
+  steps: number,
+  tally: { rolls: number; merged: number },
+) {
+  const sounding = () => pt.steps.reduce((n, x) => n + x.ratchet, 0);
+  const before = sounding();
+  const buckets = new Map<number, { x: number; vel: number }[]>();
+  for (const h of hits) {
+    const b = Math.floor(h.x + 0.25); // a step and the three quarters after it: on-grid hit plus its roll
+    let l = buckets.get(b);
+    if (!l) buckets.set(b, (l = []));
+    l.push(h);
+  }
+  for (const [b, list] of buckets) {
+    const at = new Set(list.map((h) => Math.round(h.x * 48))).size; // distinct places, 1/48 step apart
+    const vel = Math.max(...list.map((h) => h.vel));
+    const i = clamp(at > 1 ? b : Math.round(list[0]!.x), 0, steps - 1);
+    const ratchet = Math.min(8, at);
+    if (ratchet > 1) tally.rolls++;
+    const there = pt.steps.find((x) => x.i === i);
+    if (!there) pt.steps.push({ i, vel, chance: 100, ratchet, nudgeMs: 0 } as Step);
+    else {
+      there.vel = Math.max(there.vel, vel);
+      there.ratchet = Math.max(there.ratchet, ratchet);
+    }
+  }
+  tally.merged += hits.length - (sounding() - before);
+}
+
 function writePatterns(song: Song, a: Arrangement, resolve: Resolve, laneId: string, startBar: number) {
+  const tally = { rolls: 0, merged: 0 };
   const bar = barBeats(song);
   const barSteps = Math.round(bar * 4);
   const last = a.parts.reduce((e, p) => p.notes.reduce((x, n) => Math.max(x, n.start + n.length), e), 0);
@@ -1135,6 +1171,7 @@ function writePatterns(song: Song, a: Arrangement, resolve: Resolve, laneId: str
       to = s.to * bar,
       steps = (s.to - s.from) * barSteps;
     const parts = new Map<string, Part>();
+    const hits = new Map<Part, { x: number; vel: number }[]>();
     const partFor = (id: string) => {
       let p = parts.get(id);
       if (!p) parts.set(id, (p = { trackId: id, steps: [], notes: [] }));
@@ -1145,10 +1182,9 @@ function writePatterns(song: Song, a: Arrangement, resolve: Resolve, laneId: str
         if (n.start < from - 1e-9 || n.start >= to - 1e-9) continue;
         const pt = partFor(resolve(ip, n.pitch));
         if (ip.drums) {
-          const i = Math.min(steps - 1, Math.round((n.start - from) * 4));
-          const there = pt.steps.find((x) => x.i === i);
-          if (!there) pt.steps.push({ i, vel: n.vel, chance: 100, ratchet: 1, nudgeMs: 0 } as Step);
-          else there.vel = Math.max(there.vel, n.vel);
+          let l = hits.get(pt);
+          if (!l) hits.set(pt, (l = []));
+          l.push({ x: (n.start - from) * 4, vel: n.vel });
         } else {
           const start = Math.round((n.start - from) * 960) / 960;
           pt.notes.push({
@@ -1159,6 +1195,7 @@ function writePatterns(song: Song, a: Arrangement, resolve: Resolve, laneId: str
           } as Note);
         }
       }
+    for (const [pt, l] of hits) placeHits(pt, l, steps, tally);
     if (!parts.size) continue;
     const list = [...parts.values()].sort((x, y) => x.trackId.localeCompare(y.trackId));
     for (const p of list) {
@@ -1206,7 +1243,12 @@ function writePatterns(song: Song, a: Arrangement, resolve: Resolve, laneId: str
       });
   });
   song.arrange.sections.sort((x, y) => x.startBar - y.startBar);
-  return { patterns: made.length, bars: totalBars, sections: secs.length };
+  const { rolls, merged } = tally;
+  const drumNotes = [
+    rolls ? `${rolls} drum roll${rolls === 1 ? '' : 's'} inside one step kept as ratchets.` : '',
+    merged ? `${merged} doubled drum hit${merged === 1 ? '' : 's'} (same sound, same step) merged.` : '',
+  ].filter(Boolean);
+  return { patterns: made.length, bars: totalBars, sections: secs.length, drumNotes };
 }
 
 const NEW_COLORS = ['#3AA0FF', '#5B8CFF', '#22D3A6', '#7CE0FF', '#B07CFF', '#FF5FA2', '#FFB020', '#8B6CFF'];
@@ -1296,6 +1338,7 @@ export function arrangementToSong(a: Arrangement, now = new Date()): { song: Son
   const report = [
     `${notes} notes at ${song.transport.bpm} BPM in ${a.num}/${a.den}.`,
     `${song.tracks.length} tracks; ${res.bars} bars in ${res.patterns} Patterns, laid out in SONG.`,
+    ...res.drumNotes,
     ...a.report,
   ];
   return { song, report };
@@ -1368,6 +1411,7 @@ export function importInto(song: Song, a: Arrangement): string[] {
   regroup(song);
   const report = [
     `${res.patterns} new Pattern${res.patterns === 1 ? '' : 's'} (${res.bars} bar${res.bars === 1 ? '' : 's'}) placed on ${lane.name || 'ROW 1'} from bar ${start + 1}.`,
+    ...res.drumNotes,
     ...(reused.length ? [`Played on tracks you had: ${reused.join(', ')}.`] : []),
     ...(Math.abs(a.bpm - song.transport.bpm) > 0.5
       ? [`The file is at ${Math.round(a.bpm)} BPM; the song stays at ${song.transport.bpm} BPM.`]

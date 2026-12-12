@@ -320,6 +320,38 @@ describe('building Patterns', () => {
     expect(report.join(' ')).toMatch(/Grand → Acoustic Grand Piano/);
     expect(report.join(' ')).toMatch(/song stays at 120 BPM/);
   });
+  it('drum rolls inside one step become ratchets; doubled hits merge and are reported', () => {
+    // 32nd hats over beat 1 (8 hits), a 16th-triplet roll on beat 2's first step, and a doubled kick
+    const hats = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => [42, k / 8] as [number, number]);
+    const roll = [0, 1, 2].map((k) => [38, 1 + k / 12] as [number, number]);
+    const { song, report } = arrangementToSong(
+      arr([
+        part('Drums', [...hats, ...roll, [36, 0], [36, 0], [36, 2.02]], {
+          drums: true,
+          gmDrums: true,
+          channel: 10,
+        }),
+      ]),
+    );
+    const b = song.blocks[0]!;
+    const steps = (piece: number) =>
+      b.parts
+        .find((p) => p.trackId === song.tracks.find((t) => t.kitPiece === piece)!.id)!
+        .steps.map((s) => [s.i, s.ratchet]);
+    expect(steps(42)).toEqual([
+      [0, 2],
+      [1, 2],
+      [2, 2],
+      [3, 2],
+    ]);
+    expect(steps(38)).toEqual([[4, 3]]);
+    expect(steps(36)).toEqual([
+      [0, 1],
+      [8, 1], // a hit just late of the grid still snaps to its own step
+    ]);
+    expect(report).toContain('5 drum rolls inside one step kept as ratchets.');
+    expect(report).toContain('1 doubled drum hit (same sound, same step) merged.');
+  });
   it('names a drum channel’s piece', () => {
     expect([
       pieceFromName('Kick 1'),
