@@ -102,7 +102,7 @@ Kit Samples (apps/web/src/kitSamples.ts): John's own drums (a folder, or files o
 
 | Module                                      | Status                                                                                                                                                                    |
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| W00 Project setup                           | Built — vrfx_core, Cloudflare project and device checks still open (docs/modules/W00_SETUP.md)                                                                            |
+| W00 Project setup                           | Built — vrfx_core held back: this repo is public and John keeps it so for now (2026-12-12), so the VR.FX source stays out; device checks open (docs/modules/W00_SETUP.md) |
 | W01 Design system & UI shell                | Built — device checks pending (docs/modules/W01_SHELL.md)                                                                                                                 |
 | W02 Song model, file format, Undo, autosave | Built (docs/modules/W02_MODEL.md)                                                                                                                                         |
 | W03 Audio engine & transport                | Built — desktop dropout test pending (docs/modules/W03_ENGINE.md)                                                                                                         |

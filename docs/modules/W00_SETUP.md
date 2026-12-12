@@ -17,6 +17,8 @@ same `vrfx_core` source as the native app.
 ## Still to do (in order)
 
 1. Add `vrfx_core` as a submodule at `vendor/vrfx_core`.
+   **On hold (John 2026-12-12):** padlab-web is a public repository and stays public for now, so the VR.FX source
+   (`modules/vrfx_core`, plain C++ engines, ~4,800 lines) is not copied in. HALO SUBS / CONGA LINE keep their stand-ins.
 2. **Spike:** split HALO SUBS's DSP into the `vrfx_dsp::Device` interface (`packages/dsp/include/vrfx_dsp/device.h`)
    inside `vrfx_core`, using only `juce_core`/`juce_dsp` or small stand-ins. The native VST3 must still build.
 3. Point `packages/dsp/CMakeLists.txt` at those sources (the `PADLAB_USE_VRFX_CORE` block), build with
