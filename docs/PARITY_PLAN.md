@@ -227,11 +227,15 @@ Not taken: FL's "typing keyboard" layout, the song-building category guide (John
 (C15): `undo.json` in the .padlab holds the last 200 steps (`undoForFile` / `restoreUndo`, refused whole if any step no longer
 applies), so Ctrl+Z works after opening a song. **EDIT SOUND** (C17): double-click a BEAT GRID track name, or ⋮ › EDIT SOUND…;
 kits get TUNE, DECAY; samples TUNE, ATTACK, DECAY, SUSTAIN, RELEASE; the synth also GLIDE; ▶ HEAR, RESET ALL; `track.sound`,
-engine track words 18–23 (0 = the sound's own). **Kit Samples** (SOUNDS › KIT SAMPLES): John's own drum folder (File System
-Access, kept in the browser; ALLOW after a restart) plays the GM kits: files named "<GM note> <Piece> <Set> v<layer>.wav" play in every kit, a "Kit N …" sub-folder only in kit N. **FL Studio** (.flp, FL 20 event layout, 96 PPQ): a Sampler channel per track, Patterns as FL patterns,
+engine track words 18–23 (0 = the sound's own). **Kit Samples** (SOUNDS › KIT SAMPLES): John's own drums replace the built-in ones. CHOOSE FOLDER… (computer) or
+CHOOSE FILES… (any device) copies the pieces the kits use into PADLAB's own browser storage, so they load at every start
+with nothing to allow; FORGET SAMPLES removes them. Names: "<GM note> <Piece> <Set> v<layer>.wav" (as on Windows), or
+one-shots like "Kick_001.wav" (the sound from the name, the lowest number plays; his Desktop\PADLAB.Samples set gives 15
+sounds); a "Kit N …" sub-folder is only for kit N. **FL Studio** (.flp, FL 20 event layout, 96 PPQ): a Sampler channel per track, Patterns as FL patterns,
 SONG clips as playlist clips on the same rows (a clip per Pattern repeat). **Ableton Live** (.als, Live 11.1 layout): built on a
 set Live saved (`tools/als/make_template.py`, structure only), a MIDI track per track with a looping clip per SONG clip, volume,
 pan, mute, Return A / B sends, locators. Both read back through PADLAB's own importers in tests; neither app was available to
 open them. **John's songs** (D:\John.Cakewalk.1990s, 56 MIDI files, no .WRK there): all 53 with notes import, and each one reads
 back unchanged through all five project exports. That run found drum rolls inside one 16th (32nd hats, triplet rolls) being
-dropped; they now become ratchets, and the IMPORT REPORT counts rolls kept and doubled hits merged.
+dropped; they now become ratchets, and the IMPORT REPORT counts rolls kept and doubled hits merged. His 65 Cakewalk .WRK songs (D:\cakewalk.OLD) all import too; drum tracks muted in Cakewalk (alternate beats, 28 songs)
+now come in on their own muted rows ("Kick · Track 1") instead of playing on top of the real beat.
