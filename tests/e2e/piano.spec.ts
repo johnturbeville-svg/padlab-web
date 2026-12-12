@@ -211,3 +211,31 @@ test('WHAT CHORD NEXT? offers chords after the last one; CHORD MODE deletes a wh
   await page.mouse.click(q.x, q.y);
   await expect(page.getByTestId('notes')).toHaveAttribute('data-notes', String(9)); // 12 - the G chord's 3
 });
+
+test('HIDE TOP / HIDE BOTTOM work as on BEAT GRID and SONG; the notes grow into the room', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.keyboard.press('F7');
+  const box = page.locator('.pgr-box');
+  const h0 = (await box.boundingBox())!.height;
+  await page.getByRole('button', { name: '▾ HIDE TOP' }).click();
+  await expect(page.getByRole('radiogroup', { name: 'View' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Instrument' })).toHaveCount(0);
+  await page.getByRole('button', { name: '▾ HIDE BOTTOM' }).click();
+  await expect(page.getByRole('button', { name: '+ TRACK' })).toHaveCount(0);
+  await expect(page.locator('.foot')).toBeHidden();
+  await expect.poll(async () => (await box.boundingBox())!.height).toBeGreaterThan(h0 + 100);
+  // both fold buttons stay, side by side
+  const top = (await page.getByRole('button', { name: '▸ SHOW TOP' }).boundingBox())!;
+  const bottom = (await page.getByRole('button', { name: '▸ SHOW BOTTOM' }).boundingBox())!;
+  expect(Math.abs(top.y - bottom.y)).toBeLessThan(2);
+  await page.keyboard.press('F5'); // SONG has its own folds: its footer is back
+  await expect(page.locator('.foot')).toBeVisible();
+  await page.getByRole('button', { name: '▾ HIDE BOTTOM' }).click();
+  await expect(page.getByRole('button', { name: '+ PATTERN ROW' })).toHaveCount(0);
+  await expect(page.locator('.foot')).toBeHidden();
+  await page.getByRole('button', { name: '▾ HIDE TOP' }).click();
+  await expect(page.getByRole('button', { name: 'LOOP', exact: true })).toBeHidden();
+  await expect(page.getByRole('button', { name: /PATTERNS/ })).toBeVisible();
+});

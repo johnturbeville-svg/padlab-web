@@ -20,6 +20,10 @@ body {
   flex-wrap: wrap;
   gap: 4px;
 }
+/* BEAT GRID's HIDE BOTTOM: the footer goes too, so the pads reach the bottom of the screen */
+:root.bottom-folded .foot {
+  display: none;
+}
 /* label + its other wordings in one cell: the button keeps the widest width */
 .stable {
   display: inline-grid;
@@ -30,10 +34,26 @@ body {
 .stable > [aria-hidden] {
   visibility: hidden;
 }
+/* logo, badge and readouts always share the top line; on a phone the readouts slide sideways instead of wrapping */
+.topline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
 .lcds {
   display: flex;
-  flex-wrap: wrap;
   gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.lcds > * {
+  flex: none;
+}
+.topline > :not(.lcds) {
+  flex: none;
 }
 .tabs {
   display: flex;
@@ -416,7 +436,7 @@ main:has(.bg) {
   padding: 0 6px;
   font-size: 14px;
 }
-.bg-folds {
+.screen-folds {
   display: flex;
   gap: 4px;
 }
@@ -1249,7 +1269,7 @@ main:has(.pgr) {
   min-width: 0;
 }
 .pgr .bg-views {
-  margin-bottom: 6px;
+  margin-bottom: 0;
 }
 .pgr-head {
   display: flex;
@@ -1422,6 +1442,11 @@ main:has(.arrange) {
   grid-template-areas: 'head head' 'side main' 'foot foot';
   gap: 8px 8px;
   align-items: start;
+}
+/* SONG's HIDE TOP keeps only the fold buttons in the head row; HIDE BOTTOM folds the row under the timeline */
+.arrange.top-folded .arr-head > :not(.arr-fold):not(.screen-folds),
+.arrange.bottom-folded .arr-foot {
+  display: none;
 }
 .arrange.folded {
   grid-template-columns: minmax(0, 1fr);

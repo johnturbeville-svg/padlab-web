@@ -260,3 +260,6 @@ Later the same day (John's Fold screenshots): each BEAT GRID panel (STEP, GROOVE
 its own — tap its ▾ title; folded ones are ▸ buttons side by side, kept between visits (`padlab.build.panelFolds`). Panels
 wrap to a new row rather than squeeze under 180 px, so − / + never cover a label; HIDE TOP folds the view buttons too
 (Alt+1–8 still switch). On a ~760 px screen the strips narrow to 190 px (E M S ⋮ at 24 px) so all 16 pads fit.
+Then: HIDE PANELS became **HIDE BOTTOM** — it folds the bar under the pads, the panels and the app's footer (UNDO bar,
+hints), and BEAT GRID, PIANO GRID and SONG all have the same HIDE TOP + HIDE BOTTOM pair (src/folds.tsx). The readouts
+(TEMPO, POSITION, KEY, PATTERN) moved onto the top line beside the logo; John keeps them always visible.

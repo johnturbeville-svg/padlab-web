@@ -334,18 +334,44 @@ function Shell() {
   return (
     <div className="app">
       <ChromeBar>
-        <button
-          className="home"
-          onClick={() => {
-            setStartPage(undefined);
-            go('start');
-          }}
-          data-hint="START: new song, templates, open, recent songs."
-          aria-label="START screen"
-        >
-          <Nameplate />
-        </button>
-        <VrfxBadge />
+        {/* the readouts ride the top line beside the logo (John 2026-12-12); the transport wraps below when short of room */}
+        <div className="topline">
+          <button
+            className="home"
+            onClick={() => {
+              setStartPage(undefined);
+              go('start');
+            }}
+            data-hint="START: new song, templates, open, recent songs."
+            aria-label="START screen"
+          >
+            <Nameplate />
+          </button>
+          <VrfxBadge />
+          <div className="lcds">
+            <LcdReadout label="TEMPO" value={bpm} />
+            <PositionLcd />
+            <LcdReadout
+              label="KEY"
+              value={`${NOTE_NAMES[key.root]} ${key.scale === 'major' ? 'MAJ' : 'MIN'}`}
+            />
+            <div className="pl-lcd" data-hint="The Pattern that PATTERN mode loops.">
+              <span className="pl-lcd-l">{template === '1989' ? 'PART' : 'PATTERN'}</span>
+              <select
+                className="lcd-select"
+                value={bi}
+                onChange={(e) => setBlockIndex(Number(e.target.value))}
+                aria-label="Current Pattern"
+              >
+                {blocks.map((b, i) => (
+                  <option key={b.id} value={i}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </div>
         <div className="transport">
           <PlayButton onPlay={() => void play()} />
           <ChromeButton onClick={stop} data-testid="stop" data-hint={withKey('STOP.', 'play')}>
@@ -402,29 +428,6 @@ function Shell() {
           >
             FILE ▾
           </ChromeButton>
-        </div>
-        <div className="lcds">
-          <LcdReadout label="TEMPO" value={bpm} />
-          <PositionLcd />
-          <LcdReadout
-            label="KEY"
-            value={`${NOTE_NAMES[key.root]} ${key.scale === 'major' ? 'MAJ' : 'MIN'}`}
-          />
-          <div className="pl-lcd" data-hint="The Pattern that PATTERN mode loops.">
-            <span className="pl-lcd-l">{template === '1989' ? 'PART' : 'PATTERN'}</span>
-            <select
-              className="lcd-select"
-              value={bi}
-              onChange={(e) => setBlockIndex(Number(e.target.value))}
-              aria-label="Current Pattern"
-            >
-              {blocks.map((b, i) => (
-                <option key={b.id} value={i}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
-          </div>
         </div>
       </ChromeBar>
 

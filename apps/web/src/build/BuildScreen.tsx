@@ -49,6 +49,7 @@ import { setPianoTrack, setSelectedTrack, shiftLatch, useScreenActions, useSelec
 import { openMenu, type MenuItem } from '../menu';
 import type { ScreenId } from '../screens';
 import { usePref } from '../prefs';
+import { FoldButtons, useFolds } from '../folds';
 import { BuildPanels, Lcd, PANEL_KEYS, panelsFor } from './BuildPanels';
 import { BeatTools } from './BeatTools';
 import { TrackGlyph } from './TrackGlyph';
@@ -113,8 +114,9 @@ export function BuildScreen({
   const { say } = useHint();
   const [view, setViewPref] = usePref('padlab.build.view', 0);
   const [padZoom, setPadZoomPref] = usePref('padlab.build.padZoom', 1);
-  const [folded, setFolded] = usePref('padlab.build.panelsFolded', false);
-  const [topFolded, setTopFolded] = usePref('padlab.build.topFolded', false);
+  const folds = useFolds('build', 'padlab.build.panelsFolded', view !== 7); // PERFORM has nothing to fold
+  const folded = folds.bottom,
+    topFolded = folds.top;
   const [panelFolds, setPanelFolds] = usePref('padlab.build.panelFolds', 0);
   const [padColors, setPadColors] = usePref<PadColors>('padlab.build.padColors', 'track');
   const [velPreset, setVelPresetPref] = usePref('padlab.velPreset', 100);
@@ -636,24 +638,11 @@ export function BuildScreen({
         )}
         {/* the fold buttons sit side by side, so folding both keeps them on one row (John 2026-12-12) */}
         {!perform && (
-          <span className="bg-folds">
-            <ChromeButton
-              on={topFolded}
-              onClick={() => setTopFolded(!topFolded)}
-              data-hint="Fold everything above the pads (the views, SHOWING, PAD ZOOM, LENGTH, RES, PATTERN NAME) away for more pad room. Views still change with Alt+1 to Alt+8."
-            >
-              {topFolded ? '▸ SHOW TOP' : '▾ HIDE TOP'}
-            </ChromeButton>
-            {panelsInView && (
-              <ChromeButton
-                on={folded}
-                onClick={() => setFolded(!folded)}
-                data-hint="Fold the panels below the pads away for more pad room (tap again to bring them back)."
-              >
-                {folded ? '▸ SHOW PANELS' : '▾ HIDE PANELS'}
-              </ChromeButton>
-            )}
-          </span>
+          <FoldButtons
+            f={folds}
+            top="everything above the pads (the views, SHOWING, PAD ZOOM, LENGTH, RES, PATTERN NAME; Alt+1 to Alt+8 still switch views)"
+            bottom="everything below the pads (the track buttons and the panels)"
+          />
         )}
         {!perform && !topFolded && (
           <div className="bg-ctl">
@@ -1037,102 +1026,106 @@ export function BuildScreen({
         </>
       )}
 
-      {/* tools row */}
-      <div className="bg-tools">
-        <span className="bg-scroll">
-          <ChromeButton
-            aria-label="Scroll tracks up"
-            onClick={() => gridRef.current?.scrollBy({ top: -(rowH + ROW_GAP) * 4, behavior: 'smooth' })}
-          >
-            ▲
+      {/* tools row; HIDE BOTTOM folds it with the panels and the footer (John 2026-12-12) */}
+      {!folded && (
+        <div className="bg-tools">
+          <span className="bg-scroll">
+            <ChromeButton
+              aria-label="Scroll tracks up"
+              onClick={() => gridRef.current?.scrollBy({ top: -(rowH + ROW_GAP) * 4, behavior: 'smooth' })}
+            >
+              ▲
+            </ChromeButton>
+            <ChromeButton
+              aria-label="Scroll tracks down"
+              onClick={() => gridRef.current?.scrollBy({ top: (rowH + ROW_GAP) * 4, behavior: 'smooth' })}
+            >
+              ▼
+            </ChromeButton>
+          </span>
+          <ChromeButton onClick={addTrack} data-hint="+ ADD TRACK: a new track; pick its sound.">
+            + ADD TRACK
           </ChromeButton>
-          <ChromeButton
-            aria-label="Scroll tracks down"
-            onClick={() => gridRef.current?.scrollBy({ top: (rowH + ROW_GAP) * 4, behavior: 'smooth' })}
-          >
-            ▼
-          </ChromeButton>
-        </span>
-        <ChromeButton onClick={addTrack} data-hint="+ ADD TRACK: a new track; pick its sound.">
-          + ADD TRACK
-        </ChromeButton>
-        <span className="bt-anchor">
-          <ChromeButton
-            data-beat-tools
-            on={tools}
-            onClick={() => setTools(!tools)}
-            data-hint="BEAT TOOLS: Euclid rhythms for this track, and FILL / VARIATION Patterns."
-          >
-            BEAT TOOLS
-          </ChromeButton>
-          {tools && (
-            <BeatTools
-              song={song}
-              bi={bi}
-              trackId={track.id}
-              velocity={velPreset}
-              touch={touch}
-              onClose={() => setTools(false)}
-              selectPattern={selectPattern}
-              say={say}
-            />
+          <span className="bt-anchor">
+            <ChromeButton
+              data-beat-tools
+              on={tools}
+              onClick={() => setTools(!tools)}
+              data-hint="BEAT TOOLS: Euclid rhythms for this track, and FILL / VARIATION Patterns."
+            >
+              BEAT TOOLS
+            </ChromeButton>
+            {tools && (
+              <BeatTools
+                song={song}
+                bi={bi}
+                trackId={track.id}
+                velocity={velPreset}
+                touch={touch}
+                onClose={() => setTools(false)}
+                selectPattern={selectPattern}
+                say={say}
+              />
+            )}
+          </span>
+          {!touch && showMix && (
+            <span className="bg-colors" role="radiogroup" aria-label="Pad colors">
+              <span className="plate">PAD COLORS</span>
+              {(['track', 'random', 'velocity'] as const).map((c) => (
+                <ChromeButton
+                  key={c}
+                  className="small"
+                  on={padColors === c}
+                  onClick={() => setPadColors(c)}
+                  data-hint={
+                    c === 'velocity'
+                      ? 'PAD COLORS VELOCITY: brighter pads play harder.'
+                      : `PAD COLORS ${c.toUpperCase()}.`
+                  }
+                >
+                  {c.toUpperCase()}
+                </ChromeButton>
+              ))}
+            </span>
           )}
-        </span>
-        {!touch && showMix && (
-          <span className="bg-colors" role="radiogroup" aria-label="Pad colors">
-            <span className="plate">PAD COLORS</span>
-            {(['track', 'random', 'velocity'] as const).map((c) => (
+          {showMix && (
+            <span className="bg-mix">
               <ChromeButton
-                key={c}
-                className="small"
-                on={padColors === c}
-                onClick={() => setPadColors(c)}
-                data-hint={
-                  c === 'velocity'
-                    ? 'PAD COLORS VELOCITY: brighter pads play harder.'
-                    : `PAD COLORS ${c.toUpperCase()}.`
+                className={mutes ? 'amber' : ''}
+                on={mutes > 0}
+                onClick={() =>
+                  store.edit('Clear all mutes', (d) => d.tracks.forEach((t) => (t.mute = false)))
                 }
+                data-hint={withKey('CLEAR ALL MUTES: unmute every track.', 'clearMutes')}
               >
-                {c.toUpperCase()}
+                CLEAR ALL MUTES
               </ChromeButton>
-            ))}
-          </span>
-        )}
-        {showMix && (
-          <span className="bg-mix">
-            <ChromeButton
-              className={mutes ? 'amber' : ''}
-              on={mutes > 0}
-              onClick={() => store.edit('Clear all mutes', (d) => d.tracks.forEach((t) => (t.mute = false)))}
-              data-hint={withKey('CLEAR ALL MUTES: unmute every track.', 'clearMutes')}
-            >
-              CLEAR ALL MUTES
-            </ChromeButton>
-            <ChromeButton
-              onClick={() => store.edit('Clear solos', (d) => d.tracks.forEach((t) => (t.solo = false)))}
-              data-hint="CLEAR SOLOS: un-solo every track."
-            >
-              CLEAR SOLOS
-            </ChromeButton>
-            <ChromeButton
-              className={bypassAll ? 'pink' : ''}
-              on={bypassAll}
-              onClick={() =>
-                store.edit(
-                  bypassAll ? 'Turn effects back on' : 'Disable all FX',
-                  (d) => void (d.console.fxBypassAll = !bypassAll),
-                )
-              }
-              data-hint={withKey(
-                'DISABLE ALL FX: turns every effect off to compare. Sends stay as they are.',
-                'fxOff',
-              )}
-            >
-              DISABLE ALL FX
-            </ChromeButton>
-          </span>
-        )}
-      </div>
+              <ChromeButton
+                onClick={() => store.edit('Clear solos', (d) => d.tracks.forEach((t) => (t.solo = false)))}
+                data-hint="CLEAR SOLOS: un-solo every track."
+              >
+                CLEAR SOLOS
+              </ChromeButton>
+              <ChromeButton
+                className={bypassAll ? 'pink' : ''}
+                on={bypassAll}
+                onClick={() =>
+                  store.edit(
+                    bypassAll ? 'Turn effects back on' : 'Disable all FX',
+                    (d) => void (d.console.fxBypassAll = !bypassAll),
+                  )
+                }
+                data-hint={withKey(
+                  'DISABLE ALL FX: turns every effect off to compare. Sends stay as they are.',
+                  'fxOff',
+                )}
+              >
+                DISABLE ALL FX
+              </ChromeButton>
+            </span>
+          )}
+        </div>
+      )}
 
       {!perform && (
         <BuildPanels

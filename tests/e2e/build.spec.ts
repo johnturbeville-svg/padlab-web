@@ -129,7 +129,21 @@ test('views: PERFORM shows 16 finger pads, PADS ONLY hides the panels', async ({
   await page.keyboard.press('Alt+8');
   await expect(page.locator('.fpad')).toHaveCount(16);
   await page.getByRole('button', { name: '1 FULL' }).click();
-  await expect(page.getByRole('button', { name: /HIDE PANELS/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /HIDE BOTTOM/ })).toBeVisible();
+});
+
+test('HIDE BOTTOM folds the bar, the panels and the footer; the pads reach the bottom', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: '▾ HIDE BOTTOM' }).click();
+  await expect(page.getByRole('button', { name: '+ ADD TRACK' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'SET ALL VELOCITIES' })).toHaveCount(0);
+  await expect(page.locator('.foot')).toBeHidden();
+  await page.keyboard.press('F5'); // SONG keeps its footer
+  await expect(page.locator('.foot')).toBeVisible();
+  await page.keyboard.press('F6'); // back to BEAT GRID
+  await page.getByRole('button', { name: '▸ SHOW BOTTOM' }).click();
+  await expect(page.getByRole('button', { name: '+ ADD TRACK' })).toBeVisible();
+  await expect(page.locator('.foot')).toBeVisible();
 });
 
 test('swing settings save with the song', async ({ page }) => {

@@ -38,6 +38,7 @@ import { choiceKey, instrumentFromChoice, instrumentLabel } from '../instruments
 import { setPianoTrack, shiftLatch, usePianoTrack, useScreenActions } from '../actions';
 import { openMenu, type MenuItem } from '../menu';
 import { usePref } from '../prefs';
+import { FoldButtons, useFolds } from '../folds';
 import { openInput, updateMonitor } from './recorder';
 import { PianoGrid } from '../piano/PianoGrid';
 
@@ -173,6 +174,7 @@ export function ArrangeScreen({
   const [snap, setSnapState] = useState<Snap>(session.snap);
   const [zoom, setZoomState] = useState(session.zoom);
   const [folded, setFolded] = usePref('songPatternsFolded', false);
+  const sf = useFolds('song'); // HIDE TOP / HIDE BOTTOM, as on BEAT GRID and PIANO GRID
   const [sel, setSel] = useState(-1);
   const [status, setStatus] = useState('');
   const [manifest, setManifest] = useState<Manifest | null>(null);
@@ -243,7 +245,7 @@ export function ArrangeScreen({
     const fit = () => {
       const z = Number(document.body.style.zoom || 1),
         foot = document.querySelector('.foot')?.getBoundingClientRect().height ?? 120,
-        own = document.querySelector('.arr-foot')?.getBoundingClientRect().height ?? 50,
+        own = document.querySelector('.arr-foot')?.getBoundingClientRect().height ?? 0,
         pg = document.querySelector('.arr-panel')?.getBoundingClientRect().height ?? 0; // PIANO GRID panel under it
       setBoxH(
         Math.max(
@@ -263,7 +265,7 @@ export function ArrangeScreen({
       ro.disconnect();
       window.removeEventListener('resize', fit);
     };
-  }, [touch, folded, NAME_W, panel]);
+  }, [touch, folded, NAME_W, panel, sf.top, sf.bottom]);
   // Keep the same first bar on screen across zoom changes and visits.
   const firstBar = useRef(session.scroll);
   useLayoutEffect(() => {
@@ -1174,7 +1176,9 @@ export function ArrangeScreen({
   };
 
   return (
-    <div className={`arrange${folded ? ' folded' : ''}${touch ? ' touch' : ''}`}>
+    <div
+      className={`arrange${folded ? ' folded' : ''}${touch ? ' touch' : ''}${sf.top ? ' top-folded' : ''}${sf.bottom ? ' bottom-folded' : ''}`}
+    >
       <div className="arr-head">
         <ChromeButton
           className="arr-fold"
@@ -1184,6 +1188,11 @@ export function ArrangeScreen({
         >
           {folded ? '▸ PATTERNS' : '◂ PATTERNS'}
         </ChromeButton>
+        <FoldButtons
+          f={sf}
+          top="the tools above the timeline (DRAW to SONG length)"
+          bottom="+ PATTERN ROW, + AUDIO ROW, + AUTOMATION, IMPORT AUDIO"
+        />
         <span className="grp">
           {(['draw', 'select', 'erase', 'slice'] as Tool[]).map((t) => (
             <ChromeButton key={t} on={tool === t} onClick={() => setTool(t)} data-hint={TOOL_HINTS[t]}>
