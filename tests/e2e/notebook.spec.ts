@@ -67,3 +67,38 @@ test('notes: insert the song position and export TXT', async ({ page }) => {
   ]);
   expect(dl.suggestedFilename()).toBe('Untitled Song notes.txt');
 });
+
+test('songwriting desk: an idea dragged onto a card, chords over the words, formatted notes, lyric sheet PDF', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /^NOTES\s*F11$/ }).click();
+  await page.getByRole('button', { name: '+ ADD SECTION' }).click();
+  await page.getByLabel('Verse chords').fill('Am F');
+  await page.getByLabel('Verse lyrics').fill('[Am]When the [F]night falls');
+  await page.getByLabel('New idea').fill('city lights like rain');
+  await page.getByRole('button', { name: '+ IDEA' }).click();
+  // drag the idea by its grip onto the Verse card
+  const grip = (await page.getByRole('button', { name: /^Drag “city lights/ }).boundingBox())!;
+  const card = (await page.locator('[data-section="0"]').boundingBox())!;
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(card.x + 40, card.y + 20, { steps: 8 });
+  await page.mouse.up();
+  const view = page.getByRole('button', { name: 'Verse lyrics with chords. Tap to edit.' });
+  await expect(view.locator('.nb-seg b')).toHaveText(['Am', 'F']);
+  await expect(view).toContainText('city lights like rain');
+  await expect(page.locator('.nb-ideas li')).toHaveCount(0);
+  await expect(page.locator('.nb-stat', { hasText: 'WORDS' })).toContainText('8');
+  // NOTES: formatted once DONE
+  await page.getByLabel('Notes').fill('# To do\n- fix the **bridge**');
+  await page.getByRole('button', { name: 'DONE' }).click();
+  const rich = page.getByRole('button', { name: 'Notes, formatted. Tap to edit.' });
+  await expect(rich.locator('.nb-rich-h')).toHaveText('To do');
+  await expect(rich.locator('b')).toHaveText('bridge');
+  const [dl] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'LYRIC SHEET PDF' }).click(),
+  ]);
+  expect(dl.suggestedFilename()).toBe('Untitled Song lyrics.pdf');
+});

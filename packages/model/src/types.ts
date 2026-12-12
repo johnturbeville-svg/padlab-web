@@ -144,8 +144,11 @@ export interface Song {
     key: { root: number; scale: 'major' | 'minor' };
     timeSig: [number, number];
     mixStyle: string;
-    progressions: { name: string; chords: string }[];
+    /** Song sections: chords, and lyrics with [Chord] marks before the words (NOTES songwriting desk). */
+    progressions: { name: string; chords: string; lyrics?: string }[];
     text: string;
+    /** Quick ideas (a line, a hook, a title) waiting to go onto a section card. */
+    ideas?: string[];
   };
   transport: {
     bpm: number;

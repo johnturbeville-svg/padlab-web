@@ -17,6 +17,7 @@ export * from './midi';
 export * from './importers';
 export * from './xml';
 export * from './projects';
+export * from './lyrics';
 export * from './catalog';
 export * from './build';
 export * from './guidance';

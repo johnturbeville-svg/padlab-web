@@ -2,6 +2,7 @@
  * NOTEBOOK (W12): the song key, tap tempo, chord progressions and the song-position stamp.
  * The NOTEBOOK key is the app-wide song key: Force to Key (useSongKey), Note mode and scale highlights read it.
  */
+import { mapLyricChords } from './lyrics';
 import type { Song } from './types';
 import { CHORD_TYPES, NOTE_NAMES, parseChord, splitChords } from './chords';
 import { SCALES } from './forceToKey';
@@ -120,6 +121,7 @@ export function changeSongKey(song: Song, key: SongKey, moveNotes: boolean): num
   }
   song.notebook.progressions.forEach((p) => {
     p.chords = p.chords.replace(CHORD_TOKEN, (tok) => moveChord(tok, mapPc));
+    if (p.lyrics) p.lyrics = mapLyricChords(p.lyrics, (c) => moveChord(c, mapPc)); // chords over the words move too
   });
   return moved;
 }
