@@ -35,17 +35,19 @@ import {
   type OpenResult,
 } from '../vault/session';
 import { installApp, usePwa } from './pwa';
+import { prewarmSounds } from '../sounds';
 import { openReport } from '../vault/files';
 
 const PAD_COLORS = ['#FF6A3D', '#FFB020', '#FFE45C', '#22D3A6', '#3AA0FF', '#8B6CFF', '#FF5FA2', '#7CE0FF'];
 const SHOW_KEY = 'padlab.showStart';
 const TEMPLATE_KEY = 'padlab.template';
 
+/** START at launch is an option now; PADLAB opens on BEAT GRID with WHAT DO YOU WANT TO DO? (Windows 2026-11-25). */
 export const startAtLaunch = () => {
   try {
-    return localStorage.getItem(SHOW_KEY) !== '0';
+    return localStorage.getItem(SHOW_KEY) === '1';
   } catch {
-    return true;
+    return false;
   }
 };
 const setStartAtLaunch = (on: boolean) => {
@@ -56,19 +58,42 @@ const setStartAtLaunch = (on: boolean) => {
   }
 };
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const SPLASH_KEY = 'padlab.splash';
+/** The power-up splash at launch (Windows: animations on). Off = straight in. */
+export const splashOn = () => {
+  try {
+    return localStorage.getItem(SPLASH_KEY) !== '0';
+  } catch {
+    return true;
+  }
+};
 
 /**
  * Power-up (~2 s, skippable, skipped when Windows "reduce animations" is on): the chrome nameplate drops in,
  * a light glint crosses the VR.FX man and the 32 pads chase diagonally in track colours.
  */
 export function PowerUp({ onDone }: { onDone: () => void }) {
+  const [load, setLoad] = useState({ done: 0, total: 0, name: '' });
   useEffect(() => {
     if (reduceMotion()) return onDone();
-    const t = setTimeout(onDone, 2100);
+    // Stays at least 2.1 s and until the song's sounds are ready (at most 8 s on a first, slow download).
+    let shown = false,
+      loaded = false;
+    const finish = () => shown && loaded && onDone();
+    const t = setTimeout(() => {
+      shown = true;
+      finish();
+    }, 2100);
+    const cap = setTimeout(onDone, 8000);
+    void prewarmSounds((done, total, name) => setLoad({ done, total, name })).finally(() => {
+      loaded = true;
+      finish();
+    });
     const skip = () => onDone();
     window.addEventListener('keydown', skip);
     return () => {
       clearTimeout(t);
+      clearTimeout(cap);
       window.removeEventListener('keydown', skip);
     };
   }, [onDone]);
@@ -94,6 +119,14 @@ export function PowerUp({ onDone }: { onDone: () => void }) {
           );
         })}
       </div>
+      <div className="pu-load" role="status">
+        <span style={{ width: `${load.total ? (100 * load.done) / load.total : 0}%` }} />
+        <b>
+          {load.total && load.done < load.total
+            ? `LOADING SOUNDS · ${load.name} · ${load.done + 1} of ${load.total}`
+            : 'SOUNDS READY'}
+        </b>
+      </div>
       <p className="pu-skip">Tap or press any key to skip</p>
     </div>
   );
@@ -105,7 +138,10 @@ type Tab = 'Styles' | 'Moods' | '1989' | 'Mine';
 export function StartScreen({
   onDone,
   recovery,
+  initialPage,
 }: {
+  /** Open on this page (WHAT DO YOU WANT TO DO?: a template = + NEW PROJECT, a song = PROJECTS). */
+  initialPage?: 'projects' | 'new';
   /** Leave START for a screen. */
   onDone: (screen: 'build' | 'arrange' | 'vault') => void;
   recovery: { song: Song; files: Record<string, Uint8Array>; title: string; savedAt: string } | null;
@@ -113,7 +149,8 @@ export function StartScreen({
   const { say } = useHint();
   const pwa = usePwa();
   const recent = useRecent();
-  const [page, setPage] = useState<'projects' | 'new' | null>(null);
+  const [page, setPage] = useState<'projects' | 'new' | null>(initialPage ?? null);
+  const [splash, setSplash] = useState(splashOn());
   // Windows: START opens on PROJECTS when there is anything to show
   const shown = page ?? (recovery || recent.length ? 'projects' : 'new');
   const [mine, setMine] = useState<MyTemplate[]>([]);
@@ -418,6 +455,20 @@ export function StartScreen({
             data-hint="Show this START screen every time PADLAB opens."
           >
             START AT LAUNCH: {showAtLaunch ? 'ON' : 'OFF'}
+          </ChromeButton>
+          <ChromeButton
+            on={splash}
+            onClick={() => {
+              try {
+                localStorage.setItem(SPLASH_KEY, splash ? '0' : '1');
+              } catch {
+                /* private mode */
+              }
+              setSplash(!splash);
+            }}
+            data-hint="The power-up at launch, while the sounds load (Windows: animations). Off goes straight in."
+          >
+            SPLASH: {splash ? 'ON' : 'OFF'}
           </ChromeButton>
           {pwa.installable && (
             <ChromeButton

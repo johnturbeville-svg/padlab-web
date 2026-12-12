@@ -25,7 +25,7 @@ import { SCREENS, type ScreenId } from './screens';
 import { NotebookScreen } from './notebook/NotebookScreen';
 import { LibraryScreen } from './library/LibraryScreen';
 import { CommandPalette } from './library/CommandPalette';
-import { PowerUp, StartScreen, startAtLaunch } from './start/StartScreen';
+import { PowerUp, StartScreen, splashOn, startAtLaunch } from './start/StartScreen';
 import { applyUpdate, onLaunchFile, usePwa } from './start/pwa';
 import { autosaveStorage, autosaver, store, useRevision, useSong } from './state';
 import { useTouchMode, useZoom, type TouchSetting } from './prefs';
@@ -52,7 +52,15 @@ import {
   saveToDevice,
 } from './vault/session';
 import { recordPlace, setPlaceHandlers } from './vault/places';
-import { FileDialogs, ImportReport, importMidiFile, openAny, openFileMenu, openNamed, useFileDrop } from './vault/files';
+import {
+  FileDialogs,
+  ImportReport,
+  importMidiFile,
+  openAny,
+  openFileMenu,
+  openNamed,
+  useFileDrop,
+} from './vault/files';
 import { ensureEngine, getEngine, readCountIn, songCursor, useEngineStatus, writeCountIn } from './transport';
 import { recNote, setRecording, useRecState } from './arrange/recorder';
 
@@ -68,7 +76,14 @@ type Recovery = Awaited<ReturnType<typeof findRecovery>>;
 
 function Shell() {
   const [screen, setScreen] = useState<ScreenId | 'start'>(() => (startAtLaunch() ? 'start' : 'build'));
-  const [powerUp, setPowerUp] = useState(() => startAtLaunch());
+  const [powerUp, setPowerUp] = useState(() => splashOn());
+  // WHAT DO YOU WANT TO DO? on BEAT GRID at launch (Windows WelcomeBox); gone after a choice, an edit or another screen
+  const [welcome, setWelcome] = useState(() => !startAtLaunch());
+  const [startPage, setStartPage] = useState<'projects' | 'new' | undefined>(undefined);
+  useEffect(() => {
+    if (!welcome) return;
+    return store.subscribe(() => setWelcome(false));
+  }, [welcome]);
   const [palette, setPalette] = useState(false);
   const pwa = usePwa();
   const template = useSong((s) => s.meta.template);
@@ -146,6 +161,7 @@ function Shell() {
 
   const go = useCallback((id: ScreenId | 'start') => {
     if (id === 'start') recordPlace(); // where you left off, before leaving for START (Windows)
+    setWelcome(false);
     setScreen(id);
     setLiveScreen(id);
     window.scrollTo(0, 0); // each screen starts at its top, as on Windows
@@ -317,7 +333,10 @@ function Shell() {
       <ChromeBar>
         <button
           className="home"
-          onClick={() => go('start')}
+          onClick={() => {
+            setStartPage(undefined);
+            go('start');
+          }}
           data-hint="START: new song, templates, open, recent songs."
           aria-label="START screen"
         >
@@ -433,36 +452,71 @@ function Shell() {
             </ChromeButton>
           </div>
         )}
-        {recovery && screen !== 'start' && (
-          <GlossPanel title="PICK UP WHERE YOU LEFT OFF?">
-            <p className="hint" style={{ marginTop: 0 }}>
-              “{recovery.title}” was autosaved
-              {recovery.savedAt
-                ? ` at ${new Date(recovery.savedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`
-                : ''}
-              .
-            </p>
-            <div className="row">
+        {welcome && screen === 'build' && (
+          <GlossPanel title="WHAT DO YOU WANT TO DO?">
+            <div className="welcome" role="group" aria-label="What do you want to do?">
+              {recovery && (
+                <ChromeButton
+                  className="go big"
+                  onClick={() => {
+                    loadSong(recovery, { fileName: '', where: 'new' });
+                    void restoreCurrentFile();
+                    setRecovery(null);
+                    setWelcome(false);
+                    say(`Opened “${recovery.title}”.`);
+                  }}
+                  data-hint={`“${recovery.title}” was autosaved${recovery.savedAt ? ` at ${new Date(recovery.savedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : ''}.`}
+                >
+                  CONTINUE THIS SONG
+                  <span className="psub">{recovery.title}</span>
+                </ChromeButton>
+              )}
               <ChromeButton
-                className="go big"
+                className="big"
                 onClick={() => {
-                  loadSong(recovery, { fileName: '', where: 'new' });
-                  void restoreCurrentFile();
-                  setRecovery(null);
-                  say(`Opened “${recovery.title}”.`);
+                  if (recovery) {
+                    newSongLoaded(newSong());
+                    setRecovery(null);
+                    say('A blank song. The last one stays in version history.');
+                  }
+                  setWelcome(false);
                 }}
               >
-                CONTINUE THIS SONG
+                A BLANK SONG
+                <span className="psub">The 16 starter tracks</span>
               </ChromeButton>
               <ChromeButton
                 className="big"
                 onClick={() => {
-                  newSongLoaded(newSong());
-                  setRecovery(null);
-                  say('Started a new song. The old autosave stays in version history.');
+                  setStartPage('new');
+                  go('start');
                 }}
               >
-                START A NEW SONG
+                FROM A TEMPLATE…
+                <span className="psub">Styles, moods, my templates</span>
+              </ChromeButton>
+              <ChromeButton
+                className="big"
+                onClick={() => {
+                  setStartPage('projects');
+                  go('start');
+                }}
+              >
+                OPEN A SONG…
+                <span className="psub">Your projects</span>
+              </ChromeButton>
+              <ChromeButton
+                className="big"
+                onClick={() => {
+                  setWelcome(false);
+                  void importMidiFile(say);
+                }}
+              >
+                IMPORT MIDI…
+                <span className="psub">Into this song</span>
+              </ChromeButton>
+              <ChromeButton onClick={() => setWelcome(false)} aria-label="Close WHAT DO YOU WANT TO DO?">
+                ✕
               </ChromeButton>
             </div>
           </GlossPanel>
@@ -472,8 +526,10 @@ function Shell() {
           {screen === 'start' && (
             <StartScreen
               recovery={recovery}
+              initialPage={startPage}
               onDone={(to) => {
                 setRecovery(null);
+                setStartPage(undefined);
                 setBlockIndex(0);
                 go(to);
               }}

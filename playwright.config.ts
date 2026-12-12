@@ -9,7 +9,15 @@ export default defineConfig({
     // Most tests start on BUILD; tests/e2e/start.spec.ts turns the START screen back on.
     storageState: {
       cookies: [],
-      origins: [{ origin: 'http://localhost:4173', localStorage: [{ name: 'padlab.showStart', value: '0' }] }],
+      origins: [
+        {
+          origin: 'http://localhost:4173',
+          localStorage: [
+            { name: 'padlab.showStart', value: '0' },
+            { name: 'padlab.splash', value: '0' }, // straight in; start.spec.ts plays the splash
+          ],
+        },
+      ],
     },
     // Optional: point at an already-installed Chromium (PW_CHROMIUM=/path/to/chrome).
     ...(process.env.PW_CHROMIUM ? { launchOptions: { executablePath: process.env.PW_CHROMIUM } } : {}),

@@ -4364,3 +4364,45 @@ main:has(.livepads) {
   padding: 8px 0;
   border-bottom: 1px solid #2a2c31;
 }
+
+/* WHAT DO YOU WANT TO DO? (launch, on BEAT GRID) */
+.welcome {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: stretch;
+}
+.welcome .pl-btn.big {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  min-height: 64px;
+  padding: 8px 16px;
+}
+/* the splash's loading meter (Windows: the bottom meter is the loading bar) */
+.pu-load {
+  position: relative;
+  width: min(560px, 80vw);
+  height: 34px;
+  border-radius: 8px;
+  background: #0b0c0e;
+  border: 1px solid #4a4d54;
+  overflow: hidden;
+}
+.pu-load span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, #1d6b3a, #3bd95a);
+  transition: width 0.25s;
+}
+.pu-load b {
+  position: relative;
+  display: block;
+  padding: 0 12px;
+  line-height: 34px;
+  font: 800 15px var(--font-ui);
+  color: #fff;
+  text-shadow: 0 1px 2px #000;
+}

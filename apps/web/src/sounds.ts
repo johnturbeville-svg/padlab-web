@@ -172,6 +172,30 @@ export async function loadSongInstruments(engine: Engine, onLoaded: () => void) 
   for (const e of wanted.values()) await loadInstrument(engine, e, onLoaded);
 }
 
+/**
+ * Startup (Windows: the splash stays while the sounds load): downloads and decodes the library instruments the
+ * song uses before any audio may start, into the browser's decoded-sound store, so the engine loads them at once
+ * after the first tap. Decoding runs in an OfflineAudioContext at this device's sample rate (no click needed).
+ */
+export async function prewarmSounds(onStep: (done: number, total: number, name: string) => void) {
+  if (!(await library.loadManifest())) return;
+  const ac = new AudioContext();
+  const sr = ac.sampleRate;
+  void ac.close();
+  const ctx = new OfflineAudioContext(1, 128, sr);
+  const entries = new Map<string, InstrumentEntry>();
+  for (const t of store.get().tracks) {
+    const e = library.forInstrument(t.instrument);
+    if (e) entries.set(e.id, e);
+  }
+  const list = [...entries.values()];
+  for (const [i, e] of list.entries()) {
+    onStep(i, list.length, e.name);
+    await library.decode(e, ctx).catch(() => undefined); // a failed sound loads (or says so) when it is played
+  }
+  onStep(list.length, list.length, '');
+}
+
 /** Download progress for the UI. */
 export function useLibraryProgress(): LoadState[] {
   const [, bump] = useState(0);

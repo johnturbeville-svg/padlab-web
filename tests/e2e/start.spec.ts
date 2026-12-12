@@ -5,6 +5,7 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     if (!sessionStorage.getItem('started')) {
       localStorage.setItem('padlab.showStart', '1');
+      localStorage.removeItem('padlab.splash');
       sessionStorage.setItem('started', '1');
     }
   });
@@ -137,4 +138,20 @@ test('the app can be installed: manifest and offline service worker', async ({ p
   });
   expect(cached).toContain('/dsp/padlab_dsp.wasm');
   expect(cached).toContain('/');
+});
+
+test('without START at launch: the splash loads the sounds, then WHAT DO YOU WANT TO DO? on BEAT GRID', async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem('padlab.showStart', '0'));
+  await page.goto('/');
+  await expect(page.getByTestId('powerup')).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: /LOADING SOUNDS|SOUNDS READY/ })).toBeVisible();
+  await expect(page.getByTestId('powerup')).toBeHidden({ timeout: 12_000 }); // leaves by itself
+  const box = page.getByRole('group', { name: 'What do you want to do?' });
+  await expect(box).toBeVisible();
+  await box.getByRole('button', { name: /FROM A TEMPLATE/ }).click();
+  await expect(page.getByTestId('new-song')).toBeVisible(); // START's + NEW PROJECT page
+  await page.getByTestId('new-song').click();
+  await expect(box).toHaveCount(0);
 });
