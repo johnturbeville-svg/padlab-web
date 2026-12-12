@@ -21,8 +21,8 @@ describe('engine snapshot', () => {
       f = new Float32Array(buf);
     expect(u[0]).toBe(0x4e534450);
     expect(f[2]).toBe(120);
-    expect([u[4], u[5], u[6], u[7]]).toEqual([12, 1, 0, 6]);
-    const evBase = 12 + 12 * 24 + 4;
+    expect([u[4], u[5], u[6], u[7]]).toEqual([16, 1, 0, 6]); // the 16 starter tracks
+    const evBase = 12 + 16 * 24 + 4;
     const ticks = Array.from({ length: 6 }, (_, i) => u[evBase + i * 8 + 1]);
     expect(ticks).toEqual([0, 960, 960, 1920, 2880, 2880]);
   });
@@ -41,15 +41,10 @@ describe('engine snapshot', () => {
       VoiceKind.kick,
       VoiceKind.snare,
       VoiceKind.hat,
+      VoiceKind.openHat,
       VoiceKind.cymbal,
-      VoiceKind.perc,
-      VoiceKind.conga,
       VoiceKind.sub,
-      VoiceKind.synth,
-      VoiceKind.synth,
-      VoiceKind.synth,
-      VoiceKind.synth,
-      VoiceKind.synth,
+      ...Array(10).fill(VoiceKind.synth),
     ]);
     expect(voiceKindFor({ type: 'kit', id: 'kit2:36' })).toBe(VoiceKind.drumSynth);
   });
@@ -68,7 +63,7 @@ describe('library slots', () => {
   it('a track with a loaded library instrument plays the sampler at that slot', () => {
     const s = newSong();
     const u = new Uint32Array(buildSnapshot(s, (i) => (i.type === 'gm' && i.program === 1 ? 3 : undefined)));
-    const piano = 12 + 9 * 24;
+    const piano = 12 + 8 * 24; // t9 Acoustic Grand Piano
     expect(u[piano]).toBe(VoiceKind.sampler);
     expect(u[piano + 10]).toBe(3);
     expect(u[12]).toBe(VoiceKind.kick); // others unchanged
@@ -86,12 +81,12 @@ describe('ARRANGE in the snapshot (W07)', () => {
     s.blocks[0]!.voicing = { t10: 'gm:5' };
     const u = new Uint32Array(buildSnapshot(s)),
       f = new Float32Array(u.buffer);
-    expect(u[4]).toBe(13); // 12 tracks + 1 voiced copy
-    const extra = 12 + 12 * 24;
+    expect(u[4]).toBe(17); // 16 tracks + 1 voiced copy
+    const extra = 12 + 16 * 24;
     expect(u[extra + 10]).toBe(5); // GM program 5 on the copy
-    expect(f[extra + 2]).toBeCloseTo(f[12 + 9 * 24 + 2]!); // same fader as the Piano track
-    const ev = 12 + 13 * 24 + 4;
-    expect(u[ev]).toBe(12); // the step plays on the copy
+    expect(f[extra + 2]).toBeCloseTo(f[12 + 9 * 24 + 2]!); // same fader as its track
+    const ev = 12 + 17 * 24 + 4;
+    expect(u[ev]).toBe(16); // the step plays on the copy
   });
 
   it('writes audio clips and automation lanes', () => {
@@ -123,8 +118,8 @@ describe('ARRANGE in the snapshot (W07)', () => {
     const u = new Uint32Array(buildSnapshot(s, { audioSlot: () => 12300 })),
       f = new Float32Array(u.buffer);
     expect([u[8], u[9], u[10]]).toEqual([1, 1, 2]);
-    const a = 12 + 13 * 24 + 1 * 4; // no block clips, no events
-    expect([u[a], u[a + 1], u[a + 2], u[a + 3]]).toEqual([12, 12300, 2 * 3840, 3840]);
+    const a = 12 + 17 * 24 + 1 * 4; // no block clips, no events
+    expect([u[a], u[a + 1], u[a + 2], u[a + 3]]).toEqual([16, 12300, 2 * 3840, 3840]);
     expect(f[a + 5]).toBeCloseTo(0.501, 2);
     expect(u[a + 6]).toBe(960);
     expect(u[a + 9]).toBe(1);

@@ -6,6 +6,7 @@
 import { NOTE_NAMES } from './chords';
 import { SCALES } from './forceToKey';
 import { makeTrack } from './song';
+import { regroup } from './families';
 import type { Block, Part, Song, Step, Track } from './types';
 
 export interface KitPiece {
@@ -292,6 +293,7 @@ export function addKitPieceTrack(song: Song, note: number): Track {
     },
   );
   song.tracks.push(t);
+  regroup(song); // a new track takes its family's place and colour (same undo step)
   return t;
 }
 

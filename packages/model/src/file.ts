@@ -6,6 +6,7 @@ import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import type { Block, Instrument, Song, Track } from './types';
 import { newSong } from './song';
 import { upgradeMixes } from './console';
+import { regroup } from './families';
 
 export interface PadlabContents {
   song: Song;
@@ -88,6 +89,7 @@ export function normalizeSong(raw: unknown): { song: Song; standIns: string[] } 
     b.parts.forEach((p) => fill(p, { steps: [], notes: [] }));
   });
   upgradeMixes(song); // old SNAPSHOT A / B → named snapshots
+  regroup(song); // family order and colours (Windows regroups every song it opens)
   return { song, standIns };
 }
 

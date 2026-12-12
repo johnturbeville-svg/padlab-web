@@ -211,8 +211,9 @@ export function demoSong(now = new Date()): Song {
     p.steps = [0, 1, 2, 3].flatMap((bar) => p.steps.map((s) => ({ ...s, i: s.i + bar * 16 })));
   });
   const prog = 'Am7 Fmaj7 C G';
-  placeChords(song, 0, 't11', prog, 4, 0, 78);
-  const bass = { trackId: 't8', steps: [] as Step[], notes: [] as Song['blocks'][0]['parts'][0]['notes'] };
+  const id = (name: string) => song.tracks.find((t) => t.name === name)!.id;
+  placeChords(song, 0, id('Pad'), prog, 4, 0, 78);
+  const bass = { trackId: id('Bass Guitar'), steps: [] as Step[], notes: [] as Song['blocks'][0]['parts'][0]['notes'] };
   splitChords(prog).forEach((c, i) => {
     const root = parseChord(c)!.root;
     const pitch = 36 + root;

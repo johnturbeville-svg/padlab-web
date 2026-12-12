@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { newSong, parseChord, splitChords, noteName, forcePitch, isDrumTrack } from '../src';
+import { newSong, parseChord, splitChords, noteName, forcePitch, isDrumTrack, regroup } from '../src';
 
 const names = (ps: number[]) => ps.map((p) => noteName(p).replace(/\d+$/, '')).join(' ');
 
@@ -37,20 +37,28 @@ describe('Force to Key (native M06 acceptance)', () => {
 });
 
 describe('new song', () => {
-  it('has the 12 default tracks in blueprint order', () => {
-    expect(newSong().tracks.map((t) => t.name)).toEqual([
+  it('has the Windows starter: 16 tracks in John’s order and family colours, a 2-bar Pattern', () => {
+    const s = newSong();
+    expect(s.blocks[0]!.lengthSteps).toBe(32);
+    expect(s.tracks.map((t) => t.name)).toEqual([
       'Bass Drum',
       'Snare',
-      'Hats',
-      'Cymbals',
-      'GM Percussion',
-      'CONGA LINE',
-      'HALO SUBS',
+      'Closed Hat',
+      'Open Hat',
+      'Crash',
+      'Sub / 808',
       'Bass Guitar',
       'Bass Synth',
-      'Piano',
+      'Acoustic Grand Piano',
+      'Plucked Strings',
+      'Sustained Strings',
+      'Horns Sustained',
+      'Horns Short',
+      'Bells',
       'Pad',
-      'Strings',
+      'Riser',
     ]);
+    const copy = structuredClone(s);
+    expect(regroup(copy)).toBe(false); // already in family order and colours
   });
 });

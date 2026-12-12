@@ -32,15 +32,19 @@ describe('AutoMix (native M09)', () => {
       'kick',
       'snare',
       'hats',
+      'hats',
       'cymbals',
-      'perc',
-      'perc',
       'sub',
       'bass',
       'bass',
       'keys',
-      'pad',
       'strings',
+      'strings',
+      'brass',
+      'brass',
+      'keys',
+      'pad',
+      'fx',
     ]);
   });
   it('never touches locked tracks; reset brings the original mix back', () => {

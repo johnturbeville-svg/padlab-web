@@ -42,6 +42,11 @@ export interface Track {
   route?: 'master' | 'drums' | `bus:${string}`;
   /** What AutoMix did to this strip and why, one line per move (Windows `automixWhy`); RESET removes it. */
   automixWhy?: string;
+  /** CUT ITSELF: a new note stops this track's previous note (FL Studio's habit, John 2026-12-11). Missing = on for
+   * 808 / sub / bass tracks, off elsewhere (`cutsItself` in families.ts). */
+  cutItself?: boolean;
+  /** The user named this track: choosing a sound no longer renames it (Windows `userNamed`). */
+  userNamed?: boolean;
   fader: number;
   pan: number;
   automixLocked: boolean;

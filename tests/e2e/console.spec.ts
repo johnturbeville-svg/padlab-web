@@ -17,11 +17,11 @@ const strip = (page: Page, key: string) => page.locator(`[data-strip="${key}"]`)
 
 test('every track has a strip with its name; renaming updates it', async ({ page }) => {
   await open(page);
-  await page.locator('.mx-nm', { hasText: 'Hats' }).dblclick();
-  await page.getByLabel('Rename Hats').fill('Shaker');
+  await page.locator('.mx-nm', { hasText: 'Closed Hat' }).dblclick();
+  await page.getByLabel('Rename Closed Hat').fill('Shaker');
   await page.keyboard.press('Enter');
   await expect(page.locator('.mx-nm')).toContainText(['Bass Drum', 'Snare', 'Shaker']);
-  await expect(page.locator('.mx-strip[data-strip^="track:"]')).toHaveCount(12);
+  await expect(page.locator('.mx-strip[data-strip^="track:"]')).toHaveCount(16);
 });
 
 test('add an effect, choose a preset, heart it; E and DISABLE ALL FX turn it off (undoable)', async ({
@@ -174,7 +174,7 @@ test('POP OUT puts the MIXER in its own window that follows the song; BRING BACK
     page.getByRole('button', { name: /POP OUT/ }).click(),
   ]);
   await expect(page.getByText('THE MIXER IS IN ITS OWN WINDOW')).toBeVisible();
-  await expect(win.locator('.mx-strip[data-strip^="track:"]')).toHaveCount(12);
+  await expect(win.locator('.mx-strip[data-strip^="track:"]')).toHaveCount(16);
   // an edit in the main window shows up there at once
   await page.evaluate(() =>
     (globalThis as unknown as Dbg).padlab.store.edit('rename', (d) => {
@@ -192,5 +192,5 @@ test('POP OUT puts the MIXER in its own window that follows the song; BRING BACK
   await expect(win.locator('.pl-menu')).toBeVisible();
   await win.keyboard.press('Escape');
   await win.getByRole('button', { name: 'BRING BACK' }).click();
-  await expect(page.locator('.mx-strip[data-strip^="track:"]')).toHaveCount(12);
+  await expect(page.locator('.mx-strip[data-strip^="track:"]')).toHaveCount(16);
 });

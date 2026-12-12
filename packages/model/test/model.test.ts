@@ -164,13 +164,13 @@ describe('.padlab files (native M02 acceptance)', () => {
     const nativeFile = zipSync({ 'song.json': strToU8(JSON.stringify(native)) });
 
     const opened = readPadlab(nativeFile);
-    const t = opened.song.tracks[10]!;
+    const t = opened.song.tracks.find((x) => x.name === 'Big Pad')!; // opening regroups the tracks by family
     expect(t.instrument.type).not.toBe('vst3');
     expect(t.originalInstrument).toEqual(vst);
     expect(opened.standIns).toHaveLength(1);
 
     const saved = JSON.parse(new TextDecoder().decode(readRaw(writePadlab(opened.song))));
-    expect(saved.tracks[10].instrument).toEqual(vst);
+    expect(saved.tracks.find((x: { name: string }) => x.name === 'Big Pad').instrument).toEqual(vst);
     expect(readPadlab(writePadlab(opened.song)).song).toEqual(opened.song);
   });
 

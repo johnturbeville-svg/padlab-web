@@ -18,14 +18,14 @@ test('BEAT GRID: FILL EACH 4 STEPS from the track menu; right-drag erases along 
   await page.goto('/?debug');
   await page.getByRole('button', { name: 'Bass Drum track menu' }).click();
   await page.getByRole('menuitemcheckbox', { name: 'FILL EACH 4 STEPS' }).click();
-  expect(await steps(page, 't1')).toEqual([0, 4, 8, 12]);
+  expect(await steps(page, 't1')).toEqual([0, 4, 8, 12, 16, 20, 24, 28]); // the starter Pattern is 2 bars
   const a = (await page.getByRole('button', { name: 'Bass Drum step 1', exact: true }).boundingBox())!;
   const b = (await page.getByRole('button', { name: 'Bass Drum step 9', exact: true }).boundingBox())!;
   await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
   await page.mouse.down({ button: 'right' });
   await page.mouse.move(b.x + b.width / 2, b.y + 40, { steps: 8 }); // drifting off the row never erases other rows
   await page.mouse.up({ button: 'right' });
-  expect(await steps(page, 't1')).toEqual([12]);
+  expect(await steps(page, 't1')).toEqual([12, 16, 20, 24, 28]);
   await expect(page.locator('.pl-menu')).toHaveCount(0);
 });
 
@@ -34,7 +34,7 @@ test('PIANO GRID: Shift+drag copies, RANDOMIZE VELOCITY, right-drag erases a row
   await page.evaluate(() =>
     (globalThis as unknown as Dbg).padlab.store.edit('notes', (d) => {
       d.blocks[0].parts.push({
-        trackId: 't8',
+        trackId: 't7',
         steps: [],
         notes: [0, 1, 2, 3].map((b) => ({ pitch: 64, start: b, length: 0.5, vel: 100 })),
       });
@@ -50,7 +50,7 @@ test('PIANO GRID: Shift+drag copies, RANDOMIZE VELOCITY, right-drag erases a row
     y: box.y + nay + (top - pitch) * rowh + rowh / 2,
   });
   const notes = async () =>
-    (await song(page)).blocks[0].parts.find((p: { trackId: string }) => p.trackId === 't8').notes;
+    (await song(page)).blocks[0].parts.find((p: { trackId: string }) => p.trackId === 't7').notes;
   // Shift + drag the first note up 3 semitones: a copy moves, the original stays
   const p0 = at(0.2, 64);
   await page.keyboard.down('Shift');
@@ -88,7 +88,7 @@ test('SONG: MAKE UNIQUE (Ctrl+G), SPLIT BY TRACK, the PIANO GRID panel, right-dr
   await page.getByRole('button', { name: /SONG/ }).first().click();
   const r = (await page.locator('[data-row="b0"]').boundingBox())!;
   const w = (await page.locator('.tl-bars.ruler').boundingBox())!.width / 256;
-  for (const bar of [0, 1, 2]) await page.mouse.click(r.x + bar * w + 5, r.y + 10);
+  for (const bar of [0, 2, 4]) await page.mouse.click(r.x + bar * w + 5, r.y + 10); // 2-bar Pattern
   // Ctrl+G on the selected (last placed) clip
   await page.keyboard.press('Control+g');
   let s = await song(page);
@@ -101,14 +101,14 @@ test('SONG: MAKE UNIQUE (Ctrl+G), SPLIT BY TRACK, the PIANO GRID panel, right-dr
   expect(s.blocks.map((b: { name: string }) => b.name)).toContain('Pattern 1 · Snare');
   expect(s.arrange.clips.filter((c: { startBar: number }) => c.startBar === 0)).toHaveLength(2);
   // double-click a clip: its notes open in a PIANO GRID panel under the timeline
-  await page.mouse.dblclick(r.x + w + 5, r.y + 10);
+  await page.mouse.dblclick(r.x + 2 * w + 5, r.y + 10);
   await expect(page.getByRole('region', { name: 'PIANO GRID panel' })).toBeVisible();
   await page.getByRole('button', { name: 'Close the PIANO GRID panel' }).click();
   // right-drag along ROW 1 erases its clips; a plain right-click still opens the menu
   const before = (await song(page)).arrange.clips.length;
-  await page.mouse.move(r.x + w + 5, r.y + 10);
+  await page.mouse.move(r.x + 2 * w + 5, r.y + 10);
   await page.mouse.down({ button: 'right' });
-  await page.mouse.move(r.x + 2 * w + 20, r.y + 60, { steps: 8 });
+  await page.mouse.move(r.x + 4 * w + 20, r.y + 60, { steps: 8 });
   await page.mouse.up({ button: 'right' });
   expect((await song(page)).arrange.clips.length).toBe(before - 2);
   await expect(page.locator('.pl-menu')).toHaveCount(0);

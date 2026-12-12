@@ -8,6 +8,7 @@ import type { Block, Note, Part, Song, Step, Track } from './types';
 import { makeTrack, newSong } from './song';
 import { GM_PROGRAMS } from './gm';
 import { placeBlock } from './arrange';
+import { regroup } from './families';
 
 export class MidiFileError extends Error {}
 
@@ -178,7 +179,7 @@ export function midiToSong(bytes: Uint8Array, title: string, now = new Date()): 
   song.transport.timeSig = [...m.timeSig];
   song.notebook.timeSig = [...m.timeSig];
 
-  const tracks: Track[] = song.tracks.filter((t) => t.kitId).slice(0, 4);
+  const tracks: Track[] = song.tracks.filter((t) => t.kitId);
   const trackFor = new Map<string, string>(); // "d:36" | "c:3" → track id
   let next = 5;
   for (const n of m.notes) {
@@ -292,5 +293,6 @@ export function midiToSong(bytes: Uint8Array, title: string, now = new Date()): 
     `${chunks * 4} bars cut into ${blocks.length} Patterns of 4 bars, laid out in SONG.`,
   ];
   if (stepsPerChunk > 64) report.push('Bars longer than 4/4 may be cut short.');
+  regroup(song); // family order and colours, as on Windows after an import
   return { song, report };
 }

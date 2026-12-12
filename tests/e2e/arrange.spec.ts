@@ -57,8 +57,8 @@ test('SONG has 8 Pattern rows and 256 bars to start; placing on a spare row make
   const s = await song(page);
   const blockRows = s.arrange.lanes.filter((l: { type: string }) => l.type === 'block');
   expect(blockRows.length).toBeGreaterThanOrEqual(6);
-  expect(s.arrange.clips).toMatchObject([{ laneId: blockRows[5].id, startBar: 2, lengthBars: 1 }]);
-  // A taken spot is refused (Windows): with BEAT snap, a 1-bar Pattern at bar 2, beat 3 would run into it
+  expect(s.arrange.clips).toMatchObject([{ laneId: blockRows[5].id, startBar: 2, lengthBars: 2 }]);
+  // A taken spot is refused (Windows): with BEAT snap, the 2-bar Pattern at bar 2, beat 3 would run into it
   await page.getByRole('button', { name: 'BEAT', exact: true }).click();
   await page.mouse.click(r.x + 1.6 * w, r.y + 10);
   await expect(page.locator('.arr-status')).toContainText('That spot is taken');
@@ -76,8 +76,8 @@ test('clips stretch, move to another row and copy with Ctrl; BEAT snap places on
   const r = await row(page, 'b0'),
     w = await barWidth(page);
   await page.mouse.click(r.x + 5, r.y + 10);
-  // stretch from the right edge to 3 bars
-  await page.mouse.move(r.x + w - 4, r.y + 10);
+  // stretch from the right edge (the starter Pattern is 2 bars) to 3 bars
+  await page.mouse.move(r.x + 2 * w - 4, r.y + 10);
   await page.mouse.down();
   await page.mouse.move(r.x + 3 * w, r.y + 10, { steps: 5 });
   await page.mouse.up();
@@ -156,11 +156,13 @@ test('build a song from 5 Patterns plus an audio clip and automation, and play i
 
 test('Re-voice makes a Pattern with the same notes and new sounds', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Piano step 1', exact: true }).click();
+  await page.getByRole('button', { name: 'Acoustic Grand Piano step 1', exact: true }).click();
   await page.getByRole('button', { name: /SONG/ }).first().click();
   await page.getByRole('button', { name: 'RE-VOICE' }).click();
-  await page.getByRole('button', { name: 'Sound for Piano' }).click(); // next sound in the family
-  await expect(page.getByRole('button', { name: 'Sound for Piano' })).toContainText('Bright Acoustic');
+  await page.getByRole('button', { name: 'Sound for Acoustic Grand Piano' }).click(); // next sound in the family
+  await expect(page.getByRole('button', { name: 'Sound for Acoustic Grand Piano' })).toContainText(
+    'Bright Acoustic',
+  );
   await page.getByRole('button', { name: 'CREATE PATTERN' }).click();
   await expect(page.locator('.bitem')).toHaveCount(2);
   await expect(page.locator('.bitem').nth(1)).toContainText('Pattern 1 (re-voiced)');

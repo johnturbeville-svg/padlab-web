@@ -113,7 +113,7 @@ test('import a MIDI file', async ({ page }) => {
   await expect(page.locator('.clip')).toHaveCount(1);
   await expect(page.locator('.lcds')).toContainText('100');
   await page.keyboard.press('F6');
-  await expect(page.locator('.bg-strip')).toHaveCount(5); // 4 kit pieces + the piano channel
+  await expect(page.locator('.bg-strip')).toHaveCount(6); // the starter's 5 kit pieces + the piano channel
   await expect(page.locator('.bg-strip', { hasText: 'Acoustic Grand Piano' })).toHaveCount(1);
 });
 

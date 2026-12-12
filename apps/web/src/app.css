@@ -770,6 +770,13 @@ main:has(.bg) {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.bg-strip .tglyph {
+  /* on the sound line, so the name keeps its width */
+  vertical-align: -3px;
+  margin-right: 4px;
+  color: var(--c);
+  filter: brightness(1.3);
+}
 .bg-strip .nm .badge {
   flex: none;
 }
@@ -1106,6 +1113,27 @@ main:has(.bg) {
 .sp-item .pl-heart {
   min-width: 40px;
   min-height: 40px;
+}
+.sp-item > button.hearing {
+  background: #3a2c0a;
+  color: #ffd27a;
+}
+.sp-apply {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: #0b0c0e;
+  border: 1px solid #2a2c31;
+}
+.sp-hear {
+  flex: 1;
+  font: 700 15px var(--font-ui);
+  color: #ffd27a;
+}
+.sp-list h3 {
+  font-size: 14px !important; /* readability: no label under 14 px */
 }
 .sp footer {
   display: flex;

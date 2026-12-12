@@ -59,7 +59,11 @@ describe('PIANO GRID edits (Windows rules)', () => {
       ['Dm', 8],
       ['Am7', 12],
     ]);
-    expect(piano(s).notes.filter((n) => n.start === 12).map((n) => n.pitch)).toEqual([57, 60, 64, 67]);
+    expect(
+      piano(s)
+        .notes.filter((n) => n.start === 12)
+        .map((n) => n.pitch),
+    ).toEqual([57, 60, 64, 67]);
   });
 
   it('PLACE CHORDS follows Force to Key', () => {
@@ -73,7 +77,11 @@ describe('PIANO GRID edits (Windows rules)', () => {
   it('TRANSPOSE keeps a total so Reset goes back; drums never move; chord names follow', () => {
     const s = newSong();
     placeChordsAt(s, 0, 't10', 'C-G', 4, 0);
-    s.blocks[0]!.parts.push({ trackId: 't1', steps: [], notes: [{ pitch: 36, start: 0, length: 1, vel: 100 }] });
+    s.blocks[0]!.parts.push({
+      trackId: 't1',
+      steps: [],
+      notes: [{ pitch: 36, start: 0, length: 1, vel: 100 }],
+    });
     transposeNotes(s, 0, null, 2);
     transposeNotes(s, 0, null, 12);
     expect(s.blocks[0]!.chords!.map((c) => c.name)).toEqual(['D', 'A']);
@@ -86,7 +94,10 @@ describe('PIANO GRID edits (Windows rules)', () => {
 
   it('copy + paste at the cursor grows the Pattern; duplicate goes right after', () => {
     const s = newSong();
-    piano(s).notes.push({ pitch: 60, start: 0, length: 1, vel: 100 }, { pitch: 64, start: 2, length: 1, vel: 100 });
+    piano(s).notes.push(
+      { pitch: 60, start: 0, length: 1, vel: 100 },
+      { pitch: 64, start: 2, length: 1, vel: 100 },
+    );
     const clip = copyNotes(piano(s).notes, 0, 4);
     const { made, next } = pasteNotes(s, 0, 't10', clip, 4);
     expect(made.length).toBe(2);
@@ -99,7 +110,11 @@ describe('PIANO GRID edits (Windows rules)', () => {
   it('a Force to Key change moves every pitched note and remembers where it was', () => {
     const s = newSong();
     piano(s).notes.push({ pitch: 61, start: 0, length: 1, vel: 100 });
-    s.blocks[0]!.parts.push({ trackId: 't1', steps: [], notes: [{ pitch: 37, start: 0, length: 1, vel: 100 }] });
+    s.blocks[0]!.parts.push({
+      trackId: 't1',
+      steps: [],
+      notes: [{ pitch: 37, start: 0, length: 1, vel: 100 }],
+    });
     s.forceToKey = { ...s.forceToKey, useSongKey: false, root: 0, scale: 'major' };
     expect(applyForceToKey(s)).toBe(1);
     expect(piano(s).notes[0]).toMatchObject({ pitch: 60, forcedFrom: 61 });

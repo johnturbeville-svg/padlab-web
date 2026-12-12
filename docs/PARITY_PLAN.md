@@ -43,7 +43,7 @@ match Windows.
 2b. FL Studio additions to the finished screens ✅ (2026-12-11, items 3–8, 10a, see below)
 3. MIXER ✅ (2026-12-11, + FL items 1, 10b, see below)
 4. LIVE PADS + keyboard / MIDI + recording ✅ (2026-12-11, see below)
-5. Sounds + starter song
+5. Sounds + starter song ✅ (2026-12-11, + FL item 2, see below; EDIT SOUND and Kit Samples moved to batch 6)
 6. Files / projects
 7. NOTES desk, FINISH pro, startup
 
@@ -146,11 +146,27 @@ the DRUMS view use the GM drum map, sustain pedal (CC64), All Notes Off, MIDI St
 Not done here: pitch bend / mod wheel (the engine has no live controllers yet), MIDI Learn, the Akai Fire (set aside).
 Touch Mode on LIVE PADS swaps the action bar for the pads (nothing to copy there).
 
+## Batch 5 done (2026-12-11)
+**Starter song** = Windows `createStarter()`: 16 tracks in John's order and family colours (Bass Drum, Snare, Closed Hat, Open Hat,
+Crash · Sub / 808 · Bass Guitar, Bass Synth · Acoustic Grand Piano · Plucked Strings, Sustained Strings, Horns Sustained, Horns
+Short · Bells · Pad · Riser) and a 2-bar Pattern. **Families** (`packages/model/src/families.ts`, Windows Families): DRUMS red,
+BASS blue, PIANOS & KEYS green, ORCHESTRAL yellow, GUITARS aquamarine, PADS & ARPEGGIATORS orange, OTHER grey, FX purple, last.
+`regroup` keeps tracks in John's order (`rank`) and paints family colours — in the same undo step when a track is added, its
+sound changes, a song is opened, a MIDI file is imported or LIVE PADS makes a kit-piece track. **Sound picker** (C16): a tap
+plays the sound on the track (▶ Hearing: …), APPLY or a double-tap uses it, CANCEL / Esc leaves the track alone; ♥ HEARTED as
+before. **Names follow the sound** (C18) unless you renamed the track (MIXER rename sets `userNamed`); kit pieces keep theirs.
+**Track icons** (C18): a picture of the sound on each BEAT GRID strip's sound line (`iconOf`: kick, snare, hats, cymbal, perc,
+sub, bass, piano, organ, guitar, strings, voice, brass, wind, bells, synth, FX, note). The KIT badge left the strips (the kit's
+header already says it, and it cut "Closed Hat" short). **CUT ITSELF** (FL item 2): track ⋮ menu, on by default for bass and
+808 / sub tracks; a new note on the track fades the one before in 3 ms (engine flag 64; mono synth presets keep their glide).
+Moved to batch 6: the EDIT SOUND panel (C17, needs per-track engine parameters), John's Kit Samples folder (File System Access),
+a `track.icon` override.
+
 ## FL Studio adoptions (John, 2026-12-11, one question at a time after he shared three FL tutorials)
 Keep the PADLAB DNA and names; these FL habits come in:
 1. **MIXER:** drag an effect slot onto another channel = a copy with its settings (touch: long-press + drag). ✅ batch 3
 2. **CUT ITSELF** in the track ⋮ menu: a new note stops the previous one's tail; on by default for 808 / sub / bass
-   tracks, off elsewhere. → batch 5 (engine)
+   tracks, off elsewhere. ✅ batch 5
 3. **BEAT GRID** track ⋮ menu: FILL EACH 2 / 4 / 8 STEPS and CLEAR ROW, one undo step each. → 2b
 4. **Right-click:** a click still opens the menu; right-click + drag erases along that one row only (BEAT GRID steps,
    PIANO GRID notes on that pitch, SONG clips on that row). Touch: long-press is still the menu. → 2b

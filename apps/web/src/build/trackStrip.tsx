@@ -1,6 +1,15 @@
 /** Track controls shared by BEAT GRID and PIANO GRID (Windows: volume knob, E, M, S and the ⋯ track menu). */
 import { useEffect, useRef, type CSSProperties } from 'react';
-import { clearRow, faderDb, faderPos, fillEach, removeTrack, type Song, type Track } from '@padlab/model';
+import {
+  clearRow,
+  cutsItself,
+  faderDb,
+  faderPos,
+  fillEach,
+  removeTrack,
+  type Song,
+  type Track,
+} from '@padlab/model';
 import { store } from '../state';
 import { openMenu, type MenuItem } from '../menu';
 import { openSoundPicker, type SoundAction } from './SoundPicker';
@@ -71,6 +80,17 @@ export function openTrackMenu(
       action: () => editTrack(t, `${t.mute ? 'Unmute' : 'Mute'} ${t.name}`, (x) => (x.mute = !x.mute)),
     },
     { label: 'CHANGE SOUND...', action: () => openSoundPicker(t.id) },
+    {
+      label: 'CUT ITSELF',
+      checked: cutsItself(t),
+      hint: 'A new note stops the one before (on for 808, sub and bass tracks to start with): no muddy overlapping tails.',
+      action: () =>
+        editTrack(
+          t,
+          `CUT ITSELF ${cutsItself(t) ? 'off' : 'on'} for ${t.name}`,
+          (x) => (x.cutItself = !cutsItself(x)),
+        ),
+    },
     ...fills,
     { sep: true },
     t.freeze

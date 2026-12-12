@@ -9,12 +9,24 @@ async function geo(page: Page) {
   const cv = page.getByTestId('notes');
   const box = (await cv.boundingBox())!;
   const a = async (k: string) => Number(await cv.getAttribute(`data-${k}`));
-  const g = { box, top: await a('top'), ppb: await a('ppb'), scroll: await a('scroll'), rowh: await a('rowh'), nay: await a('nay') };
+  const g = {
+    box,
+    top: await a('top'),
+    ppb: await a('ppb'),
+    scroll: await a('scroll'),
+    rowh: await a('rowh'),
+    nay: await a('nay'),
+  };
   const notes: N[] = await page.evaluate(() => {
-    const w = window as unknown as { padlab: { store: { get(): { blocks: { parts: { trackId: string; notes: N[] }[] }[] } } } };
-    return w.padlab.store.get().blocks[0]!.parts.find((p) => p.trackId === 't8')?.notes ?? [];
+    const w = window as unknown as {
+      padlab: { store: { get(): { blocks: { parts: { trackId: string; notes: N[] }[] }[] } } };
+    };
+    return w.padlab.store.get().blocks[0]!.parts.find((p) => p.trackId === 't7')?.notes ?? [];
   });
-  const at = (beat: number, pitch: number) => ({ x: box.x + 84 + (beat - g.scroll) * g.ppb, y: box.y + g.nay + (g.top - pitch) * g.rowh + g.rowh / 2 });
+  const at = (beat: number, pitch: number) => ({
+    x: box.x + 84 + (beat - g.scroll) * g.ppb,
+    y: box.y + g.nay + (g.top - pitch) * g.rowh + g.rowh / 2,
+  });
   return { ...g, notes, at };
 }
 async function open(page: Page) {
@@ -26,7 +38,12 @@ async function open(page: Page) {
 test('type chords, see their notes, PLACE CHORDS fills the track and the chord lane', async ({ page }) => {
   await open(page);
   await page.getByLabel('Chords to place').fill('F-Dm-Am7-Asus4-');
-  await expect(page.locator('.pgr-chip')).toHaveText(['F = F A C', 'Dm = D F A', 'Am7 = A C E G', 'Asus4 = A D E']);
+  await expect(page.locator('.pgr-chip')).toHaveText([
+    'F = F A C',
+    'Dm = D F A',
+    'Am7 = A C E G',
+    'Asus4 = A D E',
+  ]);
   await page.getByRole('button', { name: 'PLACE CHORDS' }).click();
   const grid = page.getByTestId('notes');
   await expect(grid).toHaveAttribute('data-notes', '13'); // 3 + 3 + 4 + 3
@@ -120,14 +137,16 @@ test('copy notes and paste them at the ruler cursor; the Pattern grows', async (
   }
   await page.keyboard.press('Control+a');
   await page.keyboard.press('Control+c');
-  const r = g.at(4, g.top); // the ruler at bar 2 (the end of bar 1)
+  const r = g.at(8, g.top); // the ruler at the end of the starter's 2 bars
   await page.mouse.click(r.x - 2, g.box.y + 12);
   await page.keyboard.press('Control+v');
   await expect(page.getByTestId('notes')).toHaveAttribute('data-notes', '6');
-  await expect(page.getByLabel('Pattern length')).toContainText('2 BARS');
+  await expect(page.getByLabel('Pattern length')).toContainText('4 BARS'); // Ctrl+A copied all 2 bars
 });
 
-test('TRANSPOSE moves the track and Reset brings it back; Force to Key moves notes into the key', async ({ page }) => {
+test('TRANSPOSE moves the track and Reset brings it back; Force to Key moves notes into the key', async ({
+  page,
+}) => {
   await open(page);
   const g = await geo(page);
   let black = g.top - 4;
@@ -137,7 +156,9 @@ test('TRANSPOSE moves the track and Reset brings it back; Force to Key moves not
   const p0 = (await geo(page)).notes[0]!.pitch;
   await page.getByRole('button', { name: '+1', exact: true }).click();
   await page.getByRole('button', { name: 'Oct +' }).click();
-  await expect(page.locator('.pgr-sec', { hasText: 'TRANSPOSE' }).locator('.pl-lcd')).toContainText('+13 semitones');
+  await expect(page.locator('.pgr-sec', { hasText: 'TRANSPOSE' }).locator('.pl-lcd')).toContainText(
+    '+13 semitones',
+  );
   expect((await geo(page)).notes[0]!.pitch).toBe(p0 + 13);
   await page.getByRole('button', { name: 'Reset' }).click();
   expect((await geo(page)).notes[0]!.pitch).toBe(p0);
@@ -171,7 +192,9 @@ test('the velocity lane sets velocities; views show and hide the rows', async ({
   await expect(page.getByRole('button', { name: 'Arp ON' })).toBeVisible();
 });
 
-test('WHAT CHORD NEXT? offers chords after the last one; CHORD MODE deletes a whole chord with one tap', async ({ page }) => {
+test('WHAT CHORD NEXT? offers chords after the last one; CHORD MODE deletes a whole chord with one tap', async ({
+  page,
+}) => {
   await open(page);
   await page.getByLabel('Chords to place').fill('Am-F-C');
   await page.getByRole('button', { name: 'PLACE CHORDS' }).click();
@@ -181,7 +204,9 @@ test('WHAT CHORD NEXT? offers chords after the last one; CHORD MODE deletes a wh
   await expect(page.getByTestId('notes')).toHaveAttribute('data-chords', 'Am F C G');
   await page.getByRole('button', { name: /^CHORD MODE/ }).click();
   const g = await geo(page);
-  const pick = g.notes.filter((n) => n.start === 12).sort((a, b) => Math.abs(a.pitch - (g.top - 4)) - Math.abs(b.pitch - (g.top - 4)))[0]!;
+  const pick = g.notes
+    .filter((n) => n.start === 12)
+    .sort((a, b) => Math.abs(a.pitch - (g.top - 4)) - Math.abs(b.pitch - (g.top - 4)))[0]!;
   const q = g.at(12.5, pick.pitch);
   await page.mouse.click(q.x, q.y);
   await expect(page.getByTestId('notes')).toHaveAttribute('data-notes', String(9)); // 12 - the G chord's 3

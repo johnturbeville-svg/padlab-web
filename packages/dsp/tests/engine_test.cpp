@@ -223,10 +223,29 @@ static void testNoteRepeat() {
     }
 }
 
+static void testCutItself() {
+    // CUT ITSELF: a second hit on the track stops the first one's tail (808 kick, 0.9 s decay).
+    const double sr = 48000;
+    static float L[48000], R[48000];
+    auto tail = [&](bool cut) {
+        W w; W::T t; t.kind = kDrumSynth; if (cut) t.flags |= kCutItself; w.tracks.push_back(t); W::B b; w.blocks.push_back(b);
+        auto e = makeEngine(w);
+        e->noteOn(0, 36, 1.f);
+        for (int i = 0; i < int(sr * 0.3); i += 128) e->process(L + i, R + i, 128);
+        e->noteOn(0, 75, 0.01f);   // a short quiet clave: gone by 0.45 s
+        for (int i = int(sr * 0.3); i < int(sr * 0.5); i += 128) e->process(L + i, R + i, 128);
+        float p = 0; for (int i = int(sr * 0.45); i < int(sr * 0.5); ++i) p = std::fmax(p, std::fabs(L[i]));
+        return p;
+    };
+    const float on = tail(true), off = tail(false);
+    CHECK(off > 0.05f, "without CUT ITSELF the kick still rings at 0.45 s (%g)", off);
+    CHECK(on < off * 0.05f, "with CUT ITSELF the second hit stops it (%g vs %g; what is left is the clave)", on, off);
+}
+
 int main() {
     testSampleAccurate(); testSwing(); testHumanFeel(); testChanceRatchetNudge(); testSongModeAndLoop();
     testCountIn(); testTempoChangeKeepsPosition(); testLoudnessAndTruePeak(); testAudibleAndMix();
-    testBadSnapshotRejected(); testTypeScriptFixture(); testSampler(); testSynth(); testAudioClipsAndAutomation(); testConsole(); testNoteRepeat();
+    testBadSnapshotRejected(); testTypeScriptFixture(); testSampler(); testSynth(); testAudioClipsAndAutomation(); testConsole(); testNoteRepeat(); testCutItself();
     std::printf(failures ? "%d FAILED\n" : "all engine tests passed\n", failures);
     return failures ? 1 : 0;
 }

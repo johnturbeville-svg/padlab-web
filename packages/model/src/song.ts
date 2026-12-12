@@ -1,19 +1,27 @@
 import type { Song, Track } from './types';
 
-/** The 12 default tracks from the native blueprint's Decision Log, in order. */
+/**
+ * The starter tracks of a new song (PADLAB for Windows Song::createStarter, John 2026-11-14): 16 tracks in his order,
+ * each in its family colour (families.ts). Kit pieces use the GM notes the web kits have (Windows uses its studio
+ * closed hat 96 and crash 102); the riser is GM 120 Reverse Cymbal, the web's nearest to Windows' EDM riser piece.
+ */
 const DEFAULT_TRACKS: Array<[string, string, string, Track['instrument'], boolean, Partial<Track>?]> = [
-  ['t1', 'Bass Drum', '#FF6A3D', { type: 'kit', id: 'kit1:36' }, false, { kitId: 'kit1', kitPiece: 36 }],
-  ['t2', 'Snare', '#FFB020', { type: 'kit', id: 'kit1:38' }, false, { kitId: 'kit1', kitPiece: 38 }],
-  ['t3', 'Hats', '#FFE45C', { type: 'kit', id: 'kit1:42' }, false, { kitId: 'kit1', kitPiece: 42 }],
-  ['t4', 'Cymbals', '#FFF3B0', { type: 'kit', id: 'kit1:49' }, false, { kitId: 'kit1', kitPiece: 49 }],
-  ['t5', 'GM Percussion', '#FF9F6B', { type: 'gm', id: 'gm-perc' }, false],
-  ['t6', 'CONGA LINE', '#22D3A6', { type: 'vrfx', id: 'conga-line' }, false],
-  ['t7', 'HALO SUBS', '#8B6CFF', { type: 'vrfx', id: 'halo-subs' }, true],
-  ['t8', 'Bass Guitar', '#5B8CFF', { type: 'gm', id: 'gm', program: 34 }, true],
-  ['t9', 'Bass Synth', '#B07CFF', { type: 'gm', id: 'gm', program: 39 }, true],
-  ['t10', 'Piano', '#3AA0FF', { type: 'gm', id: 'gm', program: 1 }, true],
-  ['t11', 'Pad', '#7CE0FF', { type: 'gm', id: 'gm', program: 90 }, true],
-  ['t12', 'Strings', '#FF5FA2', { type: 'gm', id: 'gm', program: 49 }, true],
+  ['t1', 'Bass Drum', '#FF3B3B', { type: 'kit', id: 'kit1:36' }, false, { kitId: 'kit1', kitPiece: 36 }],
+  ['t2', 'Snare', '#FF3B3B', { type: 'kit', id: 'kit1:38' }, false, { kitId: 'kit1', kitPiece: 38 }],
+  ['t3', 'Closed Hat', '#FF3B3B', { type: 'kit', id: 'kit1:42' }, false, { kitId: 'kit1', kitPiece: 42 }],
+  ['t4', 'Open Hat', '#FF3B3B', { type: 'kit', id: 'kit1:46' }, false, { kitId: 'kit1', kitPiece: 46 }],
+  ['t5', 'Crash', '#FF3B3B', { type: 'kit', id: 'kit1:49' }, false, { kitId: 'kit1', kitPiece: 49 }],
+  ['t6', 'Sub / 808', '#3A7BFF', { type: 'vrfx', id: 'halo-subs' }, true],
+  ['t7', 'Bass Guitar', '#3A7BFF', { type: 'gm', id: 'gm', program: 34 }, true],
+  ['t8', 'Bass Synth', '#3A7BFF', { type: 'gm', id: 'gm', program: 39 }, true],
+  ['t9', 'Acoustic Grand Piano', '#3BD95A', { type: 'gm', id: 'gm', program: 1 }, true],
+  ['t10', 'Plucked Strings', '#FFD23A', { type: 'gm', id: 'gm', program: 46 }, true],
+  ['t11', 'Sustained Strings', '#FFD23A', { type: 'gm', id: 'gm', program: 49 }, true],
+  ['t12', 'Horns Sustained', '#FFD23A', { type: 'gm', id: 'gm', program: 62 }, true],
+  ['t13', 'Horns Short', '#FFD23A', { type: 'gm', id: 'gm', program: 63 }, true],
+  ['t14', 'Bells', '#3BD95A', { type: 'gm', id: 'gm', program: 15 }, true],
+  ['t15', 'Pad', '#FF8A1F', { type: 'gm', id: 'gm', program: 90 }, true],
+  ['t16', 'Riser', '#A65CFF', { type: 'gm', id: 'gm', program: 120 }, true],
 ];
 
 export function makeTrack(
@@ -77,7 +85,7 @@ export function newSong(now = new Date()): Song {
         id: 'b1',
         name: 'Pattern 1',
         color: '#FF6A3D',
-        lengthSteps: 16,
+        lengthSteps: 32, // John: the grid starts with 2 full bars
         stepsPerBeat: 4,
         parts: [],
         chords: [],

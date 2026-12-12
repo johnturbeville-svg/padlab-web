@@ -147,3 +147,67 @@ describe('fader law (Windows)', () => {
     for (const db of [-48, -12, -3.5, 0, 2.5, 6]) expect(faderDb(faderPos(db))).toBeCloseTo(db, 6);
   });
 });
+
+describe('track families (Windows Families)', () => {
+  it('orders tracks by John’s places and paints each its family colour, in one go', async () => {
+    const { regroup, FAMILIES, familyOf, makeTrack, cutsItself } = await import('../src');
+    const s = newSong();
+    s.tracks = [
+      makeTrack('a', 'Lead Synth', '#000', { type: 'gm', id: 'gm', program: 81 }, true),
+      makeTrack('b', 'Kick', '#000', { type: 'kit', id: 'kit1:36' }, false, { kitId: 'kit1', kitPiece: 36 }),
+      makeTrack('c', 'Riser', '#000', { type: 'gm', id: 'gm', program: 120 }, true),
+      makeTrack('d', 'Upright', '#000', { type: 'gm', id: 'gm', program: 33 }, true),
+      makeTrack('e', 'Rhodes', '#000', { type: 'gm', id: 'gm', program: 5 }, true),
+    ];
+    expect(regroup(s)).toBe(true);
+    expect(s.tracks.map((t) => t.id)).toEqual(['b', 'd', 'e', 'a', 'c']);
+    expect(s.tracks.map((t) => t.color)).toEqual(
+      ['drums', 'bass', 'keys', 'pads', 'fx'].map((f) => FAMILIES[f as 'drums'].colour),
+    );
+    expect(regroup(s)).toBe(false);
+    const piano = s.tracks.find((t) => t.id === 'e')!;
+    piano.arp = { on: true, mode: 0, rate: 2, octaves: 1, gate: 50, latch: false };
+    expect(familyOf(piano)).toBe('pads'); // an ARP makes it an arpeggiator
+    expect([cutsItself(s.tracks[1]!), cutsItself(piano)]).toEqual([true, false]); // CUT ITSELF: on for bass
+    s.tracks[1]!.cutItself = false;
+    expect(cutsItself(s.tracks[1]!)).toBe(false);
+  });
+
+  it('gives every starter track the picture of its sound (Windows C18)', async () => {
+    const { iconOf, makeTrack } = await import('../src');
+    expect(newSong().tracks.map(iconOf)).toEqual([
+      'kick',
+      'snare',
+      'hat',
+      'hat',
+      'cymbal',
+      'sub',
+      'bass',
+      'bass',
+      'piano',
+      'strings',
+      'strings',
+      'brass',
+      'brass',
+      'bells',
+      'synth',
+      'fx',
+    ]);
+    const gm = (name: string, program: number) =>
+      iconOf(makeTrack('x', name, '#000', { type: 'gm', id: 'gm', program }, true));
+    expect([gm('Organ', 17), gm('Nylon', 25), gm('Choir', 53), gm('Sax', 66), gm('Ensemble', 49)]).toEqual([
+      'organ',
+      'guitar',
+      'voice',
+      'wind',
+      'strings',
+    ]);
+    expect(iconOf(makeTrack('x', 'Harmonica', '#000', { type: 'sampler', id: 'harmonica' }, true))).toBe(
+      'wind',
+    );
+    // library mallets sit with the bells even before the track is named after them
+    expect(iconOf(makeTrack('x', 'Track 17', '#000', { type: 'sampler', id: 'vibraphone' }, true))).toBe(
+      'bells',
+    );
+  });
+});

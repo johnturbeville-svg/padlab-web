@@ -343,7 +343,10 @@ function Mixer({ touch, popout }: { touch: boolean; popout: boolean }) {
                 edit(`Rename ${name} to ${n}`, (d) => {
                   if (key.startsWith('track:')) {
                     const t = d.tracks.find((x) => x.id === key.slice(6));
-                    if (t) t.name = n;
+                    if (t) {
+                      t.name = n;
+                      t.userNamed = true; // a new sound no longer renames it
+                    }
                   } else {
                     const b = d.console.buses?.find((x) => x.id === key.slice(4));
                     if (b) b.name = n;

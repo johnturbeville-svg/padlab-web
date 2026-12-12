@@ -292,10 +292,11 @@ describe('MIDI import (W13)', () => {
     expect(song.tracks.map((t) => t.name)).toEqual([
       'Bass Drum',
       'Snare',
-      'Hats',
-      'Cymbals',
+      'Closed Hat',
+      'Open Hat',
+      'Crash',
+      'Cowbell', // family order: drums first
       'Grand',
-      'Cowbell',
     ]);
     expect(song.blocks).toHaveLength(2);
     expect(song.arrange.clips.map((c) => c.startBar)).toEqual([0, 4]);

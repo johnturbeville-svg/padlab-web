@@ -382,6 +382,15 @@ void Engine::trigger(const Pending& p) {
     }
     if (p.kind == kAudio) { startAudioClip(p); return; }
     log.add(p.sample, p.track, p.pitch, p.vel);
+    // CUT ITSELF: the new note stops what this track is still sounding (808s, subs, basses by default)
+    if (p.track < snap->nTracks && (snap->tracks[p.track].flags & kCutItself))
+        for (auto& v : voices) {
+            if (!v.active || v.track != p.track || v.kind == kClick || v.kind == kAudio) continue;
+            if (v.kind == kSampler) v.sv.choke(sr);
+            else if (v.kind == kSynth) { if (!presets.get(int(snap->tracks[p.track].program)).mono) v.syn.cut(); }   // mono presets glide instead
+            else if (v.kind == kDrumSynth) v.drum.cut();
+            else v.gate = false;
+        }
     if (p.kind == kSampler) {
         const uint32_t instId = p.track < snap->nTracks ? snap->tracks[p.track].program : 0;
         const int zi = bank.pick(instId, p.pitch, p.vel);

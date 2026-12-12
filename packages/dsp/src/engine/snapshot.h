@@ -3,7 +3,7 @@
 // Binary layout (little-endian 32-bit words) — keep in sync with snapshot.ts and docs/modules/W03_ENGINE.md:
 //   header : magic 'PDSN', version 6, bpm(f32), beatsPerBar, nTracks, nBlocks, nClips, nEvents,
 //            nAudioClips, nAutoLanes, nAutoPoints, nInserts                                  (12 words)
-//   track  : 24 words  kind, flags, gain(f32), pan(f32), swing(f32), human(f32), lowCutHz(f32), highCutHz(f32),
+//   track  : 24 words  kind, flags (1 audible, 2 swing, 4 human, 8 low cut, 16 high cut, 32 pitched, 64 CUT ITSELF), gain(f32), pan(f32), swing(f32), human(f32), lowCutHz(f32), highCutHz(f32),
 //                      stepNote, seed, program, sendA(f32), sendB(f32), eqLow, eqMid, eqHigh (dB, f32), route (0 master, 1 drums bus,
 //                      2 + k user bus k), eqMidHz (f32, 0 = 1 kHz), 6 reserved
 //   block  : 4 words   lengthSteps, stepsPerBeat, firstEvent, eventCount
@@ -37,7 +37,7 @@ constexpr int kMaxAudioClips = 1024;
 constexpr int kMaxAutoLanes = 256;
 constexpr int kMaxAutoPoints = 16384;
 
-enum TrackFlags : uint32_t { kAudible = 1, kSwingOn = 2, kHumanOn = 4, kLowCutOn = 8, kHighCutOn = 16, kPitched = 32 };
+enum TrackFlags : uint32_t { kAudible = 1, kSwingOn = 2, kHumanOn = 4, kLowCutOn = 8, kHighCutOn = 16, kPitched = 32, kCutItself = 64 };
 
 struct TrackInfo {
     uint32_t kind = 0, flags = 0, stepNote = 60, seed = 0, program = 0, route = 0;

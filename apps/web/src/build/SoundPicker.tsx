@@ -8,6 +8,8 @@ import { ensureEngine, getEngine } from '../transport';
 import { library } from '../sounds';
 import { choiceKey, instrumentChoices, instrumentFromChoice, instrumentLabel } from '../instruments';
 import { setHeart, useHearts } from '../library/hearts';
+import { preview, stopPreview } from '../library/preview';
+import { regroup, type Song } from '@padlab/model';
 
 export interface SoundAction {
   label: string;
@@ -22,18 +24,19 @@ export function openSoundPicker(trackId: string, actions: SoundAction[] = []) {
   show?.({ trackId, actions });
 }
 
-/** "Track 3" is a name PADLAB gave: choosing a sound names the track after it. */
-const autoName = (name: string) => /^Track \d+$/.test(name);
-
 export function SoundPickerHost() {
   const [open, setOpen] = useState<{ trackId: string; actions: SoundAction[] } | null>(null);
   const [manifest, setManifest] = useState<Manifest | null>(null);
   const [q, setQ] = useState('');
+  // Windows C16: a tap auditions a sound, APPLY (or a double-tap) puts it on the track
+  const [pending, setPending] = useState<{ key: string; label: string } | null>(null);
   const hearts = useHearts();
   const search = useRef<HTMLInputElement>(null);
   useEffect(() => {
     show = (o) => {
       setQ('');
+      setPending(null);
+      stopPreview();
       setOpen(o);
     };
     void library.loadManifest().then(setManifest);
@@ -47,6 +50,7 @@ export function SoundPickerHost() {
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
+        stopPreview();
         setOpen(null);
       }
     };
@@ -58,7 +62,8 @@ export function SoundPickerHost() {
     if (!track) return [];
     const all = instrumentChoices(manifest, !!track.kitId);
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const match = (label: string, group: string) => words.every((w) => `${label} ${group}`.toLowerCase().includes(w));
+    const match = (label: string, group: string) =>
+      words.every((w) => `${label} ${group}`.toLowerCase().includes(w));
     const hearted = all.flatMap((g) => g.options.filter((o) => hearts.has(o.key) && match(o.label, g.group)));
     const out = all
       .map((g) => ({ group: g.group, options: g.options.filter((o) => match(o.label, g.group)) }))
@@ -77,24 +82,44 @@ export function SoundPickerHost() {
       t.instrument = instrument;
       t.pitched = pitched;
       if (t.originalInstrument) delete t.originalInstrument; // the user chose a new sound
-      if (autoName(t.name)) t.name = label;
+      if (!t.userNamed && t.kitPiece === undefined) t.name = label; // names follow the sound (yours and kit pieces stay)
+      regroup(d as Song); // its family's place and colour, same undo step
     });
+    stopPreview();
+    setPending(null);
     setOpen(null);
     // hear it once the engine has the new sound
     setTimeout(() => {
       if (getEngine()?.status().playing) return;
-      const t = store.get().tracks[ti];
-      if (t) void ensureEngine().then((e) => e.noteOn(ti, stepNoteFor(t), 0.8)).catch(() => {});
+      const i = store.get().tracks.findIndex((t) => t.id === track.id);
+      const t = store.get().tracks[i];
+      if (t)
+        void ensureEngine()
+          .then((e) => e.noteOn(i, stepNoteFor(t), 0.8))
+          .catch(() => {});
     }, 350);
   };
 
   return createPortal(
-    <div className="sp-back" onPointerDown={(e) => e.target === e.currentTarget && setOpen(null)}>
+    <div
+      className="sp-back"
+      onPointerDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        stopPreview();
+        setOpen(null);
+      }}
+    >
       <div className="sp" role="dialog" aria-label={`Sound for ${track.name}`}>
         <header>
           <h2>SOUND · {track.name.toUpperCase()}</h2>
           <span className="sp-now">Now: {instrumentLabel(track.instrument, manifest)}</span>
-          <ChromeButton onClick={() => setOpen(null)} aria-label="Close">
+          <ChromeButton
+            onClick={() => {
+              stopPreview();
+              setOpen(null);
+            }}
+            aria-label="Close"
+          >
             ✕
           </ChromeButton>
         </header>
@@ -107,7 +132,10 @@ export function SoundPickerHost() {
           aria-label="Search sounds"
         />
         {track.originalInstrument && (
-          <p className="hint">On Windows this track plays the VST3 “{track.originalInstrument.id}”. Choosing a sound here replaces it.</p>
+          <p className="hint">
+            On Windows this track plays the VST3 “{track.originalInstrument.id}”. Choosing a sound here
+            replaces it.
+          </p>
         )}
         <div className="sp-list">
           {groups.map((g) => (
@@ -115,16 +143,49 @@ export function SoundPickerHost() {
               <h3>{g.group}</h3>
               {g.options.map((o) => (
                 <div key={`${g.group}|${o.key}`} className={`sp-item${o.key === now ? ' on' : ''}`}>
-                  <button onClick={() => choose(o.key, o.label)} aria-pressed={o.key === now}>
-                    {o.key === now ? '✓ ' : ''}
+                  <button
+                    className={pending?.key === o.key ? 'hearing' : ''}
+                    onClick={() => {
+                      setPending({ key: o.key, label: o.label });
+                      void preview(o.key).catch(() => undefined);
+                    }}
+                    onDoubleClick={() => choose(o.key, o.label)}
+                    aria-pressed={o.key === now}
+                    data-hint={`${o.label}: tap to hear it, then APPLY (or double-tap) to use it.`}
+                  >
+                    {o.key === now ? '✓ ' : pending?.key === o.key ? '▶ ' : ''}
                     {o.label}
                   </button>
-                  <HeartButton on={hearts.has(o.key)} what={o.label} onToggle={() => setHeart(o.key, !hearts.has(o.key), o.label)} />
+                  <HeartButton
+                    on={hearts.has(o.key)}
+                    what={o.label}
+                    onToggle={() => setHeart(o.key, !hearts.has(o.key), o.label)}
+                  />
                 </div>
               ))}
             </section>
           ))}
           {!groups.length && <p className="hint">No sound matches “{q}”.</p>}
+        </div>
+        <div className="sp-apply">
+          <span className="sp-hear">
+            {pending ? `▶ Hearing: ${pending.label}` : 'Tap a sound to hear it on this track.'}
+          </span>
+          <ChromeButton
+            className="go"
+            disabled={!pending}
+            onClick={() => pending && choose(pending.key, pending.label)}
+          >
+            APPLY
+          </ChromeButton>
+          <ChromeButton
+            onClick={() => {
+              stopPreview();
+              setOpen(null);
+            }}
+          >
+            CANCEL
+          </ChromeButton>
         </div>
         {open.actions.length > 0 && (
           <footer>

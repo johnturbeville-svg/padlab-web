@@ -48,7 +48,8 @@ describe('LIVE PADS (batch 4)', () => {
   it('kit pieces play on their own track, hats on a hat track, others on the kit', () => {
     const s = newSong();
     expect(trackForPiece(s, 38)!.name).toBe('Snare');
-    expect(trackForPiece(s, 46)!.name).toBe('Hats');
+    expect(trackForPiece(s, 46)!.name).toBe('Open Hat');
+    expect(trackForPiece(s, 44)!.name).toBe('Closed Hat'); // the pedal hat: a hat track
     expect(trackForPiece(s, 50)!.name).toBe('Bass Drum');
     const tom = addKitPieceTrack(s, 50);
     expect([tom.name, tom.kitPiece, tom.pitched]).toEqual(['Tom 1', 50, false]);
@@ -58,7 +59,7 @@ describe('LIVE PADS (batch 4)', () => {
   it('REPLACE clears only the span on the tracks played; OVERDUB adds; FILL GAPS keeps what is there', () => {
     const s = newSong();
     const [kick, snare] = s.tracks;
-    const piano = s.tracks.find((t) => t.name === 'Piano')!;
+    const piano = s.tracks.find((t) => t.name === 'Acoustic Grand Piano')!;
     const b = s.blocks[0]!;
     b.parts = [
       {
@@ -97,7 +98,7 @@ describe('LIVE PADS (batch 4)', () => {
 
   it('CAPTURE turns the last phrase into a new Pattern, first note on beat 1', () => {
     const s = newSong();
-    const piano = s.tracks.find((t) => t.name === 'Piano')!;
+    const piano = s.tracks.find((t) => t.name === 'Acoustic Grand Piano')!;
     const kick = s.tracks[0]!;
     const at120 = 500; // ms per beat
     const played = [
@@ -125,13 +126,15 @@ describe('LIVE PADS (batch 4)', () => {
 
   it('a piece played through another kit track is recorded on its own track (made if needed)', () => {
     const s = newSong();
-    const hats = s.tracks.find((t) => t.name === 'Hats')!;
+    const hats = s.tracks.find((t) => t.name === 'Closed Hat')!;
     const out = routeKitNotes(s, [
       { trackId: hats.id, pitch: 42, start: 0, length: 0.1, vel: 100 },
-      { trackId: hats.id, pitch: 46, start: 1, length: 0.1, vel: 100 },
+      { trackId: hats.id, pitch: 46, start: 1, length: 0.1, vel: 100 }, // the song's own Open Hat
+      { trackId: hats.id, pitch: 50, start: 2, length: 0.1, vel: 100 }, // no tom yet: one is made
     ]);
     expect(out[0]!.trackId).toBe(hats.id);
-    const open = s.tracks.find((t) => t.kitPiece === 46)!;
-    expect([open.name, out[1]!.trackId]).toEqual(['Open Hat', open.id]);
+    expect(out[1]!.trackId).toBe(s.tracks.find((t) => t.name === 'Open Hat')!.id);
+    const tom = s.tracks.find((t) => t.kitPiece === 50)!;
+    expect([tom.name, out[2]!.trackId]).toEqual(['Tom 1', tom.id]);
   });
 });

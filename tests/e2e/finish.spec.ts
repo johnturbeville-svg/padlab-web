@@ -6,8 +6,8 @@ async function beat(page: Page) {
   for (const [t, steps] of [
     ['Bass Drum', [1, 5, 9, 13]],
     ['Snare', [5, 13]],
-    ['Hats', [1, 3, 5, 7, 9, 11, 13, 15]],
-    ['HALO SUBS', [1, 9]],
+    ['Closed Hat', [1, 3, 5, 7, 9, 11, 13, 15]],
+    ['Sub / 808', [1, 9]],
   ] as const) {
     for (const s of steps) {
       const p = page.getByRole('button', { name: `${t} step ${s}`, exact: true });
@@ -19,13 +19,13 @@ async function beat(page: Page) {
 test('AutoMix leaves locked tracks alone and one undo restores the mix', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: /FINISH/ }).click();
-  await page.getByRole('button', { name: 'Lock Hats' }).click();
+  await page.getByRole('button', { name: 'Lock Closed Hat' }).click();
   await page.getByRole('radio', { name: 'Rock' }).click();
   await page.getByRole('button', { name: 'RUN AUTOMIX' }).click();
   await expect(page.getByTestId('mix-status')).toHaveText('Rock mix applied · 1 locked');
   await page.getByRole('button', { name: /MIXER/ }).click();
   const db = page.locator('.mx-db span');
-  await expect(db.nth(2)).toHaveText('0.0 dB'); // Hats: locked, untouched
+  await expect(db.nth(2)).toHaveText('0.0 dB'); // Closed Hat: locked, untouched
   await expect(db.nth(3)).not.toHaveText('0.0 dB'); // Cymbals: mixed down
   await page.keyboard.press('Control+z');
   await expect(db.nth(3)).toHaveText('0.0 dB');

@@ -25,6 +25,7 @@ import {
   frozenBlockFiles,
   keyName,
   makeTrack,
+  regroup,
   newPattern,
   padWidthInSquares,
   pasteAt,
@@ -53,6 +54,7 @@ import type { ScreenId } from '../screens';
 import { usePref } from '../prefs';
 import { BuildPanels, Lcd } from './BuildPanels';
 import { BeatTools } from './BeatTools';
+import { TrackGlyph } from './TrackGlyph';
 import { openSoundPicker } from './SoundPicker';
 import { TrackButtons, VolKnob, openTrackMenu, soundActionsFor } from './trackStrip';
 
@@ -553,10 +555,13 @@ export function BuildScreen({
           true,
         ),
       );
+      regroup(d as Song); // a new track takes its family's place (Windows), same undo step
     });
     selectTrack(id);
     requestAnimationFrame(() =>
-      gridRef.current?.scrollTo({ top: gridRef.current.scrollHeight, behavior: 'smooth' }),
+      gridRef.current
+        ?.querySelector('.bg-strip.sel')
+        ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }),
     );
     openSoundPicker(id);
   };
@@ -1155,7 +1160,7 @@ function Strip(p: {
   const frozen = !!t.freeze && frozenBlockFiles(t).size > 0;
   const arp = t.pitched && arpOf(t).on;
   const badges: [string, string][] = [];
-  if (p.inKit) badges.push(['KIT', 'kit']);
+  // no KIT badge: the kit's header already says it, and the badge cut "Closed Hat" to "Close…" (readability)
   if (t.quickEq.lowCutOn && !p.bypass) badges.push(['LC', 'lc']);
   if (t.quickEq.highCutOn && !p.bypass) badges.push(['HC', 'hc']);
   if (t.groove.swingOn || t.groove.humanOn) badges.push(['FEEL', 'feel']);
@@ -1193,7 +1198,12 @@ function Strip(p: {
             </span>
           ))}
         </div>
-        {!p.compact && <div className="in">{p.label}</div>}
+        {!p.compact && (
+          <div className="in">
+            <TrackGlyph t={t} size={17} />
+            {p.label}
+          </div>
+        )}
       </div>
       <div className="bg-sbtns">
         <VolKnob t={t} size={Math.min(p.touch ? 60 : 50, p.h - 2)} say={p.say} />

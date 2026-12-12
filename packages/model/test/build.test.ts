@@ -130,8 +130,8 @@ describe('BEAT TOOLS', () => {
   });
   it('drum roles from kit pieces and names', () => {
     const s = newSong();
-    expect(s.tracks.slice(0, 4).map(drumRole)).toEqual(['kick', 'snare', 'hat', 'crash']);
-    expect(drumRole(s.tracks.find((t) => t.name === 'Piano')!)).toBe('none');
+    expect(s.tracks.slice(0, 5).map(drumRole)).toEqual(['kick', 'snare', 'hat', 'openHat', 'crash']);
+    expect(drumRole(s.tracks.find((t) => t.name === 'Acoustic Grand Piano')!)).toBe('none');
   });
   it('FILL makes "<name> Fill" with a snare roll in the last two beats and a crash on step 1', () => {
     const s = newSong();
@@ -144,7 +144,7 @@ describe('BEAT TOOLS', () => {
     expect(steps(s, nb, 't2')).toEqual([4, 8, 9, 10, 11, 12, 13, 14, 15]);
     expect(steps(s, nb, 't1')).toEqual([0, 4, 8]);
     expect(steps(s, nb, 't3')).toEqual([0, 2, 4, 6]);
-    expect(steps(s, nb, 't4')).toEqual([0]);
+    expect(steps(s, nb, 't5')).toEqual([0]); // the crash
     expect(steps(s, 0, 't2')).toEqual([4, 12]); // the original is untouched
   });
   it('VARIATION changes the drums, the same way for the same seed', () => {

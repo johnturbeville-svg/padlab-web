@@ -78,6 +78,8 @@ struct Adsr {
     }
     void on() { stage = 0; }
     void off() { if (stage < 3) stage = 3; }
+    /** CUT ITSELF: a 6 ms fade, the next note takes over. */
+    void cut(double sr) { if (stage < 4) { stage = 3; rCoef = float(std::exp(-1.0 / (0.006 * sr / 4.6))); } }
     inline float tick() {
         switch (stage) {
         case 0: v += aInc; if (v >= 1.f) { v = 1.f; stage = 1; } break;
@@ -176,6 +178,7 @@ struct SynthVoice {
         }
     }
     void release() { amp.off(); fenv.off(); }
+    void cut() { amp.cut(sr); }
 
     /** Adds n stereo samples. Returns false when finished. */
     bool render(float* L, float* R, int n) {
@@ -288,9 +291,11 @@ struct SynthVoice {
 struct DrumSynthVoice {
     int type = 0; double sr = 48000; float vel = 1, t = 0; double ph[6]{}; uint32_t rng = 1;
     Svf bp1, bp2; float hp = 0, lpState = 0; float decay = 0.3f, tune = 1;
+    float fade = 1.f, fadeMul = 1.f;   // CUT ITSELF: a 6 ms fade
+    void cut() { fadeMul = float(std::exp(-1.0 / (0.006 * sr / 4.6))); }
     // GM note → 808 piece
     void start(uint32_t note, float v01, double sampleRate, uint32_t seed) {
-        sr = sampleRate; vel = v01; t = 0; rng = seed | 1u; for (auto& p : ph) p = 0; bp1 = Svf{}; bp2 = Svf{}; hp = lpState = 0;
+        sr = sampleRate; vel = v01; t = 0; fade = fadeMul = 1.f; rng = seed | 1u; for (auto& p : ph) p = 0; bp1 = Svf{}; bp2 = Svf{}; hp = lpState = 0;
         switch (note) {
         case 35: case 36: type = 0; decay = note == 35 ? 1.4f : 0.9f; break;            // kick (long boom on 35)
         case 37: type = 6; decay = 0.05f; break;                                         // rim
@@ -338,10 +343,11 @@ struct DrumSynthVoice {
                       s = 0.8f * std::sin(2.f * float(kPi) * float(ph[0])) * std::exp(-t / decay); break; }
             case 10: { const float nz = noise(); hp += 0.6f * (nz - hp); s = 0.5f * (nz - hp) * std::exp(-t / decay); break; }
             }
-            s *= 0.75f * (0.3f + 0.7f * vel);
+            s *= 0.75f * (0.3f + 0.7f * vel) * fade;
+            fade *= fadeMul;
             L[i] += s; R[i] += s;
             t += dt;
-            if (t > decay * 7.f + 0.05f) return false;
+            if (t > decay * 7.f + 0.05f || fade < 1e-4f) return false;
         }
         return true;
     }

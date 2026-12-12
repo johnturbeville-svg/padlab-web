@@ -44,9 +44,9 @@ test('effects and presets go on a track; ▶ previews a sound', async ({ page })
   }).toPass();
   await page.getByLabel('Search the library').fill('vocal plate');
   await page.locator('.lib-row', { hasText: 'Vocal Plate' }).first().click();
-  await page.getByLabel('Track').selectOption({ label: 'Strings' });
-  await page.getByRole('button', { name: 'ADD TO STRINGS' }).click();
-  await expect(page.locator('.pl-hintbar')).toContainText(/Added Reverb “Vocal Plate” to Strings/);
+  await page.getByLabel('Track').selectOption({ label: 'Sustained Strings' });
+  await page.getByRole('button', { name: 'ADD TO SUSTAINED STRINGS' }).click();
+  await expect(page.locator('.pl-hintbar')).toContainText(/Added Reverb “Vocal Plate” to Sustained Strings/);
   await page.getByLabel('Search the library').fill('acoustic grand');
   const play = page.getByRole('button', { name: 'Preview Acoustic Grand Piano' });
   await play.click();

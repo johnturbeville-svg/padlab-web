@@ -4,6 +4,7 @@
  */
 import {
   autoFaderDb,
+  cutsItself,
   TARGETS,
   arpOf,
   arpRender,
@@ -52,7 +53,7 @@ export const VoiceKind = {
 /** Returns the engine slot of the library instrument a track plays, or undefined (test voice). */
 export type SlotResolver = (instrument: Instrument) => number | undefined;
 
-const FLAG = { audible: 1, swingOn: 2, humanOn: 4, lowCutOn: 8, highCutOn: 16, pitched: 32 } as const;
+const FLAG = { audible: 1, swingOn: 2, humanOn: 4, lowCutOn: 8, highCutOn: 16, pitched: 32, cutItself: 64 } as const;
 
 /**
  * The engine voice for an instrument when no sample-library slot is given:
@@ -418,7 +419,8 @@ export function buildSnapshot(song: Song, opts: SnapshotOptions | SlotResolver =
       (t.groove.humanOn ? FLAG.humanOn : 0) |
       (t.quickEq.lowCutOn && !bypass ? FLAG.lowCutOn : 0) |
       (t.quickEq.highCutOn && !bypass ? FLAG.highCutOn : 0) |
-      (t.pitched ? FLAG.pitched : 0);
+      (t.pitched ? FLAG.pitched : 0) |
+      (cutsItself(t) ? FLAG.cutItself : 0);
     const slot = inst.type === 'audio' ? undefined : o.resolve?.(inst);
     u[w] =
       inst.type === 'audio' ? VoiceKind.audio : slot !== undefined ? VoiceKind.sampler : voiceKindFor(inst);

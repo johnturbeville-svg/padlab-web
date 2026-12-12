@@ -84,7 +84,7 @@ describe('FL Studio adoptions', () => {
     expect(made.map((c) => s.blocks.find((x) => x.id === c.blockId)!.name)).toEqual([
       'Pattern 1 · Bass Drum',
       'Pattern 1 · Snare',
-      'Pattern 1 · Piano',
+      'Pattern 1 · Plucked Strings',
     ]);
     expect(s.blocks.find((x) => x.name === 'Pattern 1 · Snare')!.parts.map((p) => p.trackId)).toEqual(['t2']);
   });

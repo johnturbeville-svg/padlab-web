@@ -62,6 +62,7 @@ const GM_ROLE: Role[] = [
 /** What a track does in the mix, from its sound (and its name for audio tracks). */
 export function roleOf(t: Track): Role {
   if (/vocal|vox|voice|sing/i.test(t.name)) return 'vocal';
+  if (/riser|sweep|impact|whoosh|\bfx\b/i.test(t.name)) return 'fx';
   const inst = t.instrument;
   if (inst.type === 'kit') {
     const p = Number(inst.id.split(':')[1] ?? t.kitPiece ?? 36);
