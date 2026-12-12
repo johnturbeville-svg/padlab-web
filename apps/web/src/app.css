@@ -42,8 +42,11 @@ body {
 }
 .tabs kbd {
   margin-left: 6px;
-  font: 700 11px var(--font-ui);
-  opacity: 0.7;
+  font: 700 14px var(--font-ui);
+  color: var(--text2);
+}
+.tabs .pl-btn.on kbd {
+  color: inherit;
 }
 main {
   flex: 1;
@@ -161,6 +164,9 @@ code {
   color: var(--lcd-value);
   font: 800 22px var(--font-ui);
   max-width: 220px;
+  /* the whole LCD (its label too) is the touch target; layout unchanged */
+  margin: -21px -12px -6px;
+  padding: 21px 12px 6px;
 }
 .lcd-select option {
   background: var(--lcd-bg);
@@ -171,7 +177,7 @@ code {
   color: #fff;
   border: 1px solid #4a4d54;
   border-radius: 6px;
-  min-height: 40px;
+  min-height: 44px;
   font: 700 16px var(--font-ui);
 }
 .libgrid {
@@ -194,7 +200,7 @@ code {
   border: 1px solid #000;
   background: linear-gradient(180deg, #fff, #d9dce0);
   color: #111;
-  font: 800 12px var(--font-ui);
+  font: 800 14px var(--font-ui);
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -279,7 +285,7 @@ code {
   gap: 10px;
 }
 .badge {
-  font: 800 11px var(--font-ui);
+  font: 800 14px var(--font-ui);
   padding: 2px 6px;
   border-radius: 4px;
   letter-spacing: 0.06em;
@@ -336,7 +342,7 @@ code {
 }
 .pl-menu-h {
   padding: 8px 10px 4px;
-  font: 800 13px var(--font-ui);
+  font: 800 14px var(--font-ui);
   letter-spacing: 0.1em;
   color: var(--lcd-label);
 }
@@ -403,7 +409,7 @@ main:has(.bg) {
 .bg-views .pl-btn.view {
   padding: 0 10px;
   font-size: 14px;
-  min-height: 40px;
+  min-height: 44px;
 }
 .bg.touch .bg-views .pl-btn.view {
   min-height: 48px;
@@ -428,7 +434,7 @@ main:has(.bg) {
   text-align: left;
 }
 .bg-lcd .pl-lcd-l {
-  font-size: 11px;
+  font-size: 14px;
 }
 .lcd-btn {
   cursor: pointer;
@@ -564,7 +570,7 @@ main:has(.bg) {
   overflow: visible;
   white-space: nowrap;
   background: none;
-  font-size: 13px;
+  font-size: 14px;
 }
 .bg-ruler .n.bar {
   color: #fff;
@@ -635,7 +641,7 @@ main:has(.bg) {
   position: absolute;
   right: 3px;
   bottom: 2px;
-  font: 800 11px var(--font-ui);
+  font: 800 14px var(--font-ui);
   color: #111;
   background: rgba(255, 255, 255, 0.8);
   border-radius: 3px;
@@ -814,7 +820,8 @@ main:has(.bg) {
   min-width: min(24px, var(--btn));
   font-size: 20px;
 }
-.bg.touch .bg-sbtn.more {
+.bg.touch .bg-sbtn.more,
+:root.touch .bg-sbtn.more {
   width: var(--btn);
   min-width: var(--btn);
 }
@@ -1082,7 +1089,7 @@ main:has(.bg) {
 }
 .sp-list h3 {
   margin: 0 0 4px;
-  font: 800 13px var(--font-ui);
+  font: 800 14px var(--font-ui);
   letter-spacing: 0.1em;
   color: var(--lcd-label);
 }
@@ -1314,17 +1321,17 @@ main:has(.pgr) {
   min-height: 32px;
 }
 .pgr-fold.pl-btn {
-  width: 100px;
+  width: 124px;
   min-height: 32px;
   padding: 0 8px;
-  font-size: 12px;
+  font-size: 14px;
   letter-spacing: 0.06em;
   text-align: left;
   margin-right: 2px;
 }
 .pgr.touch .pgr-fold.pl-btn {
   width: 124px;
-  font-size: 13px;
+  font-size: 14px;
 }
 .pgr-label {
   width: 108px;
@@ -1346,7 +1353,7 @@ main:has(.pgr) {
   padding: 1px 9px 2px;
 }
 .pgr-sec .pl-lcd .pl-lcd-l {
-  font-size: 10px;
+  font-size: 14px;
 }
 .pgr-lcdw .pl-lcd {
   min-width: 58px;
@@ -1570,7 +1577,7 @@ main:has(.arrange) {
   border-radius: 5px;
   background: var(--lcd-bg);
   color: var(--lcd-value);
-  font: 800 13px var(--font-ui);
+  font: 800 14px var(--font-ui);
   text-align: center;
 }
 .arr-revoice {
@@ -1608,7 +1615,7 @@ main:has(.arrange) {
 .tl-markers .tl-name {
   width: var(--nameW);
   flex: none;
-  font: 800 13px var(--font-ui);
+  font: 800 14px var(--font-ui);
   letter-spacing: 0.1em;
   color: var(--text2);
 }
@@ -1689,7 +1696,7 @@ button.tl-name::before {
   background: #111215;
 }
 .tl-name small {
-  font: 700 12px var(--font-ui);
+  font: 700 14px var(--font-ui);
   color: var(--text2);
 }
 .tl-name.take {
@@ -1725,7 +1732,7 @@ button.tl-name::before {
   border: 1px solid #3a3d44;
   background: #1c1d21;
   color: #fff;
-  font: 800 13px var(--font-ui);
+  font: 800 14px var(--font-ui);
   cursor: pointer;
 }
 .touch .tl-name .chips button {
@@ -1733,7 +1740,7 @@ button.tl-name::before {
   height: 44px;
 }
 .tl-name .chips .arm {
-  color: #9aa0a8;
+  color: var(--text2);
   font-size: 15px;
 }
 .tl-name .chips .arm.on {
@@ -1817,7 +1824,7 @@ button.tl-name::before {
   top: 3px;
   padding-left: 4px;
   font: 800 14px var(--font-ui);
-  color: #9aa0a8;
+  color: var(--text2);
   pointer-events: none;
 }
 .tl-bars.ruler .num.b4 {
@@ -1894,7 +1901,7 @@ button.tl-name::before {
   border-radius: 5px;
   background: rgba(10, 11, 14, 0.78);
   color: #fff;
-  font: 800 13px/18px var(--font-ui);
+  font: 800 14px/18px var(--font-ui);
 }
 .clip.sel {
   border: 2.5px solid #fff;
@@ -2098,7 +2105,7 @@ button.tl-name::before {
   border-radius: 6px;
   background: var(--plate);
   color: #fff;
-  font: 800 13px var(--font-ui);
+  font: 800 14px var(--font-ui);
   letter-spacing: 0.08em;
 }
 .plate.vrfx {
@@ -2244,18 +2251,18 @@ main:has(.finish) {
   text-overflow: ellipsis;
 }
 .tl-row2 .rl {
-  font: 600 12px var(--font-ui);
+  font: 600 14px var(--font-ui);
   color: var(--text2);
   white-space: nowrap;
 }
 .lockb {
-  min-height: 40px;
+  min-height: 44px;
   min-width: 86px;
   border-radius: 8px;
   border: 1px solid #4a4d54;
   background: #34363b;
   color: #f3f4f6;
-  font: 800 13px var(--font-ui);
+  font: 800 14px var(--font-ui);
   cursor: pointer;
 }
 .lockb.on {
@@ -2295,14 +2302,16 @@ main:has(.finish) {
   border-radius: 6px;
   background: #3a3c42;
   color: #e6e8eb;
-  font: 800 13px var(--font-ui);
+  font: 800 14px var(--font-ui);
 }
 .chain-i.on .tag {
   background: #0a1510;
   color: var(--lcd-value);
 }
 .chain-i:disabled {
-  opacity: 0.55;
+  /* off: grey, not faded, so the words stay readable */
+  filter: saturate(0);
+  border-style: dashed;
   cursor: default;
 }
 .targets {
@@ -2403,7 +2412,7 @@ main:has(.bounce) {
 }
 .psub {
   display: block;
-  font: 600 13px var(--font-ui);
+  font: 600 14px var(--font-ui);
   opacity: 0.85;
 }
 .outlist {
@@ -2527,7 +2536,7 @@ main:has(.bounce) {
   border-color: var(--play);
 }
 .cloud.off {
-  opacity: 0.75;
+  border-style: dashed;
 }
 .cloud-name {
   font: 800 19px var(--font-ui);
@@ -2610,7 +2619,7 @@ main:has(.bounce) {
   left: 8px;
   background: var(--plate);
   color: #fff;
-  font: 800 13px var(--font-ui);
+  font: 800 14px var(--font-ui);
   padding: 3px 8px;
   border-radius: 5px;
   letter-spacing: 0.06em;
@@ -2627,7 +2636,7 @@ main:has(.bounce) {
   border: 1px solid #4a4d54;
   border-radius: 6px;
   color: var(--text2);
-  font: 800 13px var(--font-ui);
+  font: 800 14px var(--font-ui);
   cursor: pointer;
 }
 
@@ -2929,7 +2938,7 @@ main:has(.library) {
   justify-self: start;
   padding: 3px 8px;
   border-radius: 5px;
-  font: 800 13px var(--font-ui);
+  font: 800 14px var(--font-ui);
   letter-spacing: 0.05em;
   background: #2a2d33;
   color: #fff;
@@ -3084,7 +3093,9 @@ main:has(.library) {
   width: 96px;
 }
 .pgr .pgr-head .bg-stepper:first-child .pl-lcd {
-  width: 132px;
+  width: auto;
+  min-width: 132px;
+  white-space: nowrap; /* "BARS 1 - 2 / 2" on one line */
 }
 .pgr-inst {
   flex: 0 1 380px;
@@ -3146,7 +3157,7 @@ main:has(.library) {
   border: 1px dashed #7cffb2;
 }
 .pgr-next span {
-  font: 800 12px var(--font-ui);
+  font: 800 14px var(--font-ui);
   letter-spacing: 0.08em;
   color: var(--lcd-label);
   padding: 0 4px;
@@ -4585,4 +4596,22 @@ main:has(.livepads) {
 }
 .lib-kits .plate {
   justify-self: start;
+}
+
+/* every LCD that is a button is a full touch target */
+:root button.pl-lcd {
+  min-height: 44px;
+}
+/* a small cymbal on LIVE PADS still takes a 44 px touch: the hit area reaches a little past the drawing */
+.lp-piece::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+}
+/* compact LCDs (BEAT GRID / PIANO GRID controls): 14 px captions fit on one line */
+.bg-lcd .pl-lcd-l,
+.pgr .pl-lcd-l,
+.lp .pl-lcd-l {
+  letter-spacing: 0.02em;
 }
