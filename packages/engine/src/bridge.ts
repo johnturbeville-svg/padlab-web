@@ -91,6 +91,8 @@ export interface Engine {
   /** LIVE PADS Note Repeat / live ARP in engine slot 0–7 (engine-timed, on the beat while playing). */
   repeatStart(slot: number, o: RepeatOptions): void;
   repeatStop(slot: number): void;
+  /** FINISH listening checks (never in EXPORT): 1 MONO CHECK, 2 SMALL SPEAKER, 4 MIX ONLY. */
+  setMonitor(flags: number): void;
   status(): EngineStatus;
   /** Undefined for offline renders. */
   readonly analysers?: MasterAnalysers;
@@ -259,6 +261,7 @@ export async function createEngine(
         gate: o.gate ?? 0.5,
       }),
     repeatStop: (slot) => send({ type: 'repeatStop', slot }),
+    setMonitor: (flags) => send({ type: 'monitor', flags }),
     status() {
       const s = statusData;
       return {

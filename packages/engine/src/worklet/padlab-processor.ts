@@ -15,6 +15,7 @@ interface DspExports {
   pd_set_block(block: number): void;
   pd_set_loop(on: number, startBar: number, endBar: number): void;
   pd_set_metronome(on: number): void;
+  pd_set_monitor(flags: number): void;
   pd_reset_loudness(): void;
   pd_note_on(track: number, pitch: number, vel: number): void;
   pd_note_off(track: number, pitch: number): void;
@@ -168,6 +169,9 @@ class PadlabProcessor extends AudioWorkletProcessor {
         return;
       case 'metronome':
         d.pd_set_metronome(m.on ? 1 : 0);
+        return;
+      case 'monitor':
+        d.pd_set_monitor(m.flags);
         return;
       case 'resetLoudness':
         d.pd_reset_loudness();

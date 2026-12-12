@@ -658,10 +658,16 @@ export const TARGETS: Record<
     ceiling: -1,
     note: 'Apple Music Sound Check plays songs at about −16 LUFS.',
   },
+  podcast: {
+    name: 'Podcast',
+    lufs: -16,
+    ceiling: -1,
+    note: 'Podcasts and spoken word: Apple and Spotify podcasts play at about −16 LUFS. MONO CHECK before you send it.',
+  },
   loud: {
-    name: 'Loud / Club',
+    name: 'CD / Club',
     lufs: -9,
     ceiling: -1,
-    note: 'For DJ sets and club files. Streaming services will turn this version down.',
+    note: 'For CDs, DJ sets and club files: as loud as it goes cleanly. Streaming services will turn this version down; SOFT CLIP helps it get there.',
   },
 };

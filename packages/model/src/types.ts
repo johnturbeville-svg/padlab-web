@@ -294,8 +294,9 @@ export interface FinishState {
   original?: MixState;
   /** Mastering chain on/off and its stages. */
   master?: boolean;
-  chain?: { eq: boolean; comp: boolean; sat: boolean; width: boolean; lim: boolean };
-  target?: 'stream' | 'soundcloud' | 'apple' | 'loud';
+  /** multi = MULTIBAND compressor, clip = SOFT CLIP before the limiter (FINISH pro; off unless turned on). */
+  chain?: { eq: boolean; comp: boolean; sat: boolean; width: boolean; lim: boolean; multi?: boolean; clip?: boolean };
+  target?: 'stream' | 'soundcloud' | 'apple' | 'podcast' | 'loud';
   /** Gain into the limiter that reaches the target (set by ANALYZE & MATCH), and what was measured. */
   gainDb?: number;
   measured?: { lufs: number; truePeak: number; at: string };

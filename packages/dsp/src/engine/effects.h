@@ -353,15 +353,76 @@ struct TruePeakLimiter {
 
 struct FinishInfoView { uint32_t flags; float toneLow, toneHigh, glue, warmth, width, gainDb, ceilingDb; };
 
+/**
+ * FINISH MULTIBAND: three bands split by Linkwitz-Riley 4th-order crossovers at 150 Hz and 4 kHz (the low band gets
+ * the 4 kHz all-pass so the bands sum flat), each with its own stereo-linked compressor, gentle by default and firmer
+ * with `amount` (the style's glue): tames a boomy low end and harsh highs without pumping the whole mix.
+ */
+struct MultibandComp {
+    Biquad lp1[2][2], hp1[2][2], lp2[2][2], hp2[2][2], apL[2][2], apH[2][2];
+    float env[3]{}, thr[3]{}, ratio[3]{}, att[3]{}, rel[3]{};
+    void prepare(double sr) {
+        for (int c = 0; c < 2; ++c)
+            for (int k = 0; k < 2; ++k) {
+                lp1[c][k].set(sr, 150, 0.7071, false); hp1[c][k].set(sr, 150, 0.7071, true);
+                lp2[c][k].set(sr, 4000, 0.7071, false); hp2[c][k].set(sr, 4000, 0.7071, true);
+                apL[c][k].set(sr, 4000, 0.7071, false); apH[c][k].set(sr, 4000, 0.7071, true);
+            }
+        const float a[3] = { 0.030f, 0.015f, 0.005f }, r[3] = { 0.200f, 0.150f, 0.100f };
+        for (int b = 0; b < 3; ++b) { att[b] = float(std::exp(-1.0 / (a[b] * sr))); rel[b] = float(std::exp(-1.0 / (r[b] * sr))); }
+        setAmount(0.4f);
+    }
+    void setAmount(float g) {
+        g = std::fmin(1.f, std::fmax(0.f, g));
+        thr[0] = -18.f - 6.f * g; thr[1] = -16.f - 6.f * g; thr[2] = -20.f - 6.f * g;
+        ratio[0] = 2.f + 2.f * g; ratio[1] = 1.5f + 1.5f * g; ratio[2] = 2.f + 2.f * g;
+    }
+    inline float gain(int b, float a) {
+        env[b] = a > env[b] ? a + att[b] * (env[b] - a) : a + rel[b] * (env[b] - a);
+        if (env[b] < 1e-5f) return 1.f;
+        const float over = 20.f * std::log10(env[b]) - thr[b];
+        return over > 0 ? dbToGain(-over * (1.f - 1.f / ratio[b])) : 1.f;
+    }
+    void process(float* L, float* R, int n) {
+        for (int i = 0; i < n; ++i) {
+            float band[3][2];
+            for (int c = 0; c < 2; ++c) {
+                const float x = c ? R[i] : L[i];
+                float lo = lp1[c][1].process(lp1[c][0].process(x));
+                const float rest = hp1[c][1].process(hp1[c][0].process(x));
+                lo = apL[c][1].process(apL[c][0].process(lo)) + apH[c][1].process(apH[c][0].process(lo));   // 4 kHz all-pass
+                band[0][c] = lo;
+                band[1][c] = lp2[c][1].process(lp2[c][0].process(rest));
+                band[2][c] = hp2[c][1].process(hp2[c][0].process(rest));
+            }
+            float l = 0, r = 0;
+            for (int b = 0; b < 3; ++b) {
+                const float g = gain(b, std::fmax(std::fabs(band[b][0]), std::fabs(band[b][1])));
+                l += band[b][0] * g; r += band[b][1] * g;
+            }
+            L[i] = l; R[i] = r;
+        }
+    }
+};
+
+/** FINISH SOFT CLIP: unity below half the ceiling, then a tanh curve that rounds peaks off just under it. */
+inline float softClip(float x, float t) {
+    const float k = 0.5f * t, a = std::fabs(x);
+    if (a <= k) return x;
+    const float y = k + (t - k) * std::tanh((a - k) / (t - k));
+    return x < 0 ? -y : y;
+}
+
 /** FINISH mastering chain: tone EQ → glue compressor → warmth → width (bass mono) → gain → true-peak limiter. */
 struct FinishChain {
-    double sr = 48000; Peaking lo, hi; CompFx glue; SaturatorFx warm; TruePeakLimiter lim; OnePole sideLp; float sideLpC = 0.02f;
-    uint32_t flags = 0; float width = 0, gain = 1, warmMix = 0;
-    void prepare(double s) { sr = s; glue.prepare(s); warm.prepare(s); lim.prepare(s); sideLpC = float(1.0 - std::exp(-2 * kPi * 150 / s)); set(FinishInfoView{ 0, 0, 0, 0, 0, 0, 0, -1 }); }
+    double sr = 48000; Peaking lo, hi; CompFx glue; MultibandComp multi; SaturatorFx warm; TruePeakLimiter lim; OnePole sideLp; float sideLpC = 0.02f;
+    uint32_t flags = 0; float width = 0, gain = 1, warmMix = 0, clipT = 1;
+    void prepare(double s) { sr = s; glue.prepare(s); multi.prepare(s); warm.prepare(s); lim.prepare(s); sideLpC = float(1.0 - std::exp(-2 * kPi * 150 / s)); set(FinishInfoView{ 0, 0, 0, 0, 0, 0, 0, -1 }); }
     void set(const FinishInfoView& f);
     void process(float* L, float* R, int n) {
         if (!(flags & 1)) return;
         if (flags & 2) for (int i = 0; i < n; ++i) { L[i] = hi.tick(0, lo.tick(0, L[i])); R[i] = hi.tick(1, lo.tick(1, R[i])); }
+        if (flags & 64) multi.process(L, R, n);   // MULTIBAND (before the glue)
         if (flags & 4) glue.process(L, R, n, nullptr);
         if ((flags & 8) && warmMix > 0) warm.process(L, R, n, nullptr);
         if (flags & 16) for (int i = 0; i < n; ++i) {
@@ -371,6 +432,7 @@ struct FinishChain {
             L[i] = m + sd; R[i] = m - sd;
         }
         if (gain != 1.f) for (int i = 0; i < n; ++i) { L[i] *= gain; R[i] *= gain; }
+        if (flags & 128) for (int i = 0; i < n; ++i) { L[i] = softClip(L[i], clipT); R[i] = softClip(R[i], clipT); }   // SOFT CLIP
         if (flags & 32) lim.process(L, R, n);
     }
 };
@@ -382,6 +444,7 @@ inline void FinishChain::set(const FinishInfoView& f) {
     warmMix = std::fmin(1.f, std::fmax(0.f, f.warmth)) * 0.7f;
     const float sp[8] = { 3.f + f.warmth * 9.f, 0.f, warmMix, 0.f }; warm.setParams(sp, 120);
     width = std::fmin(1.f, std::fmax(0.f, f.width)); gain = dbToGain(f.gainDb); lim.setCeiling(f.ceilingDb);
+    multi.setAmount(g); clipT = dbToGain(f.ceilingDb + 0.5f);   // the clipper leaves the last half dB to the limiter
 }
 
 inline std::unique_ptr<Effect> makeEffect(uint32_t type) {

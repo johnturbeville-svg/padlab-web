@@ -17,6 +17,7 @@ void Engine::prepare(double sampleRate) {
     for (auto& m : busMeter) m.prepare(sr);
     finish.prepare(sr);
     sideHp.set(sr, 120, 0.7071, true);
+    spkHp.set(sr, 400, 0.9, true); spkLp.set(sr, 5000, 0.7071, false);
     for (int t = 0; t < kMaxTracks; ++t) { hpHz[t] = lpHz[t] = -1; gainL[t] = gainR[t] = 0; }
     st[kStSampleRate] = float(sr);
 }
@@ -564,7 +565,7 @@ void Engine::renderChunk(int64_t s0, int n, float* L, float* R) {
             const float m = 0.5f * (L[i] + R[i]), sd = sideHp.process(0.5f * (L[i] - R[i]));
             L[i] = m + sd; R[i] = m - sd;
         }
-    finish.process(L, R, n);   // FINISH mastering chain (W09)
+    if (!(monitor & 4)) finish.process(L, R, n);   // FINISH mastering chain (W09); MIX ONLY skips it while listening
     // Safety limiter at −1 dBFS (instant attack, 100 ms release). W09's FINISH chain replaces it.
     const float ceiling = 0.891f;
     for (int i = 0; i < n; ++i) {
@@ -578,6 +579,13 @@ void Engine::renderChunk(int64_t s0, int n, float* L, float* R) {
         tp.push(0, L[i]); tp.push(1, R[i]);
         loud.push(L[i], R[i]);
     }
+    // FINISH listening checks, after the meters (they keep measuring the real mix): mono, then a small speaker's band
+    if (monitor & 3)
+        for (int i = 0; i < n; ++i) {
+            float m = 0.5f * (L[i] + R[i]);
+            if (monitor & 2) m = spkLp.process(spkHp.process(m)) * 1.4f;
+            L[i] = R[i] = m;
+        }
 }
 
 void Engine::process(float* L, float* R, int n) {

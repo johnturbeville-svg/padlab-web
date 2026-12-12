@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ChromeButton, GlossPanel, LcdReadout } from '@padlab/ui-kit';
 import {
   ROLE_LABEL,
@@ -12,15 +12,31 @@ import {
   type Song,
 } from '@padlab/model';
 import { store, useSong } from '../state';
-import { getListen, setListen, useEngineStatus } from '../transport';
+import { ensureEngine, getEngine, getListen, setListen, useEngineStatus } from '../transport';
 import { matchLoudness } from '../render';
 
 const CHAIN: [keyof NonNullable<FinishState['chain']>, string, string][] = [
   ['eq', 'Tone EQ', 'Broad tonal balance for the style'],
+  ['multi', 'Multiband', 'Three bands: tames a boomy low end and harsh highs on their own'],
   ['comp', 'Glue Compressor', 'Gently binds the mix together'],
   ['sat', 'Warmth', 'Subtle tape-style saturation'],
   ['width', 'Stereo Width', 'Widens highs, keeps bass in mono'],
+  ['clip', 'Soft Clip', 'Rounds off peaks before the limiter: louder without crunch'],
   ['lim', 'Limiter', 'Hits the loudness target safely'],
+];
+/** FINISH listening checks (Windows): heard live only, never in EXPORT. */
+const CHECKS: [number, string, string][] = [
+  [
+    1,
+    'MONO CHECK',
+    'Hear the mix in mono, as on a club system or a phone: anything that vanishes is out of phase.',
+  ],
+  [
+    2,
+    'SMALL SPEAKER',
+    'Hear it through a phone-sized speaker: is the bass line still there? Are the vocals clear?',
+  ],
+  [4, 'MIX ONLY', 'Hear the mix without the FINISH chain, to judge what mastering adds.'],
 ];
 const fmt = (v: number | undefined, unit: string) =>
   v === undefined || !Number.isFinite(v) ? '—' : `${v.toFixed(1)} ${unit}`;
@@ -35,6 +51,16 @@ export function FinishScreen({ blockIndex }: { blockIndex: number }) {
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
   const [, bump] = useState(0);
+  const [checks, setChecks] = useState(0);
+  // the checks are for listening here: they switch off when FINISH closes
+  useEffect(() => () => getEngine()?.setMonitor(0), []);
+  const toggleCheck = (bit: number) => {
+    const next = checks ^ bit;
+    setChecks(next);
+    void ensureEngine()
+      .then((e) => e.setMonitor(next))
+      .catch(() => undefined);
+  };
   const ab = getListen();
   const chain = f.chain ?? { eq: true, comp: true, sat: true, width: true, lim: true };
   const master = f.master ?? false;
@@ -187,9 +213,22 @@ export function FinishScreen({ blockIndex }: { blockIndex: number }) {
             </ChromeButton>
           </span>
         </div>
+        <div className="row fin-checks">
+          <span className="lab">CHECK</span>
+          {CHECKS.map(([bit, name, hint]) => (
+            <ChromeButton
+              key={bit}
+              on={(checks & bit) !== 0}
+              onClick={() => toggleCheck(bit)}
+              data-hint={hint}
+            >
+              {name}
+            </ChromeButton>
+          ))}
+        </div>
         <div className="chain">
           {CHAIN.map(([k, name, desc]) => {
-            const on = master && chain[k];
+            const on = master && !!chain[k];
             return (
               <button
                 key={k}
@@ -221,7 +260,7 @@ export function FinishScreen({ blockIndex }: { blockIndex: number }) {
                 })
               }
             >
-              {TARGETS[k].name} · {TARGETS[k].lufs} LUFS
+              {TARGETS[k].name} · {String(TARGETS[k].lufs).replace('-', '−')} LUFS
             </ChromeButton>
           ))}
         </div>
@@ -243,7 +282,7 @@ export function FinishScreen({ blockIndex }: { blockIndex: number }) {
           </p>
         )}
         <div className="row meters-row">
-          <LcdReadout label="TARGET" value={`${TARGETS[target].lufs} LUFS`} />
+          <LcdReadout label="TARGET" value={`${String(TARGETS[target].lufs).replace('-', '−')} LUFS`} />
           <LcdReadout label="MEASURED" value={fmt(f.measured?.lufs, 'LUFS')} testId="measured-lufs" />
           <LcdReadout label="TRUE PEAK" value={fmt(f.measured?.truePeak, 'dBTP')} testId="measured-tp" />
           <LcdReadout

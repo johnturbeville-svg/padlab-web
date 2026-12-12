@@ -53,7 +53,15 @@ export const VoiceKind = {
 /** Returns the engine slot of the library instrument a track plays, or undefined (test voice). */
 export type SlotResolver = (instrument: Instrument) => number | undefined;
 
-const FLAG = { audible: 1, swingOn: 2, humanOn: 4, lowCutOn: 8, highCutOn: 16, pitched: 32, cutItself: 64 } as const;
+const FLAG = {
+  audible: 1,
+  swingOn: 2,
+  humanOn: 4,
+  lowCutOn: 8,
+  highCutOn: 16,
+  pitched: 32,
+  cutItself: 64,
+} as const;
 
 /**
  * The engine voice for an instrument when no sample-library slot is given:
@@ -537,7 +545,14 @@ export function buildSnapshot(song: Song, opts: SnapshotOptions | SlotResolver =
   u[w] = original
     ? 1
     : on
-      ? 1 | (ch.eq ? 2 : 0) | (ch.comp ? 4 : 0) | (ch.sat ? 8 : 0) | (ch.width ? 16 : 0) | (ch.lim ? 32 : 0)
+      ? 1 |
+        (ch.eq ? 2 : 0) |
+        (ch.comp ? 4 : 0) |
+        (ch.sat ? 8 : 0) |
+        (ch.width ? 16 : 0) |
+        (ch.lim ? 32 : 0) |
+        (ch.multi ? 64 : 0) |
+        (ch.clip ? 128 : 0)
       : 0;
   f[w + 1] = tone.lo;
   f[w + 2] = tone.hi;

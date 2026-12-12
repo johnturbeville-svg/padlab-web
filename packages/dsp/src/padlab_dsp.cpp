@@ -46,6 +46,7 @@ PD_EXPORT void pd_stop() { gEngine.stop(); }
 PD_EXPORT void pd_set_block(int blockIndex) { gEngine.setBlock(uint32_t(blockIndex)); }
 PD_EXPORT void pd_set_loop(int on, int startBar, int endBar) { gEngine.setLoop(on != 0, uint32_t(startBar), uint32_t(endBar)); }
 PD_EXPORT void pd_set_metronome(int on) { gEngine.setMetronome(on != 0); }
+PD_EXPORT void pd_set_monitor(int flags) { gEngine.setMonitor(uint32_t(flags)); }
 PD_EXPORT void pd_reset_loudness() { gEngine.resetLoudness(); }
 PD_EXPORT void pd_note_on(int track, int pitch, float vel01) { if (gReady) gEngine.noteOn(uint32_t(track), uint32_t(pitch), vel01); }
 PD_EXPORT void pd_note_off(int track, int pitch) { if (gReady) gEngine.noteOff(uint32_t(track), uint32_t(pitch)); }

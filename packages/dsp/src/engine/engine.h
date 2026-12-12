@@ -38,6 +38,8 @@ public:
     void stop();
     void setLoop(bool on, uint32_t startBar, uint32_t endBar) { loopOn = on; loopA = double(startBar) * bar(); loopB = double(endBar) * bar(); }
     void setMetronome(bool on) { metronome = on; }
+    /** FINISH listening checks, live only (EXPORT never sets them): 1 MONO CHECK, 2 SMALL SPEAKER, 4 MIX ONLY. */
+    void setMonitor(uint32_t m) { monitor = m; }
     void setBlock(uint32_t blockIndex) { block = blockIndex; }
     /** Live pad / key preview: plays now, on the given track. */
     void noteOn(uint32_t track, uint32_t pitch, float vel01);
@@ -141,6 +143,7 @@ private:
     float userBuf[kMaxUserBuses][2][kChunk];
     float userGL[kMaxUserBuses]{}, userGR[kMaxUserBuses]{};
     bool monoBass = false; Biquad sideHp;   // MONO BASS: side signal high-passed at 120 Hz after the master fader
+    uint32_t monitor = 0; Biquad spkHp, spkLp;   // FINISH listening checks; SMALL SPEAKER = a phone speaker's band
     float scLevel[kMaxTracks][kChunk];
     LevelMeter busMeter[3 + kMaxUserBuses];
     FinishChain finish;

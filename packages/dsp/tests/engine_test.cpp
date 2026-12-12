@@ -223,6 +223,28 @@ static void testNoteRepeat() {
     }
 }
 
+static void testFinishPro() {
+    // MULTIBAND: three bands that sum back flat (a quiet tone passes at the same level, any frequency);
+    // a loud low tone is turned down more than a loud mid one. SOFT CLIP never goes past its ceiling.
+    const double sr = 48000;
+    auto level = [&](double hz, float amp) {
+        MultibandComp mb; mb.prepare(sr);
+        static float L[48000], R[48000];
+        for (int i = 0; i < 48000; ++i) L[i] = R[i] = amp * float(std::sin(2 * kPi * hz * i / sr));
+        mb.process(L, R, 48000);
+        float pk = 0; for (int i = 24000; i < 48000; ++i) pk = std::fmax(pk, std::fabs(L[i]));
+        return pk / amp;
+    };
+    for (double hz : { 60.0, 150.0, 1000.0, 4000.0, 9000.0 })
+        CHECK(std::fabs(level(hz, 0.01f) - 1.f) < 0.06f, "multiband not flat at %g Hz (%g)", hz, level(hz, 0.01f));
+    const float lowLoud = level(60, 0.9f), midLoud = level(1000, 0.9f);
+    CHECK(lowLoud < 0.6f && lowLoud < midLoud, "loud lows should be tamed most (low %g, mid %g)", lowLoud, midLoud);
+    const float t = 0.89f;
+    float worst = 0; for (float x = -4.f; x <= 4.f; x += 0.01f) worst = std::fmax(worst, std::fabs(softClip(x, t)));
+    CHECK(worst <= t + 1e-4f, "soft clip went over its ceiling (%g)", worst);
+    CHECK(softClip(0.3f, t) == 0.3f, "soft clip must leave quiet signals alone");
+}
+
 static void testCutItself() {
     // CUT ITSELF: a second hit on the track stops the first one's tail (808 kick, 0.9 s decay).
     const double sr = 48000;
@@ -245,7 +267,7 @@ static void testCutItself() {
 int main() {
     testSampleAccurate(); testSwing(); testHumanFeel(); testChanceRatchetNudge(); testSongModeAndLoop();
     testCountIn(); testTempoChangeKeepsPosition(); testLoudnessAndTruePeak(); testAudibleAndMix();
-    testBadSnapshotRejected(); testTypeScriptFixture(); testSampler(); testSynth(); testAudioClipsAndAutomation(); testConsole(); testNoteRepeat(); testCutItself();
+    testBadSnapshotRejected(); testTypeScriptFixture(); testSampler(); testSynth(); testAudioClipsAndAutomation(); testConsole(); testNoteRepeat(); testCutItself(); testFinishPro();
     std::printf(failures ? "%d FAILED\n" : "all engine tests passed\n", failures);
     return failures ? 1 : 0;
 }

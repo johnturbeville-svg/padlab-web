@@ -6,6 +6,8 @@ export type ToEngine =
   | { type: 'block'; block: number }
   | { type: 'loop'; on: boolean; startBar: number; endBar: number }
   | { type: 'metronome'; on: boolean }
+  /** FINISH listening checks (live only): 1 MONO CHECK, 2 SMALL SPEAKER, 4 MIX ONLY. */
+  | { type: 'monitor'; flags: number }
   | { type: 'resetLoudness' }
   | { type: 'noteOn'; track: number; pitch: number; velocity: number }
   | { type: 'noteOff'; track: number; pitch: number }

@@ -45,7 +45,7 @@ match Windows.
 4. LIVE PADS + keyboard / MIDI + recording ✅ (2026-12-11, see below)
 5. Sounds + starter song ✅ (2026-12-11, + FL item 2, see below; EDIT SOUND and Kit Samples moved to batch 6)
 6. Files / projects ✅ (2026-12-11, see below)
-7. NOTES desk, FINISH pro, startup
+7. NOTES desk, FINISH pro, startup ✅ (2026-12-11, see below)
 
 ## Batch 1 done (2026-12-11)
 **BEAT GRID** (`apps/web/src/build/`, model `packages/model/src/build.ts`): views 1–8 (Alt+1…8: FULL, PADS ONLY,
@@ -183,6 +183,20 @@ pruned); RESTORE is one undo step; the last 20 autosaves stay in CLOUD › VERSI
 Not done (moved on): FL Studio (.flp) and Ableton (.als) *writers* — PADLAB.Web can't check the files open in those apps (Windows'
 FlpExport / DawExport source isn't in the Nov 21 copy), so EXPORT offers MIDI for them meanwhile; undo history saved in the file
 (C15); the EDIT SOUND panel (C17), John's Kit Samples folder and a chosen track icon (carried from batch 5).
+
+## Batch 7 done (2026-12-11)
+**Startup** (Windows 2026-11-25): the power-up stays while the song's sounds download and decode (no click needed: an
+OfflineAudioContext at this device's rate fills the decoded-sound store; at least 2.1 s, at most 8 s), with a loading meter;
+then BEAT GRID with **WHAT DO YOU WANT TO DO?** (CONTINUE THIS SONG, A BLANK SONG, FROM A TEMPLATE…, OPEN A SONG…, IMPORT
+MIDI…), gone after a choice, an edit or another screen. START at launch is an option (off, as on Windows); SPLASH ON / OFF on START.
+**NOTES songwriting desk**: section cards carry lyrics with chords over the words (`[Am]When the [F]night…`, aligned on screen,
+tap to edit; a key change moves them too); **IDEAS** you drag by the grip onto a card (or send with →), one undo step;
+statistics chips (length, bars, Patterns, tracks, notes, words); NOTES shown formatted (# heading, - list, **bold**, *italic*),
+tap to edit; **LYRIC SHEET PDF** (own writer: Helvetica metrics put each chord at the width of the words before it) and TXT with
+chords over the words. **FINISH pro**: MULTIBAND (3 bands, Linkwitz-Riley at 150 Hz / 4 kHz, flat when idle, scaled by the
+style's glue) and SOFT CLIP (before the limiter) join the chain, off until turned on (engine FINISH flags 64 / 128); targets add
+**Podcast** (−16 LUFS) and Loud / Club becomes **CD / Club**; CHECK: **MONO CHECK**, **SMALL SPEAKER**, **MIX ONLY** are live
+listening only (`pd_set_monitor`, never in EXPORT; meters keep reading the real mix; they switch off when FINISH closes).
 
 ## FL Studio adoptions (John, 2026-12-11, one question at a time after he shared three FL tutorials)
 Keep the PADLAB DNA and names; these FL habits come in:
