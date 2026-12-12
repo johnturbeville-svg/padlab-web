@@ -39,8 +39,8 @@ test after each step." Report the acceptance checklist results when a module is 
   secondary text never dimmer than `#C4C8CE`. Use the tokens in `packages/ui-kit/src/tokens.css`.
 - **Workspace first** (John 2026-12-12): buttons hug their words (`--touch` 32 px, 36 in Touch Mode; − / + `--small`
   28 px), every control ≥ 24 px; BEAT GRID pads shrink with the screen but stay bigger than the − / + buttons. Touch Mode
-  adds the action bar, never bigger controls. Fold buttons sit side by side (BEAT GRID HIDE TOP + HIDE PANELS, PIANO GRID
-  sections, MIXER EQ / KNOBS / INSERTS); labels that change (CLICK ON / OFF) keep their widest width so rows never jump.
+  adds the action bar, never bigger controls. Fold buttons sit side by side (BEAT GRID HIDE TOP + HIDE PANELS and each panel's
+  own ▾ title / ▸ button, PIANO GRID sections, MIXER EQ / KNOBS / INSERTS); labels that change (CLICK ON / OFF) keep their widest width so rows never jump.
 - **Touch first:** everything must work by touch alone on the Dell Latitude 7220 (1280×720 CSS px at 150 %),
   the Galaxy Tab S8 Ultra and a folding phone (Galaxy Z Fold, about 840×760 open).
 - **Audio thread:** inside the worklet's `process()` and the C++ `process()`: no allocation, no locks, no I/O,

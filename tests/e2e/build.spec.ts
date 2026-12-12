@@ -205,3 +205,24 @@ test('EDIT SOUND: double-click a track; drums get TUNE and DECAY, the synth also
   await page.getByRole('menuitemcheckbox', { name: 'EDIT SOUND...' }).click();
   await expect(page.getByRole('dialog', { name: 'Edit sound: Pad' }).getByRole('slider')).toHaveCount(6);
 });
+
+test('each panel folds on its own; folded panels sit side by side and stay folded', async ({ page }) => {
+  await page.goto('/');
+  await page
+    .getByRole('region', { name: /^GROOVE · / })
+    .getByRole('button', { name: /^▾ GROOVE/ })
+    .click();
+  await page
+    .getByRole('region', { name: /^QUICK EQ · / })
+    .getByRole('button', { name: /^▾ QUICK EQ/ })
+    .click();
+  await expect(page.getByRole('region', { name: /^GROOVE · / })).toHaveCount(0);
+  const groove = (await page.getByRole('button', { name: '▸ GROOVE' }).boundingBox())!;
+  const eq = (await page.getByRole('button', { name: '▸ QUICK EQ' }).boundingBox())!;
+  expect(Math.abs(groove.y - eq.y)).toBeLessThan(2); // one row
+  await expect(page.getByRole('region', { name: 'SET ALL VELOCITIES' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('button', { name: '▸ GROOVE' })).toBeVisible();
+  await page.getByRole('button', { name: '▸ GROOVE' }).click();
+  await expect(page.getByRole('region', { name: /^GROOVE · / })).toBeVisible();
+});

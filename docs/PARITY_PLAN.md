@@ -256,3 +256,7 @@ up side by side in one row. MIXER: EQ / KNOBS / INSERTS fold buttons stay togeth
 FLEX with a General Midi Library preset — all drums Drum Analog Kit, every GM sound its GM preset (Bass Guitar = Electric
 Finger Bass); the FLEX state comes from John's own projects (24 presets with their own settings; the rest borrow settings
 from their GM family). The version tag was written as UTF-16, so FL read "2" and showed every name as "F": now ASCII.
+Later the same day (John's Fold screenshots): each BEAT GRID panel (STEP, GROOVE, QUICK EQ, SET ALL, ARP & FX) folds on
+its own — tap its ▾ title; folded ones are ▸ buttons side by side, kept between visits (`padlab.build.panelFolds`). Panels
+wrap to a new row rather than squeeze under 180 px, so − / + never cover a label; HIDE TOP folds the view buttons too
+(Alt+1–8 still switch). On a ~760 px screen the strips narrow to 190 px (E M S ⋮ at 24 px) so all 16 pads fit.

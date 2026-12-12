@@ -49,7 +49,7 @@ import { setPianoTrack, setSelectedTrack, shiftLatch, useScreenActions, useSelec
 import { openMenu, type MenuItem } from '../menu';
 import type { ScreenId } from '../screens';
 import { usePref } from '../prefs';
-import { BuildPanels, Lcd } from './BuildPanels';
+import { BuildPanels, Lcd, PANEL_KEYS, panelsFor } from './BuildPanels';
 import { BeatTools } from './BeatTools';
 import { TrackGlyph } from './TrackGlyph';
 import { openEditSound } from './EditSound';
@@ -115,6 +115,7 @@ export function BuildScreen({
   const [padZoom, setPadZoomPref] = usePref('padlab.build.padZoom', 1);
   const [folded, setFolded] = usePref('padlab.build.panelsFolded', false);
   const [topFolded, setTopFolded] = usePref('padlab.build.topFolded', false);
+  const [panelFolds, setPanelFolds] = usePref('padlab.build.panelFolds', 0);
   const [padColors, setPadColors] = usePref<PadColors>('padlab.build.padColors', 'track');
   const [velPreset, setVelPresetPref] = usePref('padlab.velPreset', 100);
   const [velScopeAll, setVelScopeAll] = usePref('padlab.build.velScopeAll', false);
@@ -180,9 +181,11 @@ export function BuildScreen({
   const pageCount = Math.max(1, Math.ceil(len / cols));
   const pg = Math.min(page, pageCount - 1);
   const first = pg * cols;
-  // workspace first (John 2026-12-12): the strips give way on smaller screens so all 16 pads fit
-  const baseStrip = Math.round(Math.max(220, Math.min(330, width * 0.28)));
   const sixteenths = Math.max(1, cols * padWidthInSquares(spb));
+  // workspace first (John 2026-12-12): the strips give way on smaller screens so a page of pads fits at 30 px
+  const padsNeed =
+    big || overview || perform || padZoom >= 2 ? 0 : sixteenths * (30 + PAD_GAP) - PAD_GAP + 14 + 16; // + a desktop scrollbar
+  const baseStrip = Math.round(Math.max(190, Math.min(330, width * 0.28, padsNeed ? width - padsNeed : 330)));
   const s = Math.floor((width - baseStrip - 14 + PAD_GAP) / sixteenths) - PAD_GAP;
   const lim = (lo: number, hi: number, v: number) => Math.max(lo, Math.min(hi, v));
   const zoomedOut = padZoom >= 2;
@@ -204,7 +207,8 @@ export function BuildScreen({
   const visibleRows = big ? 6 : folded ? 12 : 8;
   const panelsInView = [0, 2, 3, 4].includes(view);
   // nothing below the pads but the bar (panels folded, or a view without panels): the pads fill the screen down to it
-  const fill = !perform && (folded || !panelsInView);
+  const shownPanels = panelsFor(view, folded);
+  const fill = !perform && PANEL_KEYS.every((k, i) => !shownPanels[k] || panelFolds & (1 << i));
   const [roomH, setRoomH] = useState(0);
   useLayoutEffect(() => {
     if (!fill) return;
@@ -215,14 +219,18 @@ export function BuildScreen({
       const below = (q: string) => document.querySelector(q)?.getBoundingClientRect().height ?? 0;
       setRoomH(
         Math.floor(
-          (innerHeight - g.getBoundingClientRect().top) / zoom - below('.foot') - below('.bg-tools') - 24,
+          (innerHeight - g.getBoundingClientRect().top) / zoom -
+            below('.foot') -
+            below('.bg-tools') -
+            below('.bg-panels') -
+            24,
         ),
       );
     };
     fit();
     window.addEventListener('resize', fit);
     return () => window.removeEventListener('resize', fit);
-  }, [fill, topFolded, view, width, rowH]);
+  }, [fill, topFolded, view, width, rowH, panelFolds]);
   const rowsH = RULER + visibleRows * (rowH + ROW_GAP) + 4;
   const gridH = fill ? Math.max(RULER + 3 * (rowH + ROW_GAP), roomH || rowsH) : rowsH;
   const compact = rowH < 44;
@@ -611,26 +619,28 @@ export function BuildScreen({
     >
       {/* VIEW row, then PAGE / PAD ZOOM / LENGTH / RES */}
       <div className="bg-top">
-        <div className="bg-views" role="radiogroup" aria-label="View">
-          {VIEWS.map((v, i) => (
-            <ChromeButton
-              key={v}
-              className="view"
-              on={view === i}
-              onClick={() => setView(i)}
-              data-hint={`VIEW ${i + 1}: ${v}. (Alt+${i + 1})`}
-            >
-              {i + 1} {v}
-            </ChromeButton>
-          ))}
-        </div>
+        {(!topFolded || perform) && (
+          <div className="bg-views" role="radiogroup" aria-label="View">
+            {VIEWS.map((v, i) => (
+              <ChromeButton
+                key={v}
+                className="view"
+                on={view === i}
+                onClick={() => setView(i)}
+                data-hint={`VIEW ${i + 1}: ${v}. (Alt+${i + 1})`}
+              >
+                {i + 1} {v}
+              </ChromeButton>
+            ))}
+          </div>
+        )}
         {/* the fold buttons sit side by side, so folding both keeps them on one row (John 2026-12-12) */}
         {!perform && (
           <span className="bg-folds">
             <ChromeButton
               on={topFolded}
               onClick={() => setTopFolded(!topFolded)}
-              data-hint="Fold the controls above the pads (SHOWING, PAD ZOOM, LENGTH, RES, PATTERN NAME) away for more pad room."
+              data-hint="Fold everything above the pads (the views, SHOWING, PAD ZOOM, LENGTH, RES, PATTERN NAME) away for more pad room. Views still change with Alt+1 to Alt+8."
             >
               {topFolded ? '▸ SHOW TOP' : '▾ HIDE TOP'}
             </ChromeButton>
@@ -1133,7 +1143,8 @@ export function BuildScreen({
           step={selStep}
           view={view}
           folded={folded}
-          width={width}
+          folds={panelFolds}
+          setFolds={setPanelFolds}
           velPreset={velPreset}
           setVelPreset={setVelPresetPref}
           velScopeAll={velScopeAll}
@@ -1200,7 +1211,7 @@ function Strip(p: {
   if (arp) badges.push(['ARP', 'feel']);
   if (frozen) badges.push(['FROZEN', 'frozen']);
   if (t.originalInstrument) badges.push(['VST3', 'vst']);
-  const btn = Math.min(28, p.h - 4); // E M S ⋮: small, like the other one-letter buttons
+  const btn = Math.min(p.w < 230 ? 24 : 28, p.h - 4); // E M S ⋮: small, like the other one-letter buttons
   return (
     <div
       className={`bg-strip${p.selected ? ' sel' : ''}${p.rowSel ? ' rowsel' : ''}${p.inKit ? ' inkit' : ''}`}

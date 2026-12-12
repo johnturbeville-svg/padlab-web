@@ -81,11 +81,46 @@ function Stepper(props: {
   );
 }
 
-function Panel({ title, children, width }: { title: string; children: ReactNode; width: number }) {
+/** The five panels, in order; bit i of the folds mask folds panel i. */
+export const PANEL_KEYS = ['step', 'groove', 'eq', 'vel', 'arp'] as const;
+const SHORT = { step: 'STEP', groove: 'GROOVE', eq: 'QUICK EQ', vel: 'SET ALL', arp: 'ARP & FX' };
+
+/** A panel whose title folds it away; a folded panel is just its ▸ button, so folded ones sit side by side. */
+function Panel(p: {
+  id: (typeof PANEL_KEYS)[number];
+  title: string;
+  folds: number;
+  setFolds: (f: number) => void;
+  children: ReactNode;
+}) {
+  const bit = 1 << PANEL_KEYS.indexOf(p.id),
+    short = SHORT[p.id],
+    toggle = () => p.setFolds(p.folds ^ bit);
+  if (p.folds & bit)
+    return (
+      <ChromeButton
+        className="bg-pfold"
+        aria-expanded={false}
+        onClick={toggle}
+        data-hint={`Show the ${short} panel.`}
+      >
+        ▸ {short}
+      </ChromeButton>
+    );
   return (
-    <section className="bg-panel" style={{ width }} aria-label={title}>
-      <h3>{title}</h3>
-      {children}
+    <section className="bg-panel" aria-label={p.title}>
+      <h3>
+        <button
+          type="button"
+          className="bg-ptitle"
+          aria-expanded
+          onClick={toggle}
+          data-hint={`Fold the ${short} panel away for more pad room (tap ▸ ${short} to bring it back).`}
+        >
+          ▾ {p.title}
+        </button>
+      </h3>
+      {p.children}
     </section>
   );
 }
@@ -98,7 +133,9 @@ export interface PanelProps {
   step: number;
   view: number;
   folded: boolean;
-  width: number;
+  /** bit i folds PANEL_KEYS[i] */
+  folds: number;
+  setFolds: (f: number) => void;
   velPreset: number;
   setVelPreset: (v: number) => void;
   velScopeAll: boolean;
@@ -114,10 +151,8 @@ export function panelsFor(view: number, folded: boolean) {
 
 export function BuildPanels(p: PanelProps) {
   const show = panelsFor(p.view, p.folded);
-  const n = Object.values(show).filter(Boolean).length;
-  if (!n) return null;
-  const gap = 14;
-  const pw = Math.min(420, Math.floor((p.width - (n - 1) * gap) / n));
+  if (!Object.values(show).some(Boolean)) return null;
+  const fold = { folds: p.folds, setFolds: p.setFolds };
   const t = p.track,
     ti = p.song.tracks.indexOf(t),
     name = t.name.toUpperCase();
@@ -173,9 +208,9 @@ export function BuildPanels(p: PanelProps) {
   const inserts = t.inserts.length;
 
   return (
-    <div className="bg-panels" style={{ gap }}>
+    <div className="bg-panels">
       {show.step && (
-        <Panel title={`STEP ${p.step + 1} · ${name}`} width={pw}>
+        <Panel id="step" title={`STEP ${p.step + 1} · ${name}`} {...fold}>
           {(
             [
               [
@@ -220,7 +255,7 @@ export function BuildPanels(p: PanelProps) {
         </Panel>
       )}
       {show.groove && (
-        <Panel title={`GROOVE · ${name}`} width={pw}>
+        <Panel id="groove" title={`GROOVE · ${name}`} {...fold}>
           <ToggleChip
             label="SWING"
             tone="feel"
@@ -263,7 +298,7 @@ export function BuildPanels(p: PanelProps) {
         </Panel>
       )}
       {show.eq && (
-        <Panel title={`QUICK EQ · ${name}`} width={pw}>
+        <Panel id="eq" title={`QUICK EQ · ${name}`} {...fold}>
           <EqCurve low={q.lowCutOn ? q.lowCutHz : null} high={q.highCutOn ? q.highCutHz : null} />
           <ToggleChip
             label="LOW CUT"
@@ -312,7 +347,7 @@ export function BuildPanels(p: PanelProps) {
         </Panel>
       )}
       {show.vel && (
-        <Panel title="SET ALL VELOCITIES" width={pw}>
+        <Panel id="vel" title="SET ALL VELOCITIES" {...fold}>
           <Stepper
             name="Velocity preset"
             label="PRESET"
@@ -359,7 +394,7 @@ export function BuildPanels(p: PanelProps) {
         </Panel>
       )}
       {show.arp && (
-        <Panel title={`ARP & FX · ${name}`} width={pw}>
+        <Panel id="arp" title={`ARP & FX · ${name}`} {...fold}>
           <ToggleChip
             label="ARP"
             tone="feel"

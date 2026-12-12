@@ -904,27 +904,49 @@ main:has(.bg) {
 /* the panels below the pads, side by side */
 .bg-panels {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
+  gap: 8px;
 }
+/* open panels share the row (a new row when one would get narrower than 180 px); folded ones are just their button */
 .bg-panel {
   box-sizing: border-box;
-  flex: none;
+  flex: 1 1 180px;
+  min-width: 180px;
+  max-width: 420px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px 12px;
+  gap: 4px;
+  padding: 4px 8px 8px;
   border-radius: 12px;
   background: linear-gradient(180deg, #1b1d22, #0b0c0e);
   border: 1px solid #2a2c31;
 }
 .bg-panel h3 {
-  margin: 0 0 4px;
+  margin: 0;
   font: 800 15px var(--font-ui);
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   color: #fff;
+}
+.bg-ptitle {
+  display: block;
+  width: 100%;
+  min-height: 28px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  cursor: pointer;
+}
+.bg-ptitle:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
 }
 .bg-step {
   display: flex;
@@ -933,7 +955,8 @@ main:has(.bg) {
 }
 .bg-step .pl-lcd {
   flex: 1;
-  min-width: 0;
+  /* never narrower than its words: the − / + buttons must not cover the label */
+  min-width: max-content;
 }
 .bg-step .pl-btn.small {
   flex: none;
@@ -956,6 +979,14 @@ main:has(.bg) {
 }
 .bg-row2 {
   grid-template-columns: 1fr 1fr;
+}
+/* THIS TRACK / ALL TRACKS: two short lines rather than clipped words */
+.bg-row2 .pl-btn,
+.bg-row3 .pl-btn {
+  min-width: 0;
+  padding: 2px 4px;
+  white-space: normal;
+  line-height: 1.1;
 }
 .pl-btn.wide {
   width: 100%;
