@@ -86,6 +86,9 @@ test('track ⋯ menu removes a track (undoable); + ADD TRACK picks a sound', asy
 test('the first hit plays the real sound: the engine starts with the song’s sounds already in it', async ({
   page,
 }) => {
+  // needs the built sound library (`pnpm soundlib`); CI builds it in another job, so this runs on a dev machine
+  const pack = await page.request.get('/sounds/drum-kick-2-1.pack');
+  test.skip(!pack.ok() || (pack.headers()['content-type'] ?? '').includes('html'), 'no sound library built');
   await page.goto('/?debug');
   await pad(page, 'Snare', 1).click();
   type W = { padlab: { getEngine(): unknown; resolve(i: number): number | undefined } };
