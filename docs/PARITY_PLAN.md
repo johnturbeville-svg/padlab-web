@@ -283,3 +283,5 @@ kick, snare and bongo choice sounded alike; offline renders now load the song th
 drum track chokes every open hat, like a real kit. John liked the engine's own quick kick (the stand-in that plays while
 the recorded kit loads) more than the recorded Kit 1 kick, so it is now Kick 2 · Punch (replacing Tight) and new songs
 start their Bass Drum on it; a style template's kit still swaps it.
+First hit (John 2026-12-13): the engine is handed out only once the song's sounds are loaded into it (3 s cap), so the
+first hit no longer plays a stand-in that then changes. With the START splash's decode done this takes about half a second.

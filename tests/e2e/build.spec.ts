@@ -83,6 +83,19 @@ test('track ⋯ menu removes a track (undoable); + ADD TRACK picks a sound', asy
   expect(Math.abs(names.indexOf('Vibraphone') - names.indexOf('Bells'))).toBe(1);
 });
 
+test('the first hit plays the real sound: the engine starts with the song’s sounds already in it', async ({
+  page,
+}) => {
+  await page.goto('/?debug');
+  await pad(page, 'Snare', 1).click();
+  type W = { padlab: { getEngine(): unknown; resolve(i: number): number | undefined } };
+  const slots = await page.waitForFunction(() => {
+    const p = (globalThis as unknown as W).padlab;
+    return p.getEngine() ? [p.resolve(0) ?? -1, p.resolve(1) ?? -1] : null; // read the moment the engine appears
+  });
+  expect((await slots.jsonValue())!.every((s) => s >= 0)).toBe(true); // Bass Drum and Snare: no stand-ins
+});
+
 test('drum tracks list their own PADLAB drums first; any track can take one', async ({ page }) => {
   await page.goto('/');
   const pick = async (track: string) =>

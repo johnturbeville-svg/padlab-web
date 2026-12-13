@@ -32,8 +32,7 @@ export function ensureEngine(): Promise<Engine> {
   if (engine) return Promise.resolve(engine);
   if (!starting) {
     starting = createEngine()
-      .then((e) => {
-        engine = e;
+      .then(async (e) => {
         setLiveEngine(e);
         e.onError((m) => {
           lastError = m;
@@ -54,13 +53,13 @@ export function ensureEngine(): Promise<Engine> {
         sync();
         // Download the library instruments the song uses (then re-send the song so they play).
         const fetchSounds = () => {
-          void loadSongInstruments(e, sync);
           void loadSongAudio(e, sync);
+          return loadSongInstruments(e, sync);
         };
-        fetchSounds();
+        const firstSounds = fetchSounds();
         // a Kit Samples folder chosen, read or forgotten: load its pieces (or go back to the built-in kits)
         onKitSamples(() => {
-          fetchSounds();
+          void fetchSounds();
           sync();
         });
         // Coalesce bursts of edits (e.g. a knob drag) into one snapshot per frame.
@@ -71,10 +70,15 @@ export function ensureEngine(): Promise<Engine> {
             requestAnimationFrame(() => {
               queued = false;
               sync();
-              fetchSounds();
+              void fetchSounds();
             });
           }
         });
+        // The first hit plays the real sound, not a stand-in that then changes (John 2026-12-13): the engine is handed
+        // out once the song's sounds are in it. START already decoded them, so this is short; a slow download stops
+        // holding things up after 3 s and the stand-ins fill in as before.
+        await Promise.race([firstSounds, new Promise((r) => setTimeout(r, 3000))]);
+        engine = e;
         listeners.forEach((l) => l());
         return e;
       })

@@ -87,7 +87,10 @@ test('● REC in PATTERN mode records the pads into the Pattern, one undo step p
       d.blocks[0].parts = [];
     }),
   );
-  await page.getByRole('button', { name: 'Note A3' }).click(); // engine on
+  await page.getByRole('button', { name: 'Note A3' }).click(); // engine on, once the song's sounds are in it
+  await page.waitForFunction(() =>
+    (globalThis as unknown as { padlab: { getEngine(): unknown } }).padlab.getEngine(),
+  );
   await page.keyboard.press('r');
   await expect(page.getByTestId('rec')).toHaveClass(/on/);
   await page.keyboard.press('Space');

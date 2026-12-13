@@ -155,8 +155,8 @@ export function loadInstrument(
 
 /** Downloads every library instrument a song uses (the current one unless given), one at a time. */
 export async function loadSongInstruments(engine: Engine, onLoaded: () => void, song: Song = store.get()) {
-  void loadUserKits(engine, song, onLoaded);
-  if (!(await library.loadManifest())) return;
+  const userKits = loadUserKits(engine, song, onLoaded);
+  if (!(await library.loadManifest())) return userKits;
   const wanted = new Map<string, InstrumentEntry>();
   const insts = [
     ...song.tracks.map((t) => t.instrument),
@@ -172,6 +172,7 @@ export async function loadSongInstruments(engine: Engine, onLoaded: () => void, 
     if (e && !stateOf(engine).loaded.has(e.id)) wanted.set(e.id, e);
   }
   for (const e of wanted.values()) await loadInstrument(engine, e, onLoaded);
+  await userKits;
 }
 
 /**
