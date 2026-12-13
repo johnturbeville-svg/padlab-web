@@ -6,6 +6,7 @@
  */
 import { gunzipSync, gzipSync, strFromU8, strToU8, zipSync } from 'fflate';
 import { arpOf, arpRender, barBeats, type Song, type Track } from '@padlab/model';
+import { GM_FLEX } from '@padlab/model';
 import { ALS_TEMPLATE } from './alsTemplate';
 import { FLEX_SETTINGS, FLEX_STATE, FLEX_WRAPPER } from './flexTemplate';
 import { seedFor, stepNoteFor } from './snapshot';
@@ -373,26 +374,6 @@ export function writeDawProject(song: Song, bi: number): Uint8Array {
 /** FL Studio's own pulses per quarter note for exported projects (Windows FlpExport). */
 export const FLP_PPQ = 96;
 
-/** FL Studio's FLEX "General Midi Library" preset for each GM program 1–128 (its own spellings: "Glockenspeil"). */
-// prettier-ignore
-export const GM_FLEX = [
-  'Acoustic Piano', 'Piano Bright', 'Electric Grand Piano', 'Honky Tonk Piano', 'Electric Piano 1', 'Electric Piano 2',
-  'Harpsichord', 'Clavi', 'Celeste', 'Glockenspeil', 'Music Box', 'Vibraphone', 'Marimba', 'Xylophone', 'Tubular Bells',
-  'Dulcimer', 'Organ 1', 'Organ 2', 'Organ 3', 'Church Org.1', 'Reed Organ', 'Accordion 1', 'Harmonica', 'Bandoneon',
-  'Nylon Guitar', 'Steel Guitar', 'Jazz Guitar', 'Electric Guitar Clean', 'Electric Muted Guitar', 'Overdriven Guitar',
-  'Distortion Guitar', 'Guitar Harmonics', 'Acoustic Bass 1', 'Electric Finger Bass', 'Electric Pick Bass',
-  'Fretless Bass', 'Slap Bass 1', 'Slap Bass 2', 'Synth Bass 1', 'Synth Bass 2', 'Violin', 'Viola', 'Cello',
-  'Contrabass', 'Tremolo Strings', 'Pizzcato Strings', 'Harp', 'Timpani', 'Strings 1', 'Strings 2', 'Synth Strings 1',
-  'Synth Strings 2', 'Choir Aahs', 'Voice Oohs', 'Synth Voice', 'Orchestra Hit 1', 'Trumpet', 'Trombone', 'Tuba',
-  'Muted Trumpet', 'French Horns', 'Brass Section 1', 'Synth Brass 1', 'Synth Brass 2', 'Soprano Sax', 'Alto Sax',
-  'Tenor Sax', 'Baritone Sax', 'Oboe', 'English Horn', 'Bassoon', 'Clarinet 1', 'Piccolo', 'Flute', 'Recorder',
-  'Pan Flute', 'Bottle Blow', 'Shakuhachi', 'Whistle', 'Ocarina', 'Square Wave', 'Saw Wave', 'Syn Calliope',
-  'Chiffer Lead', 'Charang', 'Solo Vox', '5th Saw Wave', 'Bass _ Lead', 'Fantasia', 'Warm Pad', 'Polysynth',
-  'Space Voice', 'Bowed Glass', 'Metal Pad', 'Halo Pad', 'Sweep Pad', 'Ice Rain', 'Soundtrack', 'Crystal', 'Atmosphere',
-  'Brightness', 'Goblin', 'Echo Drop', 'Star Theme', 'Sitar', 'Banjo', 'Shamisen', 'Koto', 'Kalimba', 'Bagpipe',
-  'Fiddle', 'Shenai', 'Tinke Bell', 'Agogo', 'Steel Drums', 'Woodblock', 'Taiko', 'Tom', 'Synth Drum', 'Rev Cymbal',
-  'Guitar Fret Noise', 'Breath NoisE', 'Seashore', 'Bird 1', 'Telephone', 'Helicopter', 'Applause', 'Gunshot',
-];
 /** A preset whose own settings PADLAB has not seen borrows those of a known one from its GM family (8 programs each). */
 const SETTINGS_FROM = [
   'Acoustic Piano',

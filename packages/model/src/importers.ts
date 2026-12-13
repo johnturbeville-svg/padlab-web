@@ -7,6 +7,7 @@
  * person changes is remembered for the next import (`remembered`).
  */
 import { gunzipSync, strFromU8, unzipSync } from 'fflate';
+import { flexSound } from './flex';
 import type { Block, Instrument, Note, Part, Song, Step, Track } from './types';
 import { makeTrack, newSong } from './song';
 import { GM_PROGRAMS } from './gm';
@@ -178,7 +179,8 @@ export function pickStandIn(p: ImpPart, words: string, remembered?: Remembered):
       'bongo',
       'conga',
       'timbal',
-      'tambo',
+      'tamb',
+      'shake',
       'guiro',
       'clave',
       'cowbell',
@@ -207,6 +209,7 @@ export function pickStandIn(p: ImpPart, words: string, remembered?: Remembered):
     [['organ'], 16],
     [['piano', 'keys', 'grand'], 0],
     [['string', 'violin', 'cello', 'orch'], 48],
+    [['vocoder'], 54],
     [['choir', 'vox', 'voice', 'aah'], 52],
     [['trumpet'], 56],
     [['trombone'], 57],
@@ -218,7 +221,7 @@ export function pickStandIn(p: ImpPart, words: string, remembered?: Remembered):
     [['vibe'], 11],
     [['harp'], 46],
     [['pluck'], 45],
-    [['sfx', 'riser', 'sweep', 'noise'], 122],
+    [['sfx', 'riser', 'sweep', 'noise', 'chaos'], 122],
     [['glass'], 92],
     [['pad', 'atmos', 'ambient'], 89],
     [['lead', 'saw'], 81],
@@ -255,9 +258,9 @@ export function pieceFromName(name: string): number | undefined {
   if (has(name, ['splash'])) return 55;
   if (has(name, ['china'])) return 52;
   if (has(name, ['tom'])) return 45;
-  if (has(name, ['tambo'])) return 54;
+  if (has(name, ['tamb'])) return 54;
   if (has(name, ['cowbell'])) return 56;
-  if (has(name, ['shaker', 'maraca'])) return 70;
+  if (has(name, ['shake', 'maraca'])) return 70;
   if (has(name, ['cabasa'])) return 69;
   if (has(name, ['conga'])) return 63;
   if (has(name, ['bongo'])) return 60;
@@ -548,7 +551,8 @@ export function readFlp(bytes: Uint8Array, title: string, remembered?: Remembere
     throw new ImportError('The FL Studio project is damaged (no data chunk).');
   r.pos += 4;
   const end = Math.min(r.size, r.pos + 4 + r.u32());
-  const chans = new Map<number, { name: string; plugin: string }>();
+  // per channel: its name, its plugin, FLEX's General Midi Library preset, its sample file (folder\file)
+  const chans = new Map<number, { name: string; plugin: string; flex?: string; sample?: string }>();
   const patterns = new Map<number, { pos: number; len: number; chan: number; key: number; vel: number }[]>();
   const order: number[] = [];
   let items: { pos: number; len: number; pattern: number; start: number }[] = [];
@@ -668,6 +672,26 @@ export function readFlp(bytes: Uint8Array, title: string, remembered?: Remembere
           plugged = true;
         }
         break;
+      case 196: // a Sampler channel's file: its folder and name say what it is ("Processed-Percutions\TAMBshake3")
+        if (curChan >= 0 && blob.length && !chan(curChan).sample)
+          chan(curChan).sample = text(blob)
+            .split(/[\\/]/)
+            .slice(-2)
+            .join(' ')
+            .replace(/\.\w+$/, '');
+        break;
+      case 213: {
+        // FLEX's state: pack name at byte 16, preset name at byte 1041 (what PADLAB writes on export, too)
+        const c = curChan >= 0 ? chan(curChan) : undefined;
+        if (
+          c?.plugin === 'FLEX' &&
+          !c.flex &&
+          blob.length > 1105 &&
+          latin1(blob.subarray(16, 36)) === 'General Midi Library'
+        )
+          c.flex = latin1(blob.subarray(1041, 1105)).split('\0')[0];
+        break;
+      }
       case 192:
       case 203:
         if (curChan >= 0 && !named && blob.length) {
@@ -759,10 +783,20 @@ export function readFlp(bytes: Uint8Array, title: string, remembered?: Remembere
     p.name = c.name || c.plugin || `Channel ${ch + 1}`;
     p.source = `flp:${p.name}`;
     const known = !!remembered?.(p.source);
-    if (!pickStandIn(p, `${p.name} ${c.plugin}`, remembered) && drumLike(p.notes)) p.drums = true;
+    const flex = c.flex ? flexSound(c.flex) : undefined; // FLEX's own GM preset says exactly what it is
+    if (!known && c.flex === 'Sine Wave')
+      p.instrument = { type: 'vrfx', id: 'halo-subs' }; // the 808 sub (PADLAB exports HALO SUBS as it)
+    else if (!known && flex === 'kit') p.drums = p.gmDrums = true;
+    else if (!known && flex !== undefined) p.program = flex;
+    else if (
+      !pickStandIn(p, `${p.name} ${c.flex ?? ''} ${c.plugin} ${c.sample ?? ''}`, remembered) &&
+      drumLike(p.notes)
+    )
+      p.drums = true;
     if (known) fromMemory++;
+    const what = c.flex ? `FLEX: ${c.flex}` : c.plugin && c.plugin !== p.name ? c.plugin : '';
     a.report.push(
-      `${p.name}${c.plugin && c.plugin !== p.name ? ` (${c.plugin})` : ''}${ARROW}${standInName(p)}${known ? ' (your earlier choice)' : ''}`,
+      `${p.name}${what ? ` (${what})` : ''}${ARROW}${standInName(p)}${known ? ' (your earlier choice)' : ''}`,
     );
     a.parts.push(p);
   }
