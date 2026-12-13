@@ -183,6 +183,10 @@ def kick(p, rng, h, n):
     f0 = p['f0'] * dt
     if p['kind'] == '808':  # one pure sine with a smooth fall in pitch
         return glide(f0, 1, 1, p['tau'] * dk, n, g=p['g'] * (0.7 + 0.3 * h), gt=p['gt'])
+    if p['kind'] == 'punch':  # the engine's own quick kick (voices.h kKick), exactly: John's pick for new songs
+        x = np.sin(TAU * np.cumsum(48 + 117 * ex(t, 0.035)) / SR) * ex(t, 0.18)
+        x[:n_of(0.003)] += 0.4 * rng.uniform(-1, 1, n_of(0.003))
+        return x
     if p['kind'] == '909':
         body = glide(f0, [1, 2, 3], [1, 0.05, -0.04], np.array([1, 0.4, 0.3]) * p['tau'] * dk, n,
                      g=p['g'] * (0.6 + 0.4 * h), gt=p['gt'], g2=p['g2'], gt2=p['gt2'])
@@ -474,8 +478,7 @@ TYPES = [
     ('kick', 'Kick', 36, kick, [
         V('Rock', kind='ac', f0=66, g=0.45, gt=0.015, tau=0.1, fc=1400, knock=260, knock_amt=0.8, click_tau=0.0015,
           click_hp=1500, click_res=3200, click=0.45, drive=1.4, room=(0.18, 0.5, 1.0), len=1.2),
-        V('Tight', kind='ac', f0=70, g=0.6, gt=0.01, tau=0.07, fc=1600, knock=320, knock_amt=0.7, click_tau=0.001,
-          click_hp=2500, click_res=4200, click=0.7, drive=1.6, room=(0.08, 0.35, 0.8), len=0.8),
+        V('Punch', kind='punch', f0=48, len=0.7),
         V('Deep', kind='ac', f0=52, g=0.35, gt=0.02, tau=0.18, fc=900, knock=200, knock_amt=0.5, click_tau=0.003,
           click_hp=800, click_res=1800, click=0.2, drive=1.2, room=(0.22, 0.7, 1.2), len=1.6),
         V('909', kind='909', f0=52, g=2.8, gt=0.006, g2=0.5, gt2=0.045, tau=0.2, drive=1.8, len=1.0),

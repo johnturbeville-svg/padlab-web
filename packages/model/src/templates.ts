@@ -7,6 +7,7 @@ import { makeTrack, newSong } from './song';
 import { placeChords } from './pianoGrid';
 import { parseChord, splitChords } from './chords';
 import { placeBlock } from './arrange';
+import { isDrumSound } from './families';
 
 type Groove = 'none' | 'backbeat' | 'four' | 'trap' | 'half' | 'latin' | 'shuffle' | 'march';
 
@@ -133,10 +134,10 @@ function grooveSteps(g: Groove): { kick: Step[]; snare: Step[]; hats: Step[] } {
   }
 }
 
-/** Point every kit track at drum kit n (1–4). */
+/** Point every kit track at drum kit n (1–4), the starter's PADLAB kick too. */
 export function setKit(song: Song, n: number) {
   for (const t of song.tracks)
-    if (t.kitId && t.instrument.type === 'kit')
+    if (t.kitId && (t.instrument.type === 'kit' || isDrumSound(t.instrument)))
       t.instrument = { type: 'kit', id: `kit${n}:${t.kitPiece ?? 36}` };
   const names = ['Kit 1 · Acoustic', 'Kit 2 · 808', 'Kit 3 · Latin', 'Kit 4 · Brush'];
   if (song.kits[0]) song.kits[0].name = names[n - 1] ?? names[0]!;

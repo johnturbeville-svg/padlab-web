@@ -191,6 +191,14 @@ describe('track families (Windows Families)', () => {
     expect(names.indexOf('Snare 2 · Funk')).toBeLessThan(names.indexOf('Closed Hat')); // beside the snares
   });
 
+  it('starts new songs on Kick 2 · Punch; a style’s kit still swaps it', async () => {
+    const { setKit } = await import('../src');
+    const s = newSong();
+    expect(s.tracks[0]!.instrument).toEqual({ type: 'sampler', id: 'drum-kick-2' });
+    setKit(s, 2);
+    expect(s.tracks[0]!.instrument).toEqual({ type: 'kit', id: 'kit2:36' });
+  });
+
   it('gives every starter track the picture of its sound (Windows C18)', async () => {
     const { iconOf, makeTrack } = await import('../src');
     expect(newSong().tracks.map(iconOf)).toEqual([

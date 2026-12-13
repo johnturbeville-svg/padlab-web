@@ -6,7 +6,15 @@ import type { Song, Track } from './types';
  * closed hat 96 and crash 102); the riser is GM 120 Reverse Cymbal, the web's nearest to Windows' EDM riser piece.
  */
 const DEFAULT_TRACKS: Array<[string, string, string, Track['instrument'], boolean, Partial<Track>?]> = [
-  ['t1', 'Bass Drum', '#FF3B3B', { type: 'kit', id: 'kit1:36' }, false, { kitId: 'kit1', kitPiece: 36 }],
+  // John 2026-12-13: new songs start on PADLAB's punchy Kick 2 (the recorded Kit 1 kick sounded hollow to him)
+  [
+    't1',
+    'Bass Drum',
+    '#FF3B3B',
+    { type: 'sampler', id: 'drum-kick-2' },
+    false,
+    { kitId: 'kit1', kitPiece: 36 },
+  ],
   ['t2', 'Snare', '#FF3B3B', { type: 'kit', id: 'kit1:38' }, false, { kitId: 'kit1', kitPiece: 38 }],
   ['t3', 'Closed Hat', '#FF3B3B', { type: 'kit', id: 'kit1:42' }, false, { kitId: 'kit1', kitPiece: 42 }],
   ['t4', 'Open Hat', '#FF3B3B', { type: 'kit', id: 'kit1:46' }, false, { kitId: 'kit1', kitPiece: 46 }],

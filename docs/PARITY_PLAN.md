@@ -278,3 +278,8 @@ drive, no room. They are library instruments with a `piece` (the GM note they ar
 picking one sets the track's kit piece, so it files with its family. The sound picker shows a drum track its own drum's
 5 choices first ("Drums · Kick"). CI now builds the whole library (cached) and the deploy puts it at /sounds/, so the live
 site plays the recorded instruments too, not only the built-in synthesis.
+Next morning (John): the sound-menu preview had been playing a stand-in for any sound the song didn't use yet, so every
+kick, snare and bongo choice sounded alike; offline renders now load the song they render. A closed or pedal hat on any
+drum track chokes every open hat, like a real kit. John liked the engine's own quick kick (the stand-in that plays while
+the recorded kit loads) more than the recorded Kit 1 kick, so it is now Kick 2 · Punch (replacing Tight) and new songs
+start their Bass Drum on it; a style template's kit still swaps it.
