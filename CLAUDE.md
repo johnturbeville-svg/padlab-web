@@ -33,7 +33,7 @@ test after each step." Report the acceptance checklist results when a module is 
 - **Names match PADLAB for Windows** (John 2026-12-11): BEAT GRID, SONG, PIANO GRID, MIXER, FINISH, SOUNDS, EXPORT,
   NOTES, CLOUD, LIVE PADS; Pattern, Marker, Hearted (♥), Re-voice. Never FL Studio's names. Code ids stay (`build`,
   `console`, `vault`…) and the song file keeps its field names (`blocks`, `blockId`, `arrange`) — rename UI words only.
-  The plan for matching Windows feature by feature is `docs/PARITY_PLAN.md`; the Windows source is `D:\Dev\PadLab`. The wordmark is always `VR.FX` with a real period.
+  The plan for matching Windows feature by feature is `docs/PARITY_PLAN.md`; the live Windows source is `C:\Dev\PadLab` (never the D: drive: backup only, John 2026-12-13); John's requests to carry to its own browser version are in `docs/JOHN_REQUESTS.md`. The wordmark is always `VR.FX` with a real period.
 - **Readability ("older eyes"), non-negotiable:** body ≥ 14 px, labels 15–18 px bold, readouts 20–30 px bold,
   text on chrome/gradients/busy colours sits on a shaded plate, contrast ≥ 4.5:1,
   secondary text never dimmer than `#C4C8CE`. Use the tokens in `packages/ui-kit/src/tokens.css`.
