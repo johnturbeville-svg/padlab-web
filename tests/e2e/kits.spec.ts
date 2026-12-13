@@ -70,6 +70,20 @@ test('a Kit Samples folder: its pieces play the kits, are kept after a reload, F
   await expect
     .poll(() => page.evaluate(() => (globalThis as unknown as W).padlab.resolve(0)))
     .toBeGreaterThan(0);
+  // a new song's default kick stands for Kit 1's kick: the folder's own kick replaces it too
+  await page.evaluate(() =>
+    (globalThis as unknown as W).padlab.store.edit('default kick', (d) => {
+      d.tracks[0]!.instrument = { type: 'sampler', id: 'drum-kick-2' };
+    }),
+  );
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const p = (globalThis as unknown as W).padlab;
+        return p.resolve(0) !== undefined && p.resolve(0) === p.resolve(1); // the same instrument as the folder's snare
+      }),
+    )
+    .toBe(true);
   // PADLAB kept copies: after a reload they play with no folder to pick or allow
   await page.reload();
   await page.evaluate(() =>

@@ -7,6 +7,7 @@
  */
 import { useEffect, useState } from 'react';
 import {
+  STARTER_KICK,
   layerVelocity,
   piecesForKit,
   planKitSamples,
@@ -177,10 +178,18 @@ const stateOf = (e: Engine) => {
   return s;
 };
 const kitOf = (inst: Instrument) => Number(/^kit(\d+)/.exec(inst.id)?.[1] ?? 1);
+/** The kit piece a sound stands for: a kit's own, and new songs' default kick (Kit 1's kick), so John's samples replace both. */
+const asKit = (inst: Instrument): Instrument | undefined =>
+  inst.type === 'kit'
+    ? inst
+    : inst.type === 'sampler' && inst.id === STARTER_KICK
+      ? { type: 'kit', id: 'kit1:36' }
+      : undefined;
 
 /** The engine slot of John's sample for this kit piece, if he has one and it's loaded. */
-export function userKitSlot(engine: Engine, inst: Instrument): number | undefined {
-  if (inst.type !== 'kit' || status.state !== 'ready') return undefined;
+export function userKitSlot(engine: Engine, sound: Instrument): number | undefined {
+  const inst = asKit(sound);
+  if (!inst || status.state !== 'ready') return undefined;
   const piece = Number(inst.id.split(':')[1]);
   const k = stateOf(engine).kits.get(kitOf(inst));
   return k && k.notes.has(piece) ? k.slot : undefined;
@@ -291,9 +300,7 @@ async function buildKit(
 export async function loadUserKits(engine: Engine, song: Song, onLoaded: () => void) {
   if (status.state !== 'ready' || !status.pieces) return;
   const st = stateOf(engine);
-  const kits = new Set(
-    song.tracks.filter((t) => t.instrument.type === 'kit').map((t) => kitOf(t.instrument)),
-  );
+  const kits = new Set(song.tracks.flatMap((t) => asKit(t.instrument) ?? []).map(kitOf));
   for (const kit of kits) {
     if (st.kits.has(kit)) continue;
     let p = st.loading.get(kit);

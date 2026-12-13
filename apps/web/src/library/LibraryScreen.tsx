@@ -15,9 +15,9 @@ import {
 import { EFFECTS, presetKnobs, type EffectId } from '@padlab/engine';
 import type { Manifest } from '@padlab/soundlib';
 import { store, useSong, projectFiles } from '../state';
-import { library, useLibraryProgress } from '../sounds';
+import { library, readySound, useLibraryProgress } from '../sounds';
 import { chooseKitFiles, chooseKitFolder, forgetKitSamples, useKitSamples } from '../kitSamples';
-import { applyChoice } from '../instruments';
+import { applyChoice, instrumentFromChoice } from '../instruments';
 import { buildCatalog, WEB_VRFX } from './catalog';
 import { setHeart, useHearts } from './hearts';
 import { preview, stopPreview } from './preview';
@@ -172,7 +172,8 @@ export function LibraryScreen() {
     });
     say(`Added a ${i.name} track. Find it at the bottom of BEAT GRID.`);
   };
-  const putOn = (i: CatalogItem) => {
+  const putOn = async (i: CatalogItem) => {
+    await readySound(instrumentFromChoice(i.key, track).instrument); // it changes once the new sound can play
     store.edit(`Load ${i.name} on ${track.name}`, (d) => {
       const t = d.tracks.find((x) => x.id === track.id)!;
       applyChoice(t, i.key, manifest);
@@ -359,7 +360,7 @@ export function LibraryScreen() {
                 </ChromeButton>
                 <TrackPick song={song} value={track.id} onChange={setTarget} />
                 <ChromeButton
-                  onClick={() => putOn(sel)}
+                  onClick={() => void putOn(sel)}
                   data-hint={`Replace ${track.name}'s sound (its pads play it too).`}
                 >
                   PUT ON {track.name.toUpperCase()}

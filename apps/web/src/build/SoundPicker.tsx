@@ -5,7 +5,7 @@ import type { Manifest } from '@padlab/soundlib';
 import { stepNoteFor } from '@padlab/engine';
 import { store } from '../state';
 import { ensureEngine, getEngine } from '../transport';
-import { library } from '../sounds';
+import { library, readySound } from '../sounds';
 import {
   applyChoice,
   choiceKey,
@@ -80,10 +80,11 @@ export function SoundPickerHost() {
   if (!open || !track) return null;
   const now = choiceKey(track.instrument);
 
-  const choose = (key: string, label: string) => {
+  const choose = async (key: string, label: string) => {
+    const { instrument } = instrumentFromChoice(key, track);
+    await readySound(instrument); // the track changes sound once the new one can play
     const ti = store.get().tracks.findIndex((t) => t.id === track.id);
     if (ti < 0) return;
-    const { instrument } = instrumentFromChoice(key, track);
     store.edit(`Load ${label} on ${track.name}`, (d) => {
       const t = d.tracks[ti]!;
       const rename = !t.userNamed && t.kitPiece === undefined; // names follow the sound (yours and kit pieces stay)
@@ -157,7 +158,7 @@ export function SoundPickerHost() {
                       setPending({ key: o.key, label: o.label });
                       void preview(o.key).catch(() => undefined);
                     }}
-                    onDoubleClick={() => choose(o.key, o.label)}
+                    onDoubleClick={() => void choose(o.key, o.label)}
                     aria-pressed={o.key === now}
                     data-hint={`${o.label}: tap to hear it, then APPLY (or double-tap) to use it.`}
                   >
@@ -182,7 +183,7 @@ export function SoundPickerHost() {
           <ChromeButton
             className="go"
             disabled={!pending}
-            onClick={() => pending && choose(pending.key, pending.label)}
+            onClick={() => pending && void choose(pending.key, pending.label)}
           >
             APPLY
           </ChromeButton>

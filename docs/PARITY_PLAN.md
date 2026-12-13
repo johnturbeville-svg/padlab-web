@@ -285,3 +285,6 @@ the recorded kit loads) more than the recorded Kit 1 kick, so it is now Kick 2 Â
 start their Bass Drum on it; a style template's kit still swaps it.
 First hit (John 2026-12-13): the engine is handed out only once the song's sounds are loaded into it (3 s cap), so the
 first hit no longer plays a stand-in that then changes. With the START splash's decode done this takes about half a second.
+Same day: Kit Samples replace the default kick too (it stands for Kit 1's kick); a track switches to a newly picked sound
+only once that sound is in the engine (3 s cap); `pnpm soundlib:audition` renders through the app's real snapshot again
+(it had been writing an old layout the engine ignored) and fails on a silent render.

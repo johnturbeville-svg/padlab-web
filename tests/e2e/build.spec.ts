@@ -97,6 +97,17 @@ test('the first hit plays the real sound: the engine starts with the song’s so
     return p.getEngine() ? [p.resolve(0) ?? -1, p.resolve(1) ?? -1] : null; // read the moment the engine appears
   });
   expect((await slots.jsonValue())!.every((s) => s >= 0)).toBe(true); // Bass Drum and Snare: no stand-ins
+  // a newly picked sound is in the engine before the track switches to it
+  await page.locator('.bg-strip', { hasText: 'Snare' }).first().locator('.txt').click({ button: 'right' });
+  await page.getByLabel('Search sounds').fill('snare 3');
+  await page.locator('.sp-item', { hasText: 'Snare 3 · Fat' }).getByRole('button').first().dblclick();
+  type S = { padlab: W['padlab'] & { store: { get(): { tracks: { instrument: { id: string } }[] } } } };
+  const slot = await page.waitForFunction(() => {
+    const p = (globalThis as unknown as S).padlab;
+    const i = p.store.get().tracks.findIndex((t) => t.instrument.id === 'drum-snare-3');
+    return i < 0 ? null : [p.resolve(i) ?? -1]; // read the moment the track has the new sound
+  });
+  expect((await slot.jsonValue())![0]).toBeGreaterThanOrEqual(0);
 });
 
 test('drum tracks list their own PADLAB drums first; any track can take one', async ({ page }) => {
@@ -119,8 +130,8 @@ test('drum tracks list their own PADLAB drums first; any track can take one', as
   await pick('Acoustic Grand Piano');
   await page.getByLabel('Search sounds').fill('snare 2');
   await page.locator('.sp-item', { hasText: 'Snare 2 · Funk' }).getByRole('button').first().dblclick();
+  await expect(page.locator('.bg-strip .nm b', { hasText: 'Snare 2 · Funk' })).toBeVisible(); // once it can play
   const names = await page.locator('.bg-strip .nm b').allTextContents();
-  expect(names.indexOf('Snare 2 · Funk')).toBeGreaterThan(-1);
   expect(names.indexOf('Snare 2 · Funk')).toBeLessThan(names.indexOf('Closed Hat'));
 });
 

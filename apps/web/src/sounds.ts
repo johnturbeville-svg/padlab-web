@@ -153,6 +153,13 @@ export function loadInstrument(
   return p;
 }
 
+/** Puts a sound into the live engine before a track switches to it (3 s at most), so its first hit isn't a stand-in. */
+export async function readySound(inst: Instrument) {
+  const e = liveEngine && library.forInstrument(inst);
+  if (liveEngine && e)
+    await Promise.race([loadInstrument(liveEngine, e, () => {}), new Promise((r) => setTimeout(r, 3000))]);
+}
+
 /** Downloads every library instrument a song uses (the current one unless given), one at a time. */
 export async function loadSongInstruments(engine: Engine, onLoaded: () => void, song: Song = store.get()) {
   const userKits = loadUserKits(engine, song, onLoaded);

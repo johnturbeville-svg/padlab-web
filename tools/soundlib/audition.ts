@@ -8,6 +8,8 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { Manifest } from '@padlab/soundlib';
 import { instrumentDefinition, type DecodedInstrument } from '../../packages/engine/src/library';
+import { buildSnapshot } from '../../packages/engine/src/snapshot';
+import { newSong } from '../../packages/model/src';
 
 const ROOT = resolve(import.meta.dirname, '../..');
 const LIB = join(ROOT, 'sound-library');
@@ -31,29 +33,14 @@ interface Dsp {
   pd_out_right(): number;
 }
 
-function snapshotOneSamplerTrack(slot: number): Uint8Array {
-  const w = new Uint32Array(8 + 16 + 4),
-    f = new Float32Array(w.buffer);
-  w[0] = 0x4e534450;
-  w[1] = 1;
-  f[2] = 120;
-  w[3] = 4;
-  w[4] = 1;
-  w[5] = 1;
-  w[6] = 0;
-  w[7] = 0;
-  w[8] = 20;
-  w[9] = 1;
-  f[10] = 1;
-  f[11] = 0;
-  f[14] = 50;
-  f[15] = 16000;
-  w[16] = 60;
-  w[17] = 1;
-  w[18] = slot;
-  w[24] = 16;
-  w[25] = 4;
-  return new Uint8Array(w.buffer);
+/** A one-track song playing the instrument, as the app's own snapshot (the engine's current layout). */
+function snapshotFor(e: Manifest['instruments'][number], slot: number): Uint8Array {
+  const song = newSong();
+  song.tracks = [
+    { ...song.tracks[0]!, instrument: { type: 'sampler', id: e.id }, pitched: !(e.kit || e.piece) },
+  ];
+  song.blocks[0]!.parts = [];
+  return new Uint8Array(buildSnapshot(song, { sampleRate: SR, resolve: () => slot }));
 }
 
 function wav(L: Float32Array, R: Float32Array): Buffer {
@@ -115,9 +102,9 @@ for (const e of manifest.instruments.filter((i) => !only.length || only.includes
   const dp = ex.pd_alloc(def.length);
   new Uint8Array(ex.memory.buffer, dp, def.length).set(def);
   if (!ex.pd_load_instrument(1, dp, def.length)) throw new Error(`${e.id}: engine rejected the instrument`);
-  const snap = snapshotOneSamplerTrack(1);
+  const snap = snapshotFor(e, 1);
   new Uint8Array(ex.memory.buffer, ex.pd_snapshot_buffer(), snap.length).set(snap);
-  ex.pd_load_snapshot(snap.length);
+  if (!ex.pd_load_snapshot(snap.length)) throw new Error(`${e.id}: engine rejected the song snapshot`);
 
   // Drums: a groove of the kit's notes; a PADLAB drum: four hits, soft to hard; pitched: a soft-to-loud scale then a chord.
   const events: [number, 'on' | 'off', number, number][] = [];
@@ -159,4 +146,5 @@ for (const e of manifest.instruments.filter((i) => !only.length || only.includes
   console.log(
     `♪ ${e.id.padEnd(16)} ${secs.toFixed(1)} s, peak ${(20 * Math.log10(peak || 1e-9)).toFixed(1)} dBFS`,
   );
+  if (peak < 1e-4) throw new Error(`${e.id}: the render is silent`); // this tool once made silence for months
 }

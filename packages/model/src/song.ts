@@ -1,5 +1,8 @@
 import type { Song, Track } from './types';
 
+/** The sound a new song's Bass Drum starts on: PADLAB's Kick 2 · Punch (it stands for Kit 1's kick: Kit Samples replace it). */
+export const STARTER_KICK = 'drum-kick-2';
+
 /**
  * The starter tracks of a new song (PADLAB for Windows Song::createStarter, John 2026-11-14): 16 tracks in his order,
  * each in its family colour (families.ts). Kit pieces use the GM notes the web kits have (Windows uses its studio
@@ -11,7 +14,7 @@ const DEFAULT_TRACKS: Array<[string, string, string, Track['instrument'], boolea
     't1',
     'Bass Drum',
     '#FF3B3B',
-    { type: 'sampler', id: 'drum-kick-2' },
+    { type: 'sampler', id: STARTER_KICK },
     false,
     { kitId: 'kit1', kitPiece: 36 },
   ],
