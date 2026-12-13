@@ -37,7 +37,7 @@ export const LIVE_KIT: KitPiece[] = [
   { note: 110, name: 'FLOOR 3', shape: 'drum', x: 8.15, y: 3.35, r: 0.76 },
   { note: 51, name: 'RIDE', shape: 'ride', x: 8.9, y: 0.85, r: 0.85 },
   { note: 57, name: 'CRASH 2', shape: 'cymbal', x: 10.8, y: 0.75, r: 0.72 },
-  { note: 81, name: 'TRIANGLE', shape: 'triangle', x: 11.75, y: 1.55, r: 0.4 },
+  { note: 81, name: 'TRIANGLE', shape: 'triangle', x: 11.75, y: 1.8, r: 0.4 }, // a row below CRASH 2's name
   { note: 36, name: 'BASS DRUM', shape: 'kick', x: 10.35, y: 2.6, r: 1.15 },
   { note: 109, name: '808 SUB', shape: 'sub', x: 11.6, y: 3.75, r: 0.45 },
 ];

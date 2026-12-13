@@ -227,9 +227,10 @@ test('HIDE TOP / HIDE BOTTOM work as on BEAT GRID and SONG; the notes grow into 
   await expect(page.locator('.foot')).toBeHidden();
   await expect.poll(async () => (await box.boundingBox())!.height).toBeGreaterThan(h0 + 100);
   // both fold buttons stay, side by side
-  const top = (await page.getByRole('button', { name: '▸ SHOW TOP' }).boundingBox())!;
-  const bottom = (await page.getByRole('button', { name: '▸ SHOW BOTTOM' }).boundingBox())!;
-  expect(Math.abs(top.y - bottom.y)).toBeLessThan(2);
+  const y = async (name: string) => (await page.getByRole('button', { name }).boundingBox())!.y;
+  await expect
+    .poll(async () => Math.abs((await y('▸ SHOW TOP')) - (await y('▸ SHOW BOTTOM'))))
+    .toBeLessThan(2);
   await page.keyboard.press('F5'); // SONG has its own folds: its footer is back
   await expect(page.locator('.foot')).toBeVisible();
   await page.getByRole('button', { name: '▾ HIDE BOTTOM' }).click();

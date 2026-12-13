@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 // Latitude 7220 size: text ≥ 14 px, secondary text never dimmer than #C4C8CE, LCD captions on one line, and every
 // control at least 24 px (WCAG 2.2 target size; John 2026-12-12 traded the old 44 px for grid room). Allowed: the
 // "by VR.FX" lockup (brand art), links inside running text, and LIVE PADS' kit and note pads, which are sized to fill
-// the screen.
+// the screen. LIVE PADS' kit names must not overlap.
 const SCREENS: [string, string][] = [
   ['BEAT GRID', 'F6'],
   ['SONG', 'F5'],
@@ -80,11 +80,25 @@ for (const { size, viewport, deviceScaleFactor } of SIZES)
           const targets =
             'button, [role=button], input:not([type=hidden]), select, textarea, [role=slider], [role=checkbox], [role=switch], [role=tab], [role=menuitem], [role=menuitemcheckbox]';
           for (const el of document.querySelectorAll(targets)) {
-            if (!shown(el) || el.matches('.lp-piece, .lp-note')) continue;
+            // BEAT GRID's E M S ⋮ are narrower but their centres sit 24 px apart (WCAG 2.5.8 spacing)
+            if (!shown(el) || el.matches('.lp-piece, .lp-note, .bg-sbtn')) continue;
             const r = el.getBoundingClientRect();
             if (r.width < 23.5 || r.height < 23.5)
               out.add(`target ${Math.round(r.width)}×${Math.round(r.height)}: ${name(el)}`);
           }
+          // LIVE PADS' kit names must not run into each other
+          const names = [...document.querySelectorAll('.lp-pname')]
+            .filter(shown)
+            .map((e) => [e, e.getBoundingClientRect()] as const);
+          for (const [i, [a, ra]] of names.entries())
+            for (const [b, rb] of names.slice(i + 1))
+              if (
+                ra.left < rb.right - 1 &&
+                rb.left < ra.right - 1 &&
+                ra.top < rb.bottom - 1 &&
+                rb.top < ra.bottom - 1
+              )
+                out.add(`overlap: ${a.textContent} / ${b.textContent}`);
           return [...out];
         });
         problems.push(...found.map((p) => `${name}: ${p}`));

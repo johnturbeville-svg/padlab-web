@@ -187,7 +187,8 @@ export function BuildScreen({
   // workspace first (John 2026-12-12): the strips give way on smaller screens so a page of pads fits at 30 px
   const padsNeed =
     big || overview || perform || padZoom >= 2 ? 0 : sixteenths * (30 + PAD_GAP) - PAD_GAP + 14 + 16; // + a desktop scrollbar
-  const baseStrip = Math.round(Math.max(190, Math.min(330, width * 0.28, padsNeed ? width - padsNeed : 330)));
+  // narrow E M S ⋮ and a tight knob (John 2026-12-12) hand their room to the pads
+  const baseStrip = Math.round(Math.max(190, Math.min(300, width * 0.25, padsNeed ? width - padsNeed : 300)));
   const s = Math.floor((width - baseStrip - 14 + PAD_GAP) / sixteenths) - PAD_GAP;
   const lim = (lo: number, hi: number, v: number) => Math.max(lo, Math.min(hi, v));
   const zoomedOut = padZoom >= 2;
@@ -1217,7 +1218,15 @@ function Strip(p: {
   return (
     <div
       className={`bg-strip${p.selected ? ' sel' : ''}${p.rowSel ? ' rowsel' : ''}${p.inKit ? ' inkit' : ''}`}
-      style={{ width: p.w, height: p.h, '--c': t.color, '--btn': `${btn}px` } as CSSProperties}
+      style={
+        {
+          width: p.w,
+          height: p.h,
+          '--c': t.color,
+          '--btn': `${btn}px`,
+          '--btnw': `${Math.max(20, btn - 6)}px`,
+        } as CSSProperties
+      }
       onPointerDown={down}
       onPointerUp={cancel}
       onPointerLeave={cancel}
@@ -1253,7 +1262,7 @@ function Strip(p: {
       </div>
       <div className="bg-sbtns">
         {/* a narrow strip keeps the name readable: volume is in the MIXER and EDIT SOUND */}
-        {p.w >= 270 && <VolKnob t={t} size={Math.min(40, p.h - 2)} say={p.say} />}
+        {p.w >= 270 && <VolKnob t={t} size={Math.min(34, p.h - 2)} say={p.say} />}
         <TrackButtons t={t} bypass={p.bypass} say={p.say} onMenu={p.onMenu} />
       </div>
     </div>

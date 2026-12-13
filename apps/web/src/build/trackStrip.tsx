@@ -271,7 +271,7 @@ export function VolKnob({ t, size, say }: { t: Track; size: number; say: (m: str
         say(`${t.name} volume 0.0 dB`);
       }}
     >
-      <svg viewBox="0 0 100 100" aria-hidden="true">
+      <svg viewBox="4 4 92 92" aria-hidden="true">
         <path d={arc(a0, 135)} stroke="#2A2C31" strokeWidth="10" fill="none" strokeLinecap="round" />
         {pos > 0.5 && (
           <path d={arc(a0, a)} stroke="var(--c)" strokeWidth="10" fill="none" strokeLinecap="round" />

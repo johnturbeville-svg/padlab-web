@@ -1541,8 +1541,8 @@ export function PianoGrid({
               {track.name} · {instrumentLabel(track.instrument, manifest)}
             </span>
           </button>
-          <span className="pgr-tbtns" style={{ '--btn': '28px' } as CSSProperties}>
-            <VolKnob t={track} size={36} say={say} />
+          <span className="pgr-tbtns" style={{ '--btn': '28px', '--btnw': '22px' } as CSSProperties}>
+            <VolKnob t={track} size={34} say={say} />
             <TrackButtons t={track} bypass={song.console.fxBypassAll === true} say={say} />
           </span>
           <span className="pgr-right">

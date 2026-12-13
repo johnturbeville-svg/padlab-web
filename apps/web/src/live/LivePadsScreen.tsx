@@ -162,11 +162,12 @@ export function LivePadsScreen({ touch = false }: { touch?: boolean }) {
       if (!t) return say('This song has no drum kit track: add one on BEAT GRID (+ ADD TRACK, a kit piece).');
       noteOn(src, t, note, vel, true);
     };
+    // the kit fills its box: places stretch with the box, the pieces stay round (--s = px per layout unit)
     const style: CSSProperties = {
-      left: `${((p.x - p.r) / W) * 100}%`,
-      top: `${((p.y - p.r) / H) * 100}%`,
-      width: `${((2 * p.r) / W) * 100}%`,
-      height: `${((2 * p.r) / H) * 100}%`,
+      left: `calc(${(p.x / W) * 100}% - ${p.r} * var(--s))`,
+      top: `calc(${(p.y / H) * 100}% - ${p.r} * var(--s))`,
+      width: `calc(${2 * p.r} * var(--s))`,
+      height: `calc(${2 * p.r} * var(--s))`,
     };
     return (
       <div
@@ -386,7 +387,12 @@ export function LivePadsScreen({ touch = false }: { touch?: boolean }) {
       <div className="lp-body">
         {live.view !== 'notes' && (
           <section className="lp-kit" aria-label="Drum kit">
-            <div className="lp-kit-in">{LIVE_KIT.map(piece)}</div>
+            <div
+              className="lp-kit-in"
+              style={{ '--s': `min(100cqw / ${W}, 100cqh / ${H})` } as CSSProperties}
+            >
+              {LIVE_KIT.map(piece)}
+            </div>
           </section>
         )}
         {live.view !== 'drums' && (
