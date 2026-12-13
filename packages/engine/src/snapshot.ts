@@ -69,7 +69,9 @@ const FLAG = {
  * GM programs → the synth engine (preset per program), Kit 2 → 808 drum synthesis,
  * other kits → simple test drums until the library loads, VR.FX devices → test voices until vrfx_core.
  */
-export function voiceKindFor(inst: Instrument): number {
+export function voiceKindFor(inst: Instrument, kitPiece = 36): number {
+  // a PADLAB drum still downloading plays its kit piece's stand-in meanwhile (Kick 2 · Punch is that very kick)
+  if (isDrumSound(inst)) inst = { type: 'kit', id: `kit1:${kitPiece}` };
   if (inst.type === 'kit') {
     if (/^kit2\b/.test(inst.id)) return VoiceKind.drumSynth;
     const piece = Number(inst.id.split(':')[1] ?? 36);
@@ -436,8 +438,7 @@ export function buildSnapshot(song: Song, opts: SnapshotOptions | SlotResolver =
         ? VoiceKind.audio
         : slot !== undefined
           ? VoiceKind.sampler
-          : // a PADLAB drum still downloading plays the kit's stand-in for its piece meanwhile
-            voiceKindFor(isDrumSound(inst) ? { type: 'kit', id: `kit1:${t.kitPiece ?? 36}` } : inst);
+          : voiceKindFor(inst, t.kitPiece);
     u[w + 1] = flags;
     f[w + 2] = dbToGain(t.fader);
     f[w + 3] = Math.max(-1, Math.min(1, t.pan));

@@ -37,7 +37,7 @@ describe('engine snapshot', () => {
 
   it('sends GM programs to the synth engine and Kit 2 to 808 synthesis when no library slot is given', () => {
     const s = newSong();
-    expect(s.tracks.map((t) => voiceKindFor(t.instrument))).toEqual([
+    expect(s.tracks.map((t) => voiceKindFor(t.instrument, t.kitPiece))).toEqual([
       VoiceKind.kick,
       VoiceKind.snare,
       VoiceKind.hat,
