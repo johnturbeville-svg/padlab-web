@@ -395,15 +395,25 @@ void Engine::trigger(const Pending& p) {
     }
     if (p.kind == kAudio) { startAudioClip(p); return; }
     log.add(p.sample, p.track, p.pitch, p.vel);
+    auto cut = [&](Voice& v) {
+        if (v.kind == kSampler) v.sv.choke(sr);
+        else if (v.kind == kSynth) v.syn.cut();
+        else if (v.kind == kDrumSynth) v.drum.cut();
+        else v.gate = false;
+    };
     // CUT ITSELF: the new note stops what this track is still sounding (808s, subs, basses by default)
     if (p.track < snap->nTracks && (snap->tracks[p.track].flags & kCutItself))
         for (auto& v : voices) {
             if (!v.active || v.track != p.track || v.kind == kClick || v.kind == kAudio) continue;
-            if (v.kind == kSampler) v.sv.choke(sr);
-            else if (v.kind == kSynth) { if (!trackPreset[p.track].mono) v.syn.cut(); }   // mono presets glide instead
-            else if (v.kind == kDrumSynth) v.drum.cut();
-            else v.gate = false;
+            if (v.kind == kSynth && trackPreset[p.track].mono) continue;   // mono presets glide instead
+            cut(v);
         }
+    // Hi-hat choke, as on a real kit: a closed or pedal hat on any drum track cuts every open hat still ringing,
+    // whichever track, kit or sound plays it (John 2026-12-13).
+    auto drumTrack = [&](uint32_t t) { return t < snap->nTracks && !(snap->tracks[t].flags & kPitched); };
+    if ((p.pitch == 42 || p.pitch == 44) && drumTrack(p.track))
+        for (auto& v : voices)
+            if (v.active && v.pitch == 46 && v.kind != kClick && v.kind != kAudio && drumTrack(v.track)) cut(v);
     if (p.kind == kSampler) {
         const uint32_t instId = p.track < snap->nTracks ? snap->tracks[p.track].program : 0;
         const int zi = bank.pick(instId, p.pitch, p.vel);
@@ -433,8 +443,6 @@ void Engine::trigger(const Pending& p) {
                 v.syn.start(pr, p.pitch, p.vel / 127.f, sr, v.syn.line, voiceOrder * 2654435761u, true);
                 v.pitch = p.pitch; v.offAt = p.offSample; v.gate = true; return;
             }
-        if (p.kind == kDrumSynth && (p.pitch == 42 || p.pitch == 44))   // closed/pedal hat chokes the open hat
-            for (auto& v : voices) if (v.active && v.kind == kDrumSynth && v.track == p.track && v.pitch == 46) v.active = false;
         Voice* slot = nullptr; int si = 0;
         for (int k = 0; k < kMaxVoices; ++k) if (!voices[k].active) { slot = &voices[k]; si = k; break; }
         if (!slot) { si = 0; for (int k = 0; k < kMaxVoices; ++k) if (voices[k].startOrder < voices[si].startOrder) si = k; slot = &voices[si]; }

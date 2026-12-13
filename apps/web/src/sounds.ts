@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { SoundLibrary, instrumentFromKey, type Engine } from '@padlab/engine';
-import { frozenBlockFiles, type Instrument } from '@padlab/model';
+import { frozenBlockFiles, type Instrument, type Song } from '@padlab/model';
 import type { InstrumentEntry } from '@padlab/soundlib';
 import { projectFiles, store } from './state';
 import { loadUserKits, userKitSlot } from './kitSamples';
@@ -64,9 +64,8 @@ export const audioSlotFor = (engine: Engine) => (path: string) => {
 };
 
 /** Decodes and hands to the engine every audio file the song's clips use (once each). */
-export async function loadSongAudio(engine: Engine, onLoaded: () => void) {
+export async function loadSongAudio(engine: Engine, onLoaded: () => void, song: Song = store.get()) {
   const { audioSlots, audioLoading } = stateOf(engine);
-  const song = store.get();
   const paths = new Set([
     ...song.arrange.clips.flatMap((c) => (c.audio ? [c.audio] : [])),
     ...song.tracks.flatMap((t) => [...frozenBlockFiles(t).values()]), // FREEZE renders
@@ -154,12 +153,11 @@ export function loadInstrument(
   return p;
 }
 
-/** Downloads every library instrument the current song uses, one at a time. */
-export async function loadSongInstruments(engine: Engine, onLoaded: () => void) {
-  void loadUserKits(engine, store.get(), onLoaded);
+/** Downloads every library instrument a song uses (the current one unless given), one at a time. */
+export async function loadSongInstruments(engine: Engine, onLoaded: () => void, song: Song = store.get()) {
+  void loadUserKits(engine, song, onLoaded);
   if (!(await library.loadManifest())) return;
   const wanted = new Map<string, InstrumentEntry>();
-  const song = store.get();
   const insts = [
     ...song.tracks.map((t) => t.instrument),
     // Re-voiced Blocks play their own sounds too.

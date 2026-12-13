@@ -91,6 +91,10 @@ test('drum tracks list their own PADLAB drums first; any track can take one', as
   const first = page.locator('.sp-list section').first();
   await expect(first.locator('h3')).toHaveText('Drums · Kick');
   await expect(first.locator('.sp-item')).toHaveCount(5);
+  // tapping one previews that very sound: its own samples are fetched, not a stand-in's
+  const fetched = page.waitForRequest(/\/sounds\/drum-kick-3-\d+\.pack/);
+  await first.locator('.sp-item', { hasText: 'Kick 3 · Deep' }).getByRole('button').first().click();
+  await fetched;
   await first.locator('.sp-item', { hasText: 'Kick 5 · 808' }).getByRole('button').first().dblclick();
   await pick('Bass Drum'); // the track keeps its name and now plays Kick 5
   await expect(page.locator('.sp-now')).toHaveText('Now: Kick 5 · 808');

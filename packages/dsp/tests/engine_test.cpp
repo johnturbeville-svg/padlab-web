@@ -288,10 +288,31 @@ static void testCutItself() {
     CHECK(on < off * 0.05f, "with CUT ITSELF the second hit stops it (%g vs %g; what is left is the clave)", on, off);
 }
 
+static void testHatChoke() {
+    // A closed (or pedal) hat on another drum track cuts the open hat, as on a real kit; a pitched track's note 42 doesn't.
+    const double sr = 48000;
+    static float L[48000], R[48000];
+    auto tail = [&](int closedOn, uint32_t closedFlags) {
+        W w; W::T open; open.kind = kDrumSynth; open.flags = kAudible; w.tracks.push_back(open);
+        W::T closed = open; closed.flags = closedFlags; w.tracks.push_back(closed); W::B b; w.blocks.push_back(b);
+        auto e = makeEngine(w);
+        e->noteOn(0, 46, 1.f);
+        for (int i = 0; i < int(sr * 0.1); i += 128) e->process(L + i, R + i, 128);
+        if (closedOn >= 0) e->noteOn(uint32_t(closedOn), 42, 0.01f);   // quiet and short: gone by 0.25 s
+        for (int i = int(sr * 0.1); i < int(sr * 0.3); i += 128) e->process(L + i, R + i, 128);
+        float p = 0; for (int i = int(sr * 0.25); i < int(sr * 0.3); ++i) p = std::fmax(p, std::fabs(L[i]));
+        return p;
+    };
+    const float ringing = tail(-1, kAudible), choked = tail(1, kAudible), pitched = tail(1, kAudible | kPitched);
+    CHECK(ringing > 0.01f, "the open hat still rings at 0.25 s on its own (%g)", ringing);
+    CHECK(choked < ringing * 0.05f, "a closed hat on another drum track chokes it (%g vs %g)", choked, ringing);
+    CHECK(pitched > ringing * 0.5f, "note 42 on a pitched track leaves it ringing (%g vs %g)", pitched, ringing);
+}
+
 int main() {
     testSampleAccurate(); testSwing(); testHumanFeel(); testChanceRatchetNudge(); testSongModeAndLoop();
     testCountIn(); testTempoChangeKeepsPosition(); testLoudnessAndTruePeak(); testAudibleAndMix();
-    testBadSnapshotRejected(); testTypeScriptFixture(); testSampler(); testSynth(); testAudioClipsAndAutomation(); testConsole(); testNoteRepeat(); testCutItself(); testFinishPro(); testEditSound();
+    testBadSnapshotRejected(); testTypeScriptFixture(); testSampler(); testSynth(); testAudioClipsAndAutomation(); testConsole(); testNoteRepeat(); testCutItself(); testHatChoke(); testFinishPro(); testEditSound();
     std::printf(failures ? "%d FAILED\n" : "all engine tests passed\n", failures);
     return failures ? 1 : 0;
 }

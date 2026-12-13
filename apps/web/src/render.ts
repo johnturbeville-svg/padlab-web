@@ -42,8 +42,9 @@ export async function renderOffline(song: Song, opts: RenderOptions = {}): Promi
   const total = seconds + (opts.tail ?? 2);
   const ctx = new OfflineAudioContext(2, Math.ceil(total * sr), sr);
   const e = await createEngine(undefined, ctx);
-  await loadSongInstruments(e, () => {});
-  await loadSongAudio(e, () => {});
+  // this song's sounds, not the open song's: a SOUNDS preview renders a sound the song may not use yet
+  await loadSongInstruments(e, () => {}, song);
+  await loadSongAudio(e, () => {}, song);
   e.setSong(song, { resolve: resolverFor(e), audioSlot: audioSlotFor(e), listen: opts.listen });
   e.setMetronome(false);
   e.setLoop(false, 0, 0);
