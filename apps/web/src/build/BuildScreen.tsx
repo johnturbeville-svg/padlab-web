@@ -629,7 +629,7 @@ export function BuildScreen({
       className={`bg${touch ? ' touch' : ''}${compact ? ' compact' : ''}`}
       style={{ '--strip': `${stripW}px` } as CSSProperties}
     >
-      {/* VIEW row, then PAGE / PAD ZOOM / LENGTH / RES */}
+      {/* VIEW row and the fold buttons */}
       <div className="bg-top">
         {(!topFolded || perform) && (
           <div className="bg-views" role="radiogroup" aria-label="View">
@@ -654,150 +654,154 @@ export function BuildScreen({
             bottom="everything below the pads (the track buttons and the panels)"
           />
         )}
-        {!perform && !topFolded && (
-          <div className="bg-ctl">
-            <span className="bg-stepper" data-hint="Which bars of the Pattern the pads show.">
-              <ChromeButton
-                className="small"
-                aria-label="Previous page"
-                disabled={pg <= 0}
-                onClick={() => setPage(pg - 1)}
-              >
-                ◀
-              </ChromeButton>
-              <Lcd
-                label="SHOWING"
-                size={17}
-                value={(() => {
-                  const fb = Math.floor(first / spBar) + 1,
-                    lb = Math.min(Math.ceil(bars), Math.floor((first + cols - 1) / spBar) + 1);
-                  return `${fb === lb ? `BAR ${fb}` : `BARS ${fb}-${lb}`} / ${Math.ceil(bars)}`;
-                })()}
-              />
-              <ChromeButton
-                className="small"
-                aria-label="Next page"
-                disabled={pg >= pageCount - 1}
-                onClick={() => setPage(pg + 1)}
-              >
-                ▶
-              </ChromeButton>
-            </span>
-            <span className="bg-stepper" data-hint="How much of the Pattern the pads show at once.">
-              <ChromeButton
-                className="small"
-                aria-label="Show more bars"
-                disabled={overview || big || padZoom >= maxZoom || cols >= Math.min(cap, len)}
-                onClick={() => setPadZoom(padZoom + 1)}
-              >
-                −
-              </ChromeButton>
-              <Lcd
-                label="PAD ZOOM"
-                size={17}
-                value={cols / spBar < 1 ? '½ BAR' : `${cols / spBar} ${cols / spBar === 1 ? 'BAR' : 'BARS'}`}
-              />
-              <ChromeButton
-                className="small"
-                aria-label="Show fewer bars"
-                disabled={overview || big || padZoom <= 0}
-                onClick={() => setPadZoom(padZoom - 1)}
-              >
-                +
-              </ChromeButton>
-            </span>
-            <span className="bg-stepper">
-              <ChromeButton
-                className="small"
-                aria-label="Pattern one bar shorter"
-                data-hint="Pattern one bar shorter."
-                disabled={bars <= 1}
-                onClick={() => setBars(Math.ceil(bars) - 1)}
-              >
-                −
-              </ChromeButton>
-              <button
-                className="pl-lcd bg-lcd lcd-btn"
-                onClick={(e) => lengthMenu(e.currentTarget)}
-                data-hint="Pattern length in bars. Tap to pick 1 to 16 bars."
-                aria-label="Pattern length"
-              >
-                <span className="pl-lcd-l">LENGTH ▾</span>
-                <span className="pl-lcd-v" style={{ fontSize: 17 }}>
-                  {len % spBar === 0
-                    ? `${bars} ${bars === 1 ? 'BAR' : 'BARS'}`
-                    : `${(len * 16) / spBar} STEPS`}
-                </span>
-              </button>
-              <ChromeButton
-                className="small"
-                aria-label="Pattern one bar longer"
-                data-hint="Pattern one bar longer (up to 16 bars)."
-                disabled={bars >= MAX_PATTERN_BARS}
-                onClick={() => setBars(Math.floor(bars) + 1)}
-              >
-                +
-              </ChromeButton>
-            </span>
-            <button
-              className="pl-lcd bg-lcd lcd-btn res"
-              onClick={(e) => resMenu(e.currentTarget)}
-              data-hint="RES: how long each pad is (1/4 to 1/32, and triplets)."
-              aria-label="Step size"
-            >
-              <span className="pl-lcd-l">RES ▾</span>
-              <span className="pl-lcd-v" style={{ fontSize: 17 }}>
-                {resolutionName(spb)}
-              </span>
-            </button>
-          </div>
-        )}
       </div>
 
-      {/* KEY · FROM NOTES, PATTERN NAME, + NEW, COPY */}
+      {/* KEY · FROM NOTES, PATTERN NAME, + NEW, COPY, then SHOWING / PAD ZOOM / LENGTH / RES on the same line (John 2026-12-12) */}
       {!topFolded && (
         <div className="bg-head">
-          <span className="bg-key">KEY: {keyName(song.notebook.key).toUpperCase()} · FROM NOTES</span>
-          <label className="bg-name">
-            <span>PATTERN NAME</span>
-            <input
-              className="input"
-              value={block.name}
-              aria-label="Pattern name"
-              data-hint="PATTERN NAME: tap and type a name (Verse, Chorus...), Enter keeps it."
-              onChange={(e) =>
-                store.edit(
-                  `Rename Pattern to ${e.target.value}`,
-                  (d) => void (d.blocks[bi]!.name = e.target.value),
-                )
-              }
-              onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-            />
-          </label>
-          <ChromeButton
-            data-hint="+ NEW: a new empty Pattern (it plays after this one in the list)."
-            onClick={() => {
-              let nb = 0;
-              store.edit('New Pattern', (d) => {
-                nb = newPattern(d as Song);
-              });
-              selectPattern(nb);
-            }}
-          >
-            + NEW
-          </ChromeButton>
-          <ChromeButton
-            data-hint="COPY: a copy of this Pattern to change (the original stays)."
-            onClick={() => {
-              let nb = 0;
-              store.edit(`Copy ${block.name}`, (d) => {
-                nb = copyPattern(d as Song, bi);
-              });
-              selectPattern(nb);
-            }}
-          >
-            COPY
-          </ChromeButton>
+          <div className="bg-headl">
+            <span className="bg-key">KEY: {keyName(song.notebook.key).toUpperCase()} · FROM NOTES</span>
+            <label className="bg-name">
+              <span>PATTERN NAME</span>
+              <input
+                className="input"
+                value={block.name}
+                aria-label="Pattern name"
+                data-hint="PATTERN NAME: tap and type a name (Verse, Chorus...), Enter keeps it."
+                onChange={(e) =>
+                  store.edit(
+                    `Rename Pattern to ${e.target.value}`,
+                    (d) => void (d.blocks[bi]!.name = e.target.value),
+                  )
+                }
+                onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+              />
+            </label>
+            <ChromeButton
+              data-hint="+ NEW: a new empty Pattern (it plays after this one in the list)."
+              onClick={() => {
+                let nb = 0;
+                store.edit('New Pattern', (d) => {
+                  nb = newPattern(d as Song);
+                });
+                selectPattern(nb);
+              }}
+            >
+              + NEW
+            </ChromeButton>
+            <ChromeButton
+              data-hint="COPY: a copy of this Pattern to change (the original stays)."
+              onClick={() => {
+                let nb = 0;
+                store.edit(`Copy ${block.name}`, (d) => {
+                  nb = copyPattern(d as Song, bi);
+                });
+                selectPattern(nb);
+              }}
+            >
+              COPY
+            </ChromeButton>
+          </div>
+          {!perform && (
+            <div className="bg-ctl">
+              <span className="bg-stepper" data-hint="Which bars of the Pattern the pads show.">
+                <ChromeButton
+                  className="small"
+                  aria-label="Previous page"
+                  disabled={pg <= 0}
+                  onClick={() => setPage(pg - 1)}
+                >
+                  ◀
+                </ChromeButton>
+                <Lcd
+                  label="SHOWING"
+                  size={17}
+                  value={(() => {
+                    const fb = Math.floor(first / spBar) + 1,
+                      lb = Math.min(Math.ceil(bars), Math.floor((first + cols - 1) / spBar) + 1);
+                    return `${fb === lb ? `BAR ${fb}` : `BARS ${fb}-${lb}`} / ${Math.ceil(bars)}`;
+                  })()}
+                />
+                <ChromeButton
+                  className="small"
+                  aria-label="Next page"
+                  disabled={pg >= pageCount - 1}
+                  onClick={() => setPage(pg + 1)}
+                >
+                  ▶
+                </ChromeButton>
+              </span>
+              <span className="bg-stepper" data-hint="How much of the Pattern the pads show at once.">
+                <ChromeButton
+                  className="small"
+                  aria-label="Show more bars"
+                  disabled={overview || big || padZoom >= maxZoom || cols >= Math.min(cap, len)}
+                  onClick={() => setPadZoom(padZoom + 1)}
+                >
+                  −
+                </ChromeButton>
+                <Lcd
+                  label="PAD ZOOM"
+                  size={17}
+                  value={
+                    cols / spBar < 1 ? '½ BAR' : `${cols / spBar} ${cols / spBar === 1 ? 'BAR' : 'BARS'}`
+                  }
+                />
+                <ChromeButton
+                  className="small"
+                  aria-label="Show fewer bars"
+                  disabled={overview || big || padZoom <= 0}
+                  onClick={() => setPadZoom(padZoom - 1)}
+                >
+                  +
+                </ChromeButton>
+              </span>
+              <span className="bg-stepper">
+                <ChromeButton
+                  className="small"
+                  aria-label="Pattern one bar shorter"
+                  data-hint="Pattern one bar shorter."
+                  disabled={bars <= 1}
+                  onClick={() => setBars(Math.ceil(bars) - 1)}
+                >
+                  −
+                </ChromeButton>
+                <button
+                  className="pl-lcd bg-lcd lcd-btn"
+                  onClick={(e) => lengthMenu(e.currentTarget)}
+                  data-hint="Pattern length in bars. Tap to pick 1 to 16 bars."
+                  aria-label="Pattern length"
+                >
+                  <span className="pl-lcd-l">LENGTH ▾</span>
+                  <span className="pl-lcd-v" style={{ fontSize: 17 }}>
+                    {len % spBar === 0
+                      ? `${bars} ${bars === 1 ? 'BAR' : 'BARS'}`
+                      : `${(len * 16) / spBar} STEPS`}
+                  </span>
+                </button>
+                <ChromeButton
+                  className="small"
+                  aria-label="Pattern one bar longer"
+                  data-hint="Pattern one bar longer (up to 16 bars)."
+                  disabled={bars >= MAX_PATTERN_BARS}
+                  onClick={() => setBars(Math.floor(bars) + 1)}
+                >
+                  +
+                </ChromeButton>
+              </span>
+              <button
+                className="pl-lcd bg-lcd lcd-btn res"
+                onClick={(e) => resMenu(e.currentTarget)}
+                data-hint="RES: how long each pad is (1/4 to 1/32, and triplets)."
+                aria-label="Step size"
+              >
+                <span className="pl-lcd-l">RES ▾</span>
+                <span className="pl-lcd-v" style={{ fontSize: 17 }}>
+                  {resolutionName(spb)}
+                </span>
+              </button>
+            </div>
+          )}
         </div>
       )}
 

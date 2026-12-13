@@ -787,7 +787,7 @@ export function readFlp(bytes: Uint8Array, title: string, remembered?: Remembere
     if (!known && c.flex === 'Sine Wave')
       p.instrument = { type: 'vrfx', id: 'halo-subs' }; // the 808 sub (PADLAB exports HALO SUBS as it)
     else if (!known && flex === 'kit') p.drums = p.gmDrums = true;
-    else if (!known && flex !== undefined) p.program = flex;
+    else if (!known && typeof flex === 'number') p.program = flex;
     else if (
       !pickStandIn(p, `${p.name} ${c.flex ?? ''} ${c.plugin} ${c.sample ?? ''}`, remembered) &&
       drumLike(p.notes)

@@ -444,8 +444,8 @@ main:has(.bg) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  margin-left: auto;
+  gap: 4px;
+  margin-left: auto; /* right end of the KEY / PATTERN NAME line; wraps under it when there's no room */
 }
 .bg-stepper {
   display: inline-flex;
@@ -477,9 +477,23 @@ main:has(.bg) {
   gap: 4px 8px;
   margin-bottom: 2px;
 }
+/* KEY · NAME · + NEW · COPY, then SHOWING … RES at the right end of the same line */
+.bg-headl {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px 8px;
+}
+.bg-headl > .pl-btn {
+  flex: none;
+}
 .bg-key {
   flex: 0 1 auto;
   min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font: 800 14px var(--font-ui);
   letter-spacing: 0.04em;
   color: var(--text2);
@@ -488,15 +502,27 @@ main:has(.bg) {
   text-overflow: ellipsis;
 }
 .bg-name {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 6px;
+  white-space: nowrap;
   font: 800 14px var(--font-ui);
   letter-spacing: 0.04em;
   color: var(--text2);
 }
 .bg-name .input {
-  width: 160px;
+  width: 140px;
+}
+/* a phone or a Fold: the KEY note (it is in the header too) and the NAME label make room for SHOWING … RES */
+@media (max-width: 1100px) {
+  .bg-key,
+  .bg-name > span {
+    display: none;
+  }
+  .bg-name .input {
+    width: 104px;
+  }
 }
 .bg-posrow {
   height: 26px;
