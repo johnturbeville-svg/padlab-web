@@ -9,12 +9,14 @@
  * Needs git and ffmpeg (with libopus) on the PATH. Sources are cached in .soundlib-cache/.
  */
 import { execFileSync, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
   openSync,
   readFileSync,
   readdirSync,
+  rmSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -30,7 +32,15 @@ import {
   type SampleRef,
   type Zone,
 } from '@padlab/soundlib';
-import { RECIPES, SOURCES, type FilesRecipe, type KitRecipe, type Recipe, type SourceId } from './recipes';
+import {
+  RECIPES,
+  SOURCES,
+  type FilesRecipe,
+  type KitRecipe,
+  type Recipe,
+  type Source,
+  type SourceId,
+} from './recipes';
 
 const ROOT = resolve(import.meta.dirname, '../..');
 const CACHE = join(ROOT, '.soundlib-cache');
@@ -48,8 +58,22 @@ function git(cwd: string, ...a: string[]) {
   return execFileSync('git', a, { cwd, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 28 }).toString();
 }
 const fileLists = new Map<SourceId, string[]>();
+/** The command that makes a generated source, if it is one. */
+const madeBy = (id: SourceId): string[] | undefined => (SOURCES[id] as Source).make;
 function sourceDir(id: SourceId): string {
   const dir = join(CACHE, id);
+  const make = madeBy(id);
+  if (make) {
+    // Made here: regenerate whenever the generator script changes (its hash is stamped in the folder).
+    const stamp = createHash('sha256').update(readFileSync(make[1]!)).digest('hex');
+    if (readFileSafe(join(dir, '.stamp')) !== stamp) {
+      console.log(`  making ${id} sounds…`);
+      rmSync(dir, { recursive: true, force: true });
+      execFileSync(make[0]!, [...make.slice(1), dir], { stdio: 'inherit' });
+      writeFileSync(join(dir, '.stamp'), stamp);
+    }
+    return dir;
+  }
   if (!existsSync(join(dir, '.git'))) {
     mkdirSync(CACHE, { recursive: true });
     console.log(`  fetching ${id} file list…`);
@@ -60,13 +84,22 @@ function sourceDir(id: SourceId): string {
   }
   return dir;
 }
+const readFileSafe = (f: string) => (existsSync(f) ? readFileSync(f, 'utf8') : '');
 function listFiles(id: SourceId): string[] {
-  if (!fileLists.has(id))
-    fileLists.set(id, git(sourceDir(id), 'ls-tree', '-r', '--name-only', 'HEAD').split('\n').filter(Boolean));
+  if (!fileLists.has(id)) {
+    const dir = sourceDir(id);
+    fileLists.set(
+      id,
+      madeBy(id)
+        ? readdirSync(dir, { recursive: true, encoding: 'utf8' }).map((f) => f.replaceAll('\\', '/'))
+        : git(dir, 'ls-tree', '-r', '--name-only', 'HEAD').split('\n').filter(Boolean),
+    );
+  }
   return fileLists.get(id)!;
 }
 /** Downloads exactly these files (non-cone sparse checkout), keeping whatever was already there. */
 function checkout(id: SourceId, files: string[]) {
+  if (madeBy(id)) return; // made here: every file is already on disk
   const dir = sourceDir(id);
   const current = new Set(git(dir, 'sparse-checkout', 'list').split('\n').filter(Boolean));
   const patterns = files.map((f) => '/' + f.replace(/([*?[\]!#\\ ])/g, '\\$1'));
@@ -228,8 +261,8 @@ function planKit(r: KitRecipe): Plan {
         }
         const z: Zone = {
           s,
-          lokey: p.note,
-          hikey: p.note,
+          lokey: p.span ? 0 : p.note,
+          hikey: p.span ? 127 : p.note,
           root: p.note,
           lovel,
           hivel,
@@ -448,13 +481,13 @@ async function buildInstrument(plan: Plan): Promise<InstrumentEntry> {
     if (pieceGain.has(note)) continue;
     pieceGain.set(
       note,
-      to - median(topZones(plan.zones.filter((z) => z.lokey === note)).map((z) => peakDb(z.s))),
+      to - median(topZones(plan.zones.filter((z) => z.root === note)).map((z) => peakDb(z.s))),
     );
     void s;
   }
   const zones = plan.zones.map((z) => {
     const p = encoded[z.s]!.p;
-    const lift = ownLevel.has(z.s) ? (pieceGain.get(z.lokey) ?? 0) : mainGain;
+    const lift = ownLevel.has(z.s) ? (pieceGain.get(z.root) ?? 0) : mainGain;
     const out: Zone = { ...z, gainDb: Math.round((z.gainDb + lift) * 10) / 10 };
     return p.loopStart !== undefined ? { ...out, loopStart: p.loopStart, loopEnd: p.loopEnd } : out;
   });
@@ -466,6 +499,7 @@ async function buildInstrument(plan: Plan): Promise<InstrumentEntry> {
     family: r.family,
     gm: r.gm,
     ...(r.kit ? { kit: r.kit } : {}),
+    ...(r.piece ? { piece: r.piece } : {}),
     source: src.url,
     license: src.license,
     credit: src.credit,

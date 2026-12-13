@@ -83,6 +83,27 @@ test('track ⋯ menu removes a track (undoable); + ADD TRACK picks a sound', asy
   expect(Math.abs(names.indexOf('Vibraphone') - names.indexOf('Bells'))).toBe(1);
 });
 
+test('drum tracks list their own PADLAB drums first; any track can take one', async ({ page }) => {
+  await page.goto('/');
+  const pick = async (track: string) =>
+    page.locator('.bg-strip', { hasText: track }).first().locator('.txt').click({ button: 'right' });
+  await pick('Bass Drum');
+  const first = page.locator('.sp-list section').first();
+  await expect(first.locator('h3')).toHaveText('Drums · Kick');
+  await expect(first.locator('.sp-item')).toHaveCount(5);
+  await first.locator('.sp-item', { hasText: 'Kick 5 · 808' }).getByRole('button').first().dblclick();
+  await pick('Bass Drum'); // the track keeps its name and now plays Kick 5
+  await expect(page.locator('.sp-now')).toHaveText('Now: Kick 5 · 808');
+  await page.keyboard.press('Escape');
+  // a piano track becomes a snare: named after it, filed with the snares
+  await pick('Acoustic Grand Piano');
+  await page.getByLabel('Search sounds').fill('snare 2');
+  await page.locator('.sp-item', { hasText: 'Snare 2 · Funk' }).getByRole('button').first().dblclick();
+  const names = await page.locator('.bg-strip .nm b').allTextContents();
+  expect(names.indexOf('Snare 2 · Funk')).toBeGreaterThan(-1);
+  expect(names.indexOf('Snare 2 · Funk')).toBeLessThan(names.indexOf('Closed Hat'));
+});
+
 test('CUT ITSELF is on for the 808 and bass to start with, and the track menu turns it off', async ({
   page,
 }) => {

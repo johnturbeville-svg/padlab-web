@@ -17,7 +17,7 @@ import type { Manifest } from '@padlab/soundlib';
 import { store, useSong, projectFiles } from '../state';
 import { library, useLibraryProgress } from '../sounds';
 import { chooseKitFiles, chooseKitFolder, forgetKitSamples, useKitSamples } from '../kitSamples';
-import { instrumentFromChoice } from '../instruments';
+import { applyChoice } from '../instruments';
 import { buildCatalog, WEB_VRFX } from './catalog';
 import { setHeart, useHearts } from './hearts';
 import { preview, stopPreview } from './preview';
@@ -167,17 +167,15 @@ export function LibraryScreen() {
         { type: 'gm', id: 'gm' },
         true,
       );
-      const { instrument, pitched } = instrumentFromChoice(i.key, tmp);
-      d.tracks.push({ ...tmp, instrument, pitched });
+      applyChoice(tmp, i.key, manifest);
+      d.tracks.push(tmp);
     });
     say(`Added a ${i.name} track. Find it at the bottom of BEAT GRID.`);
   };
   const putOn = (i: CatalogItem) => {
     store.edit(`Load ${i.name} on ${track.name}`, (d) => {
       const t = d.tracks.find((x) => x.id === track.id)!;
-      const { instrument, pitched } = instrumentFromChoice(i.key, t);
-      t.instrument = instrument;
-      t.pitched = pitched;
+      applyChoice(t, i.key, manifest);
       delete t.originalInstrument;
     });
     say(`${track.name} now plays ${i.name}.`);

@@ -216,8 +216,12 @@ test('HIDE TOP / HIDE BOTTOM work as on BEAT GRID and SONG; the notes grow into 
   page,
 }) => {
   await page.goto('/');
-  await page.keyboard.press('F7');
   const box = page.locator('.pgr-box');
+  // the F-keys work once the app has started (a key pressed during the first paint can be missed)
+  await expect(async () => {
+    await page.keyboard.press('F7');
+    await expect(box).toBeVisible({ timeout: 1000 });
+  }).toPass();
   const h0 = (await box.boundingBox())!.height;
   await page.getByRole('button', { name: '▾ HIDE TOP' }).click();
   await expect(page.getByRole('radiogroup', { name: 'View' })).toHaveCount(0);

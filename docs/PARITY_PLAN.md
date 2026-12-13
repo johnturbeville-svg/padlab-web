@@ -267,3 +267,14 @@ Evening: BEAT GRID's E M S ⋮ are 22 px wide (centres 24 px apart) with 14 px l
 the strip is 30 px narrower and the pads get the room (PIANO GRID's track buttons match). LIVE PADS: the kit fills its box
 (places stretch, pieces stay round) and sits above the note pads when side by side would squeeze it, so no names overlap
 on the Fold; the readability test now fails on overlapping kit names.
+
+## PADLAB drums (John 2026-12-12)
+John's Windows Kit Samples come from commercial packs, so the web app can't ship them; he asked for synthesized drums
+instead, "as realistically as possible", 5 choices per drum. tools/drums/make_drums.py makes 27 drum types x 5 (Kick 1 ·
+Rock … Kick 5 · 808): acoustic ones are physical models (membrane / bar modes with pitch glide, partial clouds for
+cymbals and hats, particle shakers, a small room), tuned against the CC0 Virtuosity kit's decay and spectrum; each has
+3 velocity layers x 3 round robins. The 808 choices are "buttery clean and pure": sines and alias-free oscillators, no
+drive, no room. They are library instruments with a `piece` (the GM note they are): one-shot, every key plays them, and
+picking one sets the track's kit piece, so it files with its family. The sound picker shows a drum track its own drum's
+5 choices first ("Drums · Kick"). CI now builds the whole library (cached) and the deploy puts it at /sounds/, so the live
+site plays the recorded instruments too, not only the built-in synthesis.

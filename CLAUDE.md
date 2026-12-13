@@ -69,7 +69,7 @@ test after each step." Report the acceptance checklist results when a module is 
 | `pnpm e2e`                              | Playwright smoke tests in Chrome and Edge (needs `pnpm build` first)                                            |
 | `pnpm --filter @padlab/dsp test:native` | C++ engine tests: timing, swing, Human Feel, LUFS, sampler, synth                                               |
 | `pnpm --filter @padlab/web test`        | Tests for the Google sign-in Pages Function                                                                     |
-| `pnpm soundlib [id …]`                  | Build the sound library into `sound-library/` (needs git + ffmpeg); `--plan` previews                           |
+| `pnpm soundlib [id …]`                  | Build the sound library into `sound-library/` (needs git, ffmpeg, python3 + numpy/scipy); `--plan` previews    |
 | `pnpm soundlib:audition [id …]`         | Render demo WAVs of library instruments through the engine                                                      |
 | `PADLAB_USE_VRFX_CORE=1 pnpm build:dsp` | Build with the VR.FX devices from `vendor/vrfx_core`                                                            |
 
@@ -82,6 +82,7 @@ packages/engine/     AudioWorklet processor + main-thread bridge
 packages/dsp/        CMake/Emscripten build → padlab_dsp.wasm; vrfx_dsp interface
 packages/soundlib/    sound library manifest types, sample-name / SFZ mapping
 tools/soundlib/       library build (recipes.ts = what's in it) and audition renderer
+tools/drums/          PADLAB drums: make_drums.py synthesizes 27 drum types x 5 choices (CC0, no recordings)
 sound-library/        built library (manifest.json, CREDITS.md, *.pack), served at /sounds/ in dev
 packages/ui-kit/     design tokens + ChromeBar, Nameplate, LcdReadout, ChromeButton, GlossPanel
 vendor/vrfx_core/    git submodule (same repo as the native app) — add in W00
@@ -112,7 +113,7 @@ Kit Samples (apps/web/src/kitSamples.ts): John's own drums (a folder, or files o
 | W01 Design system & UI shell                | Built — device checks pending (docs/modules/W01_SHELL.md)                                                                                                                  |
 | W02 Song model, file format, Undo, autosave | Built (docs/modules/W02_MODEL.md)                                                                                                                                          |
 | W03 Audio engine & transport                | Built — desktop dropout test pending (docs/modules/W03_ENGINE.md)                                                                                                          |
-| W04 Instruments                             | Built — 28 library instruments + synth for every GM program; starter song, families, sound picker audition, icons, CUT ITSELF (PARITY_PLAN batch 5); by-ear check pending  |
+| W04 Instruments                             | Built — 28 library instruments + 135 PADLAB drums (27 types x 5, synthesized; the 808s pure) + synth for every GM program; starter song, families, sound picker audition, icons, CUT ITSELF (PARITY_PLAN batch 5); by-ear check pending  |
 | W05 BUILD                                   | Rebuilt to the Windows BEAT GRID (PARITY_PLAN batch 1) — device checks pending (docs/modules/W05_BUILD.md)                                                                 |
 | W06 PIANO GRID                              | Rebuilt to the Windows PIANO GRID (PARITY_PLAN batch 1) — device checks pending (docs/modules/W06_PIANO_GRID.md)                                                           |
 | W07 SONG                                    | Rebuilt to the Windows SONG (PARITY_PLAN batch 2) incl. takes — listen + mic check pending (docs/modules/W07_ARRANGE.md)                                                   |

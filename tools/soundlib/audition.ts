@@ -81,7 +81,11 @@ function wav(L: Float32Array, R: Float32Array): Buffer {
 const wasm = readFileSync(join(ROOT, 'apps/web/public/dsp/padlab_dsp.wasm'));
 mkdirSync(join(LIB, 'audition'), { recursive: true });
 for (const e of manifest.instruments.filter((i) => !only.length || only.includes(i.id))) {
-  const ex = new WebAssembly.Instance(new WebAssembly.Module(wasm), {}).exports as unknown as Dsp;
+  const stubs = new Proxy({}, { get: () => () => 0 }); // as the worklet does: some builds import WASI
+  const ex = new WebAssembly.Instance(new WebAssembly.Module(wasm), {
+    wasi_snapshot_preview1: stubs,
+    env: stubs,
+  }).exports as unknown as Dsp;
   ex._initialize?.();
   ex.pd_init(SR);
   const packs = e.packs.map((p) => readFileSync(join(LIB, p.file)));
@@ -115,9 +119,10 @@ for (const e of manifest.instruments.filter((i) => !only.length || only.includes
   new Uint8Array(ex.memory.buffer, ex.pd_snapshot_buffer(), snap.length).set(snap);
   ex.pd_load_snapshot(snap.length);
 
-  // Drums: a groove of the kit's notes; pitched: a soft-to-loud scale then a chord.
+  // Drums: a groove of the kit's notes; a PADLAB drum: four hits, soft to hard; pitched: a soft-to-loud scale then a chord.
   const events: [number, 'on' | 'off', number, number][] = [];
-  if (e.kit) {
+  if (e.piece) [0.25, 0.5, 0.75, 1].forEach((v, i) => events.push([i * 0.7, 'on', e.piece!, v]));
+  else if (e.kit) {
     const notes = [...new Set(e.zones.map((z) => z.lokey))];
     notes.forEach((n, i) => events.push([i * 0.35, 'on', n, 0.8]));
   } else {

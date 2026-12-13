@@ -6,7 +6,7 @@
 import { useEffect, useState } from 'react';
 import { ChromeButton } from '@padlab/ui-kit';
 import { stepNoteFor } from '@padlab/engine';
-import type { Track } from '@padlab/model';
+import { isDrumSound, type Track } from '@padlab/model';
 import { store, useSong } from '../state';
 import { ensureEngine } from '../transport';
 import { library } from '../sounds';
@@ -91,7 +91,7 @@ const KNOBS: Record<Key, Knob> = {
 export function knobsFor(t: Track): Knob[] | null {
   const i = t.instrument;
   if (i.type === 'vrfx' || i.type === 'audio' || i.type === 'vst3') return null;
-  if (t.kitId || i.type === 'kit') return [KNOBS.tune, KNOBS.decay];
+  if (t.kitId || i.type === 'kit' || isDrumSound(i)) return [KNOBS.tune, KNOBS.decay];
   const sampled = !!library.forInstrument(i);
   const shape = [KNOBS.tune, KNOBS.attack, KNOBS.decay, KNOBS.sustain, KNOBS.release];
   return sampled ? shape : [...shape, KNOBS.glide];

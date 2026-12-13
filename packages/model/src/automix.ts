@@ -3,6 +3,7 @@
  * Locked tracks are never touched; the whole run is one undo step (the caller wraps it in store.edit);
  * the mix before the first run is kept so RESET MIX and A/B "Original" can bring it back.
  */
+import { isDrumSound } from './families';
 import type { FinishState, Insert, MixState, Song, Track } from './types';
 
 export type Role =
@@ -64,7 +65,7 @@ export function roleOf(t: Track): Role {
   if (/vocal|vox|voice|sing/i.test(t.name)) return 'vocal';
   if (/riser|sweep|impact|whoosh|\bfx\b/i.test(t.name)) return 'fx';
   const inst = t.instrument;
-  if (inst.type === 'kit') {
+  if (inst.type === 'kit' || isDrumSound(inst)) {
     const p = Number(inst.id.split(':')[1] ?? t.kitPiece ?? 36);
     if (p === 35 || p === 36) return 'kick';
     if ([37, 38, 39, 40].includes(p)) return 'snare';

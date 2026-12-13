@@ -62,11 +62,11 @@ export function buildCatalog(manifest: Manifest | null, song: Song, audioFiles: 
     items.push({
       key: `sampler:${i.id}`,
       category: 'generators',
-      tag: 'RECORDED',
+      tag: i.piece ? 'DRUM' : 'RECORDED',
       name: i.name,
-      desc: `Recorded ${i.family} · ${i.credit}`,
+      desc: i.piece ? 'PADLAB drum · synthesized, no recordings (CC0)' : `Recorded ${i.family} · ${i.credit}`,
       keywords: `${i.family} ${i.gm.map((g) => GM_PROGRAMS[g - 1] ?? '').join(' ')}`,
-      format: `Recorded samples · ${mb(i.packs.reduce((a, p) => a + p.bytes, 0))} download`,
+      format: `${i.piece ? 'Drum hits' : 'Recorded samples'} · ${mb(i.packs.reduce((a, p) => a + p.bytes, 0))} download`,
       runsOn: BOTH,
       license: i.license,
     });
@@ -159,10 +159,31 @@ export function buildCatalog(manifest: Manifest | null, song: Song, audioFiles: 
 }
 
 /** A one-track song that plays a short phrase on one sound, for ▶ preview. */
-export function previewSong(key: string): Song | null {
+export function previewSong(key: string, piece?: number): Song | null {
   const s = newSong();
   const kind = key.split(':')[0];
   const base = s.tracks.find((t) => t.id === 't10')!;
+  if (piece !== undefined) {
+    // A PADLAB drum: a few hits from soft to hard, so every velocity layer is heard.
+    s.tracks = [
+      { ...base, instrument: { type: 'sampler', id: key.slice(8) }, pitched: false, kitPiece: piece },
+    ];
+    const hits: [number, number][] = [
+      [0, 112],
+      [4, 64],
+      [8, 96],
+      [10, 40],
+      [12, 127],
+    ];
+    s.blocks[0]!.parts = [
+      {
+        trackId: base.id,
+        steps: hits.map(([i, vel]) => ({ i, vel, chance: 100, ratchet: 1, nudgeMs: 0 })),
+        notes: [],
+      },
+    ];
+    return s;
+  }
   if (kind === 'kit') {
     const n = key.split(':')[1];
     s.tracks = s.tracks

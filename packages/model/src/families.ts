@@ -3,7 +3,7 @@
  * John's order, every track in its family's colour — DRUMS red · BASS blue · PIANOS & KEYS green · ORCHESTRAL yellow ·
  * GUITARS aquamarine · PADS & ARPEGGIATORS orange · (other grey) · FX purple, always last.
  */
-import type { Song, Track } from './types';
+import type { Instrument, Song, Track } from './types';
 
 export type Family = 'drums' | 'bass' | 'keys' | 'orchestral' | 'guitars' | 'pads' | 'other' | 'fx';
 export const FAMILIES: Record<Family, { name: string; colour: string }> = {
@@ -118,11 +118,15 @@ export function familyOfName(n: string): Family {
 
 const FX_PIECES = [106, 107, 108, 123, 124]; // studio FX and EDM risers (Windows GmKit)
 
+/** A PADLAB drum (library "drum-…", one synthesized hit): it plays the track's kit piece, like a kit does. */
+export const isDrumSound = (i: Instrument) => i.type === 'sampler' && i.id.startsWith('drum-');
+
 /** A track's family: its instrument first, its name when the instrument says nothing; an ARP on a tonal track = pads. */
 export function familyOf(t: Track): Family {
   const i = t.instrument;
   const arp = !!t.arp?.on;
-  if (i.type === 'kit') return t.kitPiece !== undefined && FX_PIECES.includes(t.kitPiece) ? 'fx' : 'drums';
+  if (i.type === 'kit' || isDrumSound(i))
+    return t.kitPiece !== undefined && FX_PIECES.includes(t.kitPiece) ? 'fx' : 'drums';
   if (i.type === 'vrfx') return i.id === 'halo-subs' ? 'bass' : i.id === 'atmospheric' ? 'pads' : 'drums';
   let f: Family;
   if (i.type === 'gm' && i.id === 'gm-perc') f = 'drums';
@@ -183,7 +187,7 @@ export function rank(t: Track): number {
     if (has(n, ['pad', 'arp', 'lead', 'synth', 'atmos'])) return 150;
     return 155;
   };
-  if (i.type === 'kit') {
+  if (i.type === 'kit' || isDrumSound(i)) {
     const p = t.kitPiece ?? 0;
     if (p === 0) return 10; // a whole kit on one track
     if ([35, 36, 104, 105].includes(p)) return 10;

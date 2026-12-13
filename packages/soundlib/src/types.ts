@@ -69,6 +69,8 @@ export interface InstrumentEntry {
   /** GM programs (1-based) this instrument answers to; drum kits use [] and `kit`. */
   gm: number[];
   kit?: number;
+  /** PADLAB drums: the GM drum note this one-shot sound is (picking it sets the track's kit piece). */
+  piece?: number;
   source: string;
   license: 'CC0-1.0' | 'CC-BY-3.0' | 'CC-BY-4.0' | 'Public Domain';
   credit: string;

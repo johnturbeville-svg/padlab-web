@@ -6,7 +6,13 @@ import { stepNoteFor } from '@padlab/engine';
 import { store } from '../state';
 import { ensureEngine, getEngine } from '../transport';
 import { library } from '../sounds';
-import { choiceKey, instrumentChoices, instrumentFromChoice, instrumentLabel } from '../instruments';
+import {
+  applyChoice,
+  choiceKey,
+  instrumentChoices,
+  instrumentFromChoice,
+  instrumentLabel,
+} from '../instruments';
 import { setHeart, useHearts } from '../library/hearts';
 import { preview, stopPreview } from '../library/preview';
 import { rememberStandIn } from '../vault/importMap';
@@ -61,7 +67,7 @@ export function SoundPickerHost() {
   const track = open ? store.get().tracks.find((t) => t.id === open.trackId) : undefined;
   const groups = useMemo(() => {
     if (!track) return [];
-    const all = instrumentChoices(manifest, !!track.kitId);
+    const all = instrumentChoices(manifest, !!track.kitId, track.kitPiece);
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const match = (label: string, group: string) =>
       words.every((w) => `${label} ${group}`.toLowerCase().includes(w));
@@ -77,13 +83,13 @@ export function SoundPickerHost() {
   const choose = (key: string, label: string) => {
     const ti = store.get().tracks.findIndex((t) => t.id === track.id);
     if (ti < 0) return;
-    const { instrument, pitched } = instrumentFromChoice(key, track);
+    const { instrument } = instrumentFromChoice(key, track);
     store.edit(`Load ${label} on ${track.name}`, (d) => {
       const t = d.tracks[ti]!;
-      t.instrument = instrument;
-      t.pitched = pitched;
+      const rename = !t.userNamed && t.kitPiece === undefined; // names follow the sound (yours and kit pieces stay)
+      applyChoice(t, key, manifest);
       if (t.originalInstrument) delete t.originalInstrument; // the user chose a new sound
-      if (!t.userNamed && t.kitPiece === undefined) t.name = label; // names follow the sound (yours and kit pieces stay)
+      if (rename) t.name = label;
       regroup(d as Song); // its family's place and colour, same undo step
     });
     rememberStandIn(track.importSource, instrument); // the next import of that instrument gets this sound

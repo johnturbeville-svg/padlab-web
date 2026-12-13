@@ -207,7 +207,7 @@ export function instrumentDefinition(d: DecodedInstrument, firstSample: number):
   f[2] = e.envelope.sustain;
   f[3] = e.envelope.release;
   f[4] = e.velCurve;
-  u[5] = e.kit ? 1 : 0; // drum kits are one-shot
+  u[5] = e.kit || e.piece ? 1 : 0; // drum kits and PADLAB drums are one-shot
   u[6] = e.zones.length;
   e.zones.forEach((z, i) => {
     const w = 7 + i * 16;

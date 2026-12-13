@@ -3,6 +3,8 @@
  * Every source here is CC0 or CC-BY — the credits page is generated from this file.
  * The build fails if the library goes over 350 MB (John's cap) or an instrument over its RAM cap.
  */
+import { execFileSync } from 'node:child_process';
+import { resolve } from 'node:path';
 import type { Envelope, Family } from '@padlab/soundlib';
 
 export interface Source {
@@ -10,7 +12,11 @@ export interface Source {
   license: 'CC0-1.0' | 'CC-BY-3.0';
   credit: string;
   url: string;
+  /** Made here instead of fetched: this command + the output folder writes the files (re-run when the script changes). */
+  make?: string[];
 }
+
+const DRUMS_SCRIPT = resolve(import.meta.dirname, '../drums/make_drums.py');
 
 export const SOURCES = {
   salamander: {
@@ -38,6 +44,13 @@ export const SOURCES = {
     url: 'https://github.com/sfzinstruments/virtuosity_drums',
     credit: 'Virtuosity Drums by Versilian Studios and Karoryfer Samples (CC0).',
   },
+  padlab: {
+    repo: '',
+    license: 'CC0-1.0',
+    url: 'https://github.com/johnturbeville-svg/padlab-web/tree/main/tools/drums',
+    credit: 'PADLAB drums: synthesized by PADLAB (tools/drums/make_drums.py), no recordings (CC0).',
+    make: ['python3', DRUMS_SCRIPT],
+  },
 } satisfies Record<string, Source>;
 
 export type SourceId = keyof typeof SOURCES;
@@ -48,6 +61,8 @@ interface Common {
   family: Family;
   gm: number[];
   kit?: number;
+  /** PADLAB drums: the GM note this one-shot is. */
+  piece?: number;
   source: SourceId;
   envelope: Envelope;
   velCurve: number;
@@ -97,6 +112,8 @@ export interface KitRecipe extends Common {
     source?: SourceId;
     /** Level this piece on its own (pieces from other recordings); otherwise the kit keeps its natural balance. */
     normalizeTo?: number;
+    /** Answer every key (repitched around `note`), not just `note`: a single drum on its own track. */
+    span?: boolean;
   }[];
 }
 
@@ -691,4 +708,32 @@ export const RECIPES: Recipe[] = [
       },
     ],
   },
+  // PADLAB drums: 27 drum types x 5 choices, one instrument each, synthesized by tools/drums/make_drums.py.
+  ...padlabDrums(),
 ];
+
+function padlabDrums(): KitRecipe[] {
+  const list = JSON.parse(execFileSync('python3', [DRUMS_SCRIPT, '--list']).toString()) as {
+    id: string;
+    dir: string;
+    name: string;
+    note: number;
+  }[];
+  return list.map((d) => ({
+    kind: 'kit',
+    id: d.id,
+    name: d.name,
+    family: 'drums',
+    gm: [],
+    piece: d.note,
+    source: 'padlab',
+    envelope: { attack: 0.0005, decay: 0, sustain: 1, release: 0.15 },
+    velCurve: 1,
+    maxSecondsLow: 5,
+    maxSecondsHigh: 5,
+    channels: 2,
+    kbps: 112,
+    ramMB: 16,
+    pieces: [{ note: d.note, dir: d.dir, match: `${d.dir}_`, maxLayers: 3, maxRR: 3, span: true }],
+  }));
+}

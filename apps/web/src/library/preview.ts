@@ -3,6 +3,7 @@ import { renderOffline } from '../render';
 import { ensureEngine } from '../transport';
 import { projectFiles } from '../state';
 import { previewSong } from './catalog';
+import { library } from '../sounds';
 
 let playing: AudioBufferSourceNode | null = null;
 const cache = new Map<string, AudioBuffer>();
@@ -28,7 +29,8 @@ export async function preview(key: string, onEnd?: () => void): Promise<boolean>
       if (!bytes) return false;
       buf = await ctx.decodeAudioData(bytes.slice().buffer);
     } else {
-      const song = previewSong(key);
+      const piece = key.startsWith('sampler:') ? library.get(key.slice(8))?.piece : undefined;
+      const song = previewSong(key, piece);
       if (!song) return false;
       buf = await renderOffline(song, { pattern: 0, seconds: 4, tail: 1, sampleRate: ctx.sampleRate });
       if (cache.size > 40) cache.clear();

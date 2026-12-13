@@ -5,7 +5,7 @@
  * where a SONG clip is longer than its Pattern. Swing and Human Feel stay off the grid (the DAW has its own).
  */
 import { gunzipSync, gzipSync, strFromU8, strToU8, zipSync } from 'fflate';
-import { arpOf, arpRender, barBeats, type Song, type Track } from '@padlab/model';
+import { arpOf, arpRender, barBeats, isDrumSound, type Song, type Track } from '@padlab/model';
 import { GM_FLEX } from '@padlab/model';
 import { ALS_TEMPLATE } from './alsTemplate';
 import { FLEX_SETTINGS, FLEX_STATE, FLEX_WRAPPER } from './flexTemplate';
@@ -135,7 +135,7 @@ export function exportSong(song: Song, bi: number): ExpSong {
   const tracks: ExpTrack[] = [];
   for (const t of song.tracks) {
     if (t.instrument.type === 'audio') continue;
-    const drums = t.instrument.type === 'kit' || !!t.kitId;
+    const drums = t.instrument.type === 'kit' || !!t.kitId || isDrumSound(t.instrument);
     let channel = 9;
     if (!drums) {
       channel = Math.min(15, nextChannel++);

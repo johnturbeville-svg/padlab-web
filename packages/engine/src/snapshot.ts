@@ -11,6 +11,7 @@ import {
   defaultDrums,
   frozenBlockFiles,
   defaultMaster,
+  isDrumSound,
   defaultReturns,
   restoreMix,
   routeOf,
@@ -431,7 +432,12 @@ export function buildSnapshot(song: Song, opts: SnapshotOptions | SlotResolver =
       (cutsItself(t) ? FLAG.cutItself : 0);
     const slot = inst.type === 'audio' ? undefined : o.resolve?.(inst);
     u[w] =
-      inst.type === 'audio' ? VoiceKind.audio : slot !== undefined ? VoiceKind.sampler : voiceKindFor(inst);
+      inst.type === 'audio'
+        ? VoiceKind.audio
+        : slot !== undefined
+          ? VoiceKind.sampler
+          : // a PADLAB drum still downloading plays the kit's stand-in for its piece meanwhile
+            voiceKindFor(isDrumSound(inst) ? { type: 'kit', id: `kit1:${t.kitPiece ?? 36}` } : inst);
     u[w + 1] = flags;
     f[w + 2] = dbToGain(t.fader);
     f[w + 3] = Math.max(-1, Math.min(1, t.pan));

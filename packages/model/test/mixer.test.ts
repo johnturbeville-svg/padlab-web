@@ -173,6 +173,24 @@ describe('track families (Windows Families)', () => {
     expect(cutsItself(s.tracks[1]!)).toBe(false);
   });
 
+  it('files a PADLAB drum by the kit piece it plays, like a kit track', async () => {
+    const { regroup, familyOf, iconOf, makeTrack, roleOf, isDrumTrack } = await import('../src');
+    const s = newSong();
+    const drum = makeTrack('z', 'Snare 2 · Funk', '#000', { type: 'sampler', id: 'drum-snare-2' }, false, {
+      kitPiece: 38,
+    });
+    s.tracks.push(drum);
+    regroup(s);
+    expect([familyOf(drum), iconOf(drum), roleOf(drum), isDrumTrack(drum)]).toEqual([
+      'drums',
+      'snare',
+      'snare',
+      true,
+    ]);
+    const names = s.tracks.map((t) => t.name);
+    expect(names.indexOf('Snare 2 · Funk')).toBeLessThan(names.indexOf('Closed Hat')); // beside the snares
+  });
+
   it('gives every starter track the picture of its sound (Windows C18)', async () => {
     const { iconOf, makeTrack } = await import('../src');
     expect(newSong().tracks.map(iconOf)).toEqual([
